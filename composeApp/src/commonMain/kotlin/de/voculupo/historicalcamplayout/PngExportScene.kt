@@ -23,7 +23,7 @@ fun buildPngExportScene(
     paddingMeters: Float = 1.0f,
 ): PngExportScene {
     val presetsById = presets.associateBy { it.id }
-    val hidden = GeometryEngine.joinHiddenRopeIndices(project, presets)
+    val hidden = SailJoins.hiddenRopeIndices(project, presets)
     var minX = 0f
     var minY = 0f
     var maxX = project.parcel.widthMeters

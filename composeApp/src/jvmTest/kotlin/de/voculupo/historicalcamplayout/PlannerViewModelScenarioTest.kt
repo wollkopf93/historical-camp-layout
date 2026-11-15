@@ -380,7 +380,11 @@ class PlannerViewModelScenarioTest {
         val vm = PlannerViewModel(InMemoryStorage())
         vm.autoSetup(AutoSetupRequest(Parcel(60f, 50f), List(6) { "saxon_2x4" }, listOf("sun_sail_6x6_flat"), VisitorSide.BOTTOM))
         val offGrid = { v: Float -> abs(v * 2f - kotlin.math.round(v * 2f)) > 0.01f }
-        val tent = assertNotNull(vm.assets().firstOrNull { offGrid(it.position.x) || offGrid(it.position.y) }, "auto setup left every tent on the grid")
+        val tent =
+            assertNotNull(
+                vm.assets().firstOrNull { offGrid(it.position.x) || offGrid(it.position.y) },
+                "auto setup left every tent on the grid",
+            )
         val warningsBefore = vm.uiState.value.warnings
         vm.setSelection(setOf(tent.id))
 

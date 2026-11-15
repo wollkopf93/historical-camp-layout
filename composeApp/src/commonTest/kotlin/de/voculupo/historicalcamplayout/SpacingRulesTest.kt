@@ -19,7 +19,7 @@ class SpacingRulesTest {
         assets: List<PlacedAsset>,
         rules: SpacingRules,
         zones: List<BlockZone> = emptyList(),
-    ) = GeometryEngine
+    ) = PlanChecker
         .evaluate(
             PlannerProject(parcel = Parcel(40f, 30f), assets = assets, blockZones = zones, spacing = rules),
             presets,
@@ -62,7 +62,7 @@ class SpacingRulesTest {
         val pair = listOf(tent("a", 10f), tent("b", 15f)) // 2.0 m apart
 
         fun withOwn(gap: Float?) =
-            GeometryEngine
+            PlanChecker
                 .evaluate(
                     PlannerProject(parcel = Parcel(40f, 30f), assets = pair),
                     presets.map { if (it.id == "round_3x3") it.copy(spacing = SpacingOverride(toTents = gap)) else it },
@@ -134,7 +134,7 @@ class SpacingRulesTest {
     fun overrideOnSail_changesTheWarning() {
         val near = listOf(tent("a", 14.5f), sail) // 1.0 m from the sail
         val ownSail = preset("sun_sail_6x6_flat").copy(spacing = SpacingOverride(toTents = 0.5f))
-        val report = GeometryEngine.evaluate(PlannerProject(parcel = Parcel(40f, 30f), assets = near), withTypes(ownSail))
+        val report = PlanChecker.evaluate(PlannerProject(parcel = Parcel(40f, 30f), assets = near), withTypes(ownSail))
         assertFalse(report.issues.map { it.kind }.any { it == IssueKind.NARROW_WALKWAY }, report.issues.map { it.kind }.toString())
     }
 
@@ -184,7 +184,7 @@ class SpacingRulesTest {
         val close = listOf(tent("a", 10f), tent("b", 13.5f)).map { it.copy(safetyMarginMeters = 0.5f) }
         assertTrue(messages(close, SpacingRules()).any { it == IssueKind.NARROW_WALKWAY })
         assertFalse(messages(close, SpacingRules(tentToTent = 0f)).any { it == IssueKind.NARROW_WALKWAY })
-        val report = GeometryEngine.evaluate(PlannerProject(parcel = Parcel(40f, 30f), assets = close), presets)
+        val report = PlanChecker.evaluate(PlannerProject(parcel = Parcel(40f, 30f), assets = close), presets)
         assertTrue(report.hardCollisions.isEmpty(), "margins overlapping is a warning, not a collision")
     }
 

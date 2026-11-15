@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         AndroidContextHolder.appContext = applicationContext
+        AndroidFilePicker.register(this)
 
         setContent {
             App()

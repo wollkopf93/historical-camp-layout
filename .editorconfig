@@ -6,3 +6,8 @@ ktlint_function_naming_ignore_when_annotated_with = Composable
 
 [**/build/generated/**/*.kt]
 ktlint = disabled
+
+[composeApp/src/**/*.kt]
+# The panes call the one PlannerViewModel directly instead of threading ~50 callbacks through every layout.
+# UI tests drive the real App with a test storage, so nothing needs a view-model-free composable.
+ktlint_compose_vm-forwarding-check = disabled

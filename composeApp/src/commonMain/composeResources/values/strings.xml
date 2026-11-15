@@ -37,6 +37,7 @@
     <string name="reset_project">Projekt zurücksetzen</string>
     <string name="export_file">Export Datei</string>
     <string name="import_file">Import Datei</string>
+    <string name="import_failed">Die Datei konnte nicht gelesen werden. Ist es eine Lagerplaner-Projektdatei?</string>
     <string name="export_png">Export PNG</string>
     <string name="selection_title">Auswahl (%1$d)</string>
     <string name="copy_suffix">(Kopie)</string>

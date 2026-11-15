@@ -11,7 +11,11 @@ interface ProjectStorage {
 
     fun exportProjectFile(project: PlannerProject)
 
-    fun importProjectFile(): PlannerProject?
+    /**
+     * Lets the user pick a project file. [onImported] gets the project, or null when the file can't be read;
+     * it is not called when the user cancels. Android's picker answers later, so this is a callback.
+     */
+    fun importProjectFile(onImported: (PlannerProject?) -> Unit)
 
     fun saveInventory(presets: List<TentPreset>)
 

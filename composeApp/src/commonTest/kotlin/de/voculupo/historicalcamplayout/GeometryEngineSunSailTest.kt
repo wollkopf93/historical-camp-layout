@@ -15,22 +15,22 @@ class GeometryEngineSunSailTest {
         val moving = sail("moving", 4f)
         val target = sail("target", 8.3f)
 
-        val snapped = GeometryEngine.snapSunSailToNeighbor(moving, preset, target, preset)
+        val snapped = SailJoins.snapToNeighbor(moving, preset, target, preset)
         assertNotNull(snapped)
         assertTrue(abs(snapped.x - 4.3f) < 0.001f && abs(snapped.y - 6f) < 0.001f, "expected (4.3, 6), got $snapped")
-        assertTrue(GeometryEngine.areSunSailsJoinedByEdge(moving.copy(position = snapped), preset, target, preset))
+        assertTrue(SailJoins.areJoinedByEdge(moving.copy(position = snapped), preset, target, preset))
     }
 
     @Test
     fun areSunSailsJoinedByEdge_returnsTrue_whenEdgesTouch() {
-        assertTrue(GeometryEngine.areSunSailsJoinedByEdge(sail("left", 4f), preset, sail("right", 8f), preset))
+        assertTrue(SailJoins.areJoinedByEdge(sail("left", 4f), preset, sail("right", 8f), preset))
     }
 
     @Test
     fun joinHiddenRopeIndices_middleSailOfThree_hidesRopesOnBothEdges() {
         val project = projectOf(sail("left", 4f), sail("mid", 8f), sail("right", 12f))
 
-        val hidden = GeometryEngine.joinHiddenRopeIndices(project, listOf(preset))
+        val hidden = SailJoins.hiddenRopeIndices(project, listOf(preset))
 
         // Middle sail: left edge (x = -2) ropes 0, 3, 7 and right edge (x = 2) ropes 1, 2, 5.
         assertEquals(setOf(0, 1, 2, 3, 5, 7), hidden["mid"])
@@ -43,14 +43,14 @@ class GeometryEngineSunSailTest {
     fun joinHiddenRopeIndices_sailsApart_hideNothing() {
         val project = projectOf(sail("left", 4f), sail("right", 10f))
 
-        assertTrue(GeometryEngine.joinHiddenRopeIndices(project, listOf(preset)).isEmpty())
+        assertTrue(SailJoins.hiddenRopeIndices(project, listOf(preset)).isEmpty())
     }
 
     @Test
     fun evaluate_stackedSunSails_giveSoftWarningNotHardCollision() {
         val project = projectOf(sail("a", 6f), sail("b", 6.5f))
 
-        val report = GeometryEngine.evaluate(project, listOf(preset))
+        val report = PlanChecker.evaluate(project, listOf(preset))
 
         assertEquals(setOf("a", "b"), report.warningCollisions)
         assertTrue(report.hardCollisions.isEmpty())
@@ -61,7 +61,7 @@ class GeometryEngineSunSailTest {
     fun evaluate_joinedSunSails_noWarningAndHiddenRopesReported() {
         val project = projectOf(sail("a", 4f), sail("b", 8f))
 
-        val report = GeometryEngine.evaluate(project, listOf(preset))
+        val report = PlanChecker.evaluate(project, listOf(preset))
 
         assertTrue(report.warningCollisions.isEmpty(), report.issues.toString())
         assertTrue(report.hardCollisions.isEmpty())

@@ -1,0 +1,162 @@
+package de.voculupo.historicalcamplayout
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/** Plain 2D math on points, segments, polygons and boxes (metres, no tents involved). */
+internal object Polygons {
+    /** 2D footprint overlap with real shared area; edges that only touch do not count. */
+    fun pathsIntersect(
+        pathA: Path,
+        pathB: Path,
+    ): Boolean = !Path.combine(PathOperation.Intersect, pathA, pathB).isEmpty
+
+    /**
+     * Touching counts as intersecting (zones, doors). Tent-vs-tent bodies use [pathsIntersect]
+     * instead, which needs real shared area, so cloth-to-cloth tents are not a collision.
+     */
+    fun polygonsIntersect(
+        a: List<Vec2>,
+        b: List<Vec2>,
+    ): Boolean {
+        if (a.size < 3 || b.size < 3) return false
+        for (i in a.indices) {
+            for (j in b.indices) {
+                if (segmentsIntersect(a[i], a[(i + 1) % a.size], b[j], b[(j + 1) % b.size])) return true
+            }
+        }
+        return pointInPolygon(a.first(), b) || pointInPolygon(b.first(), a)
+    }
+
+    fun lineIntersectsPolygon(
+        seg: RopeSegment,
+        polygon: List<Vec2>,
+    ): Boolean {
+        if (polygon.size < 3) return false
+        if (pointInPolygon(seg.start, polygon) || pointInPolygon(seg.end, polygon)) return true
+        return polygon.indices.any { i -> segmentsIntersect(seg.start, seg.end, polygon[i], polygon[(i + 1) % polygon.size]) }
+    }
+
+    /** Shortest distance between two polygon outlines; 0 when they touch or overlap. */
+    fun outlineDistance(
+        a: List<Vec2>,
+        b: List<Vec2>,
+    ): Float {
+        if (polygonsIntersect(a, b)) return 0f
+
+        fun pointToEdges(
+            p: Vec2,
+            poly: List<Vec2>,
+        ) = poly.indices.minOf { k -> pointToSegmentDistance(p, poly[k], poly[(k + 1) % poly.size]) }
+        return minOf(a.minOf { pointToEdges(it, b) }, b.minOf { pointToEdges(it, a) })
+    }
+
+    fun pointInPolygon(
+        point: Vec2,
+        polygon: List<Vec2>,
+    ): Boolean {
+        var inside = false
+        var j = polygon.lastIndex
+        for (i in polygon.indices) {
+            val pi = polygon[i]
+            val pj = polygon[j]
+            val crosses =
+                (pi.y > point.y) != (pj.y > point.y) &&
+                    point.x < (pj.x - pi.x) * (point.y - pi.y) / (pj.y - pi.y) + pi.x
+            if (crosses) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    fun pointToSegmentDistance(
+        point: Vec2,
+        segStart: Vec2,
+        segEnd: Vec2,
+    ): Float {
+        val vx = segEnd.x - segStart.x
+        val vy = segEnd.y - segStart.y
+        val wx = point.x - segStart.x
+        val wy = point.y - segStart.y
+        val vv = (vx * vx + vy * vy).coerceAtLeast(0.0001f)
+        val t = ((wx * vx + wy * vy) / vv).coerceIn(0f, 1f)
+        val dx = point.x - (segStart.x + t * vx)
+        val dy = point.y - (segStart.y + t * vy)
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    /** Unit vector along [v]; straight up (-y) for a zero vector. */
+    fun normalize(v: Vec2): Vec2 {
+        val len = sqrt(v.x * v.x + v.y * v.y)
+        if (len < 0.0001f) return Vec2(0f, -1f)
+        return Vec2(v.x / len, v.y / len)
+    }
+
+    fun boundsOf(points: List<Vec2>) =
+        Rect(
+            left = points.minOf { it.x },
+            top = points.minOf { it.y },
+            right = points.maxOf { it.x },
+            bottom = points.maxOf { it.y },
+        )
+
+    fun boxesOverlap(
+        a: Rect,
+        b: Rect,
+    ): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+    fun boxDistance(
+        a: Rect,
+        b: Rect,
+    ): Float {
+        val dx = max(0f, max(a.left - b.right, b.left - a.right))
+        val dy = max(0f, max(a.top - b.bottom, b.top - a.bottom))
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    /** Segment a1-a2 crosses or touches b1-b2 (with a small tolerance). */
+    private fun segmentsIntersect(
+        a1: Vec2,
+        a2: Vec2,
+        b1: Vec2,
+        b2: Vec2,
+    ): Boolean {
+        val eps = 0.0001f
+
+        fun orient(
+            p: Vec2,
+            q: Vec2,
+            r: Vec2,
+        ): Float = (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y)
+
+        fun onSegment(
+            p: Vec2,
+            q: Vec2,
+            r: Vec2,
+        ): Boolean =
+            q.x <= max(p.x, r.x) + eps &&
+                q.x + eps >= min(p.x, r.x) &&
+                q.y <= max(p.y, r.y) + eps &&
+                q.y + eps >= min(p.y, r.y)
+
+        fun opposite(
+            u: Float,
+            v: Float,
+        ) = (u > eps && v < -eps) || (u < -eps && v > eps)
+
+        val o1 = orient(a1, a2, b1)
+        val o2 = orient(a1, a2, b2)
+        val o3 = orient(b1, b2, a1)
+        val o4 = orient(b1, b2, a2)
+        if (opposite(o1, o2) && opposite(o3, o4)) return true
+        return (abs(o1) <= eps && onSegment(a1, b1, a2)) ||
+            (abs(o2) <= eps && onSegment(a1, b2, a2)) ||
+            (abs(o3) <= eps && onSegment(b1, a1, b2)) ||
+            (abs(o4) <= eps && onSegment(b1, a2, b2))
+    }
+}

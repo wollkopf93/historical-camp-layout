@@ -5,7 +5,7 @@ import androidx.compose.ui.geometry.Size
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
-import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Vec2
 
 /** Lets UI tests find the canvas to click and drag on it. */
@@ -58,19 +58,74 @@ internal fun Vec2.toOffsetPx(
     originPx: Offset = Offset.Zero,
 ): Offset = Offset(originPx.x + x * pixelsPerMeter, originPx.y + y * pixelsPerMeter)
 
-internal fun Vec2.toOffset(): Offset = Offset(x, y)
-
 internal fun ropeHandleHits(
     asset: PlacedAsset,
     pixelsPerMeter: Float,
     parcelOriginPx: Offset,
     hiddenRopeIndices: Set<Int> = emptySet(),
-): List<RopeHandleHit> {
-    val segments = GeometryEngine.visibleRopeSegments(asset, hiddenRopeIndices)
-    return ArrayList<RopeHandleHit>(segments.size * 2).apply {
-        segments.forEach { (index, seg) ->
-            add(RopeHandleHit(index, RopeDragPart.Anchor, seg.start.toOffsetPx(pixelsPerMeter, parcelOriginPx)))
-            add(RopeHandleHit(index, RopeDragPart.Stake, seg.end.toOffsetPx(pixelsPerMeter, parcelOriginPx)))
-        }
+): List<RopeHandleHit> =
+    GeometryEngine.visibleRopeSegments(asset, hiddenRopeIndices).flatMap { (index, seg) ->
+        listOf(
+            RopeHandleHit(index, RopeDragPart.Anchor, seg.start.toOffsetPx(pixelsPerMeter, parcelOriginPx)),
+            RopeHandleHit(index, RopeDragPart.Stake, seg.end.toOffsetPx(pixelsPerMeter, parcelOriginPx)),
+        )
+    }
+
+/** Nearest handle within [grabRadiusPx]; a stake wins over an anchor at the same spot. */
+internal fun pickRopeHandleHit(
+    handles: List<RopeHandleHit>,
+    pointer: Offset,
+    grabRadiusPx: Float,
+): RopeHandleHit? =
+    handles
+        .filter { (it.pointPx - pointer).getDistance() <= grabRadiusPx }
+        .minWithOrNull(compareBy<RopeHandleHit> { it.part != RopeDragPart.Stake }.thenBy { (it.pointPx - pointer).getDistance() })
+
+/** Index of the rope of [asset] whose line passes within [radiusPx] of [tapPx]. */
+internal fun pickRopeByLineHit(
+    asset: PlacedAsset,
+    tapPx: Offset,
+    pixelsPerMeter: Float,
+    parcelOriginPx: Offset,
+    radiusPx: Float,
+): Int? {
+    val (index, distance) =
+        GeometryEngine
+            .ropeSegments(asset)
+            .mapIndexed { index, seg ->
+                val start = seg.start.toOffsetPx(pixelsPerMeter, parcelOriginPx)
+                val end = seg.end.toOffsetPx(pixelsPerMeter, parcelOriginPx)
+                index to distanceToSegmentPx(tapPx, start, end)
+            }.minByOrNull { it.second } ?: return null
+    return index.takeIf { distance <= radiusPx }
+}
+
+private fun distanceToSegmentPx(
+    point: Offset,
+    a: Offset,
+    b: Offset,
+): Float {
+    val ab = b - a
+    val ap = point - a
+    val abLen2 = ab.x * ab.x + ab.y * ab.y
+    if (abLen2 <= 0.001f) return ap.getDistance()
+    val t = ((ap.x * ab.x + ap.y * ab.y) / abLen2).coerceIn(0f, 1f)
+    return (point - Offset(a.x + ab.x * t, a.y + ab.y * t)).getDistance()
+}
+
+/** Topmost asset at [pointMeters], counting [slopPx] around its box as a hit (fingers are wide). */
+internal fun hitAssetAtMeters(
+    pointMeters: Vec2,
+    state: PlannerUiState,
+    slopPx: Float,
+): PlacedAsset? {
+    val marginMeters = slopPx / state.project.pixelsPerMeter
+    val presetsById = state.presets.associateBy { it.id }
+    return state.project.assets.lastOrNull { asset ->
+        val preset = presetsById[asset.presetId] ?: return@lastOrNull false
+        if (GeometryEngine.isPointInAsset(pointMeters, asset, preset)) return@lastOrNull true
+        val body = GeometryEngine.assetBodyAabb(asset, preset)
+        pointMeters.x in (body.left - marginMeters)..(body.right + marginMeters) &&
+            pointMeters.y in (body.top - marginMeters)..(body.bottom + marginMeters)
     }
 }

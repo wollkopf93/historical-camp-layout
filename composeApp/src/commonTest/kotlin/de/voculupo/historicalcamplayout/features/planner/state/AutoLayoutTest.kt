@@ -8,15 +8,18 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.IssueKind
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerJson
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.SpacingOverride
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
-import de.voculupo.historicalcamplayout.data.storage.toJsonString
 import de.voculupo.historicalcamplayout.defaultPresets
+import de.voculupo.historicalcamplayout.toJson
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -49,12 +52,12 @@ class AutoLayoutTest {
     private fun report(
         result: AutoLayoutResult,
         parcel: Parcel,
-    ) = GeometryEngine.evaluate(PlannerProject(parcel = parcel, assets = result.assets, blockZones = result.zones), presets)
+    ) = PlanChecker.evaluate(PlannerProject(parcel = parcel, assets = result.assets, blockZones = result.zones), presets)
 
     private fun isSail(a: PlacedAsset) = GeometryEngine.isSunSailPreset(presetsById.getValue(a.presetId))
 
     private fun assertCleanAndInside(assets: List<PlacedAsset>) {
-        val report = GeometryEngine.evaluate(PlannerProject(parcel = parcel, assets = assets), presets)
+        val report = PlanChecker.evaluate(PlannerProject(parcel = parcel, assets = assets), presets)
         assertTrue(report.hardCollisions.isEmpty(), "hard collisions: ${report.issues}")
         assertTrue(
             report.issues.none {
@@ -122,7 +125,7 @@ class AutoLayoutTest {
         assertCleanAndInside(assets)
         assertEquals(1, assets.map { it.groupId }.distinct().size)
         val (a, b) = assets.filter(::isSail)
-        assertTrue(GeometryEngine.areSunSailsJoinedByEdge(a, presetsById.getValue(a.presetId), b, presetsById.getValue(b.presetId)))
+        assertTrue(SailJoins.areJoinedByEdge(a, presetsById.getValue(a.presetId), b, presetsById.getValue(b.presetId)))
     }
 
     @Test
@@ -172,7 +175,7 @@ class AutoLayoutTest {
         val result = run(AutoSetupRequest(parcel, mixedTents, listOf("sun_sail_6x6_flat"), VisitorSide.TOP, freeAreas = listOf(arena)))
         val zone = result.zones.single()
         assertEquals("Kampfplatz", zone.label)
-        assertTrue(zone.id.startsWith(AutoLayout.AUTO_PREFIX))
+        assertTrue(zone.isAuto)
         assertTrue(zone.points.all { it.x in 0f..parcel.widthMeters && it.y in 0f..parcel.heightMeters })
         val r = report(result, parcel)
         assertTrue(r.hardCollisions.isEmpty(), "hard collisions: ${r.issues}")
@@ -263,7 +266,7 @@ class AutoLayoutTest {
                 tentRings = listOf(0, null),
             )
         val project = PlannerProject(autoSetup = req, blockZones = listOf(BlockZone("auto-1", listOf(Vec2(0f, 0f)), "Kampfplatz")))
-        val back = PlannerJson.json.decodeFromString(PlannerProject.serializer(), project.toJsonString())
+        val back = PlannerJson.json.decodeFromString(PlannerProject.serializer(), project.toJson())
         assertEquals(project, back)
     }
 
@@ -363,7 +366,7 @@ class AutoLayoutTest {
         // Entry points to -y; a small tent 4 m in front of it stands in the door.
         val blocker = PlacedAsset(id = "b", presetId = "round_3x3", position = Vec2(10f, 5.2f))
         assertTrue(GeometryEngine.blocksEntry(front, saxon, blocker, presetsById.getValue("round_3x3")))
-        val r = GeometryEngine.evaluate(PlannerProject(parcel = parcel, assets = listOf(front, blocker)), presets)
+        val r = PlanChecker.evaluate(PlannerProject(parcel = parcel, assets = listOf(front, blocker)), presets)
         assertTrue(r.issues.any { it.kind == IssueKind.ENTRY_BLOCKED }, r.issues.toString())
     }
 
@@ -422,7 +425,7 @@ class AutoLayoutTest {
                 val body = GeometryEngine.assetWorldOutline(tent, preset)
                 zones.forEach { zone ->
                     assertTrue(
-                        !GeometryEngine.polygonsIntersect(door, zone.points),
+                        !Polygons.polygonsIntersect(door, zone.points),
                         "$shape: ${tent.presetId} door opens into ${zone.label}",
                     )
                     val gap =
@@ -542,7 +545,7 @@ class AutoLayoutTest {
             val result = AutoLayout.generate(req, byId) { "$it${n++}" }
             assertEquals(6, result.assets.size, "$shape skipped ${result.skipped}")
             val warnings =
-                GeometryEngine
+                PlanChecker
                     .evaluate(
                         PlannerProject(parcel = parcel, assets = result.assets),
                         byId.values.toList(),

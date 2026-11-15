@@ -59,12 +59,17 @@ class CanvasTouchUiTest {
         waitForIdle()
     }
 
-    private fun PlannerViewModel.positions() = uiState.value.project.assets.associate { it.id to it.position }
+    private fun PlannerViewModel.positions() =
+        uiState.value.project.assets
+            .associate { it.id to it.position }
 
     /** A parcel point at least [clear] m from every tent, so a drag there starts on empty grass. */
     private fun PlannerViewModel.emptySpot(clear: Float = 4f): Vec2 {
         val parcel = uiState.value.project.parcel
-        val spots = (1 until parcel.widthMeters.toInt()).flatMap { x -> (1 until parcel.heightMeters.toInt()).map { y -> Vec2(x.toFloat(), y.toFloat()) } }
+        val spots =
+            (1 until parcel.widthMeters.toInt()).flatMap { x ->
+                (1 until parcel.heightMeters.toInt()).map { y -> Vec2(x.toFloat(), y.toFloat()) }
+            }
         return assertNotNull(
             spots.firstOrNull { s -> positions().values.all { GeometryEngine.distance(it, s) > clear } },
             "no empty spot",
@@ -77,7 +82,9 @@ class CanvasTouchUiTest {
             autoSetup(smallCamp)
             setZoomLive(25f)
         }) { vm ->
-            val tent = vm.uiState.value.project.assets.first()
+            val tent =
+                vm.uiState.value.project.assets
+                    .first()
             val before = vm.positions()
             val warningsBefore = vm.uiState.value.warnings
             val start = canvasPx(vm, tent.position)
@@ -113,13 +120,22 @@ class CanvasTouchUiTest {
             placePresetAt("round_4", Vec2(10f, 8f))
             setSelection(emptySet())
         }) { vm ->
-            val asset = vm.uiState.value.project.assets.single()
-            val preset = vm.uiState.value.presets.first { it.id == asset.presetId }
+            val asset =
+                vm.uiState.value.project.assets
+                    .single()
+            val preset =
+                vm.uiState.value.presets
+                    .first { it.id == asset.presetId }
             val body = GeometryEngine.assetBodyAabb(asset, preset)
             val start = canvasPx(vm, Vec2(body.right + 0.3f, asset.position.y))
             fingerDrag(listOf(start, start + Offset(200f, 0f)))
 
-            assertEquals(Vec2(10f, 8f), vm.uiState.value.project.assets.single().position)
+            assertEquals(
+                Vec2(10f, 8f),
+                vm.uiState.value.project.assets
+                    .single()
+                    .position,
+            )
         }
 
     @Test
@@ -129,7 +145,12 @@ class CanvasTouchUiTest {
             val start = canvasPx(vm, Vec2(10f, 8f))
             fingerDrag(listOf(start, start + Offset(3f * ppm, 0f)))
 
-            assertEquals(Vec2(13f, 8f), vm.uiState.value.project.assets.single().position)
+            assertEquals(
+                Vec2(13f, 8f),
+                vm.uiState.value.project.assets
+                    .single()
+                    .position,
+            )
         }
 
     @Test

@@ -375,7 +375,7 @@ internal fun saneStateProblems(s: PlannerUiState): List<String> {
         if (s.presets.none { it.id == a.presetId }) out += "asset ${a.id} has unknown type ${a.presetId}"
     }
     if (!s.selectedAssetIds.all { it in ids }) out += "selection ${s.selectedAssetIds - ids.toSet()} not in the project"
-    val fresh = GeometryEngine.evaluate(s.project, s.presets)
+    val fresh = PlanChecker.evaluate(s.project, s.presets)
     if (fresh.issues != s.warnings) out += "stale warnings: shown ${s.warnings.size}, actual ${fresh.issues.size}"
     if (fresh.hardCollisions != s.hardCollisionAssetIds) out += "stale hard collision marks"
     if (s.project.parcel.widthMeters <= 0f || s.project.parcel.heightMeters <= 0f) out += "parcel ${s.project.parcel}"
