@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.RopeSegment
 import de.voculupo.historicalcamplayout.TentPreset
@@ -91,7 +92,7 @@ internal object LayoutRefiner {
         // Rows (U, edges) stay strictly square; rings and spread may use 45 degrees at their corners.
         val square = req.shape == RingShape.U_SHAPE || req.shape == RingShape.EDGE
 
-        fun snap(deg: Float) = if (square) AutoLayout.squareUp((deg / 90f).roundToInt() * 90f) else AutoLayout.squareUp(deg)
+        fun snap(deg: Float) = if (square) LayoutGeometry.squareUp((deg / 90f).roundToInt() * 90f) else LayoutGeometry.squareUp(deg)
         val start = tents.map { it.position }
         val walk = result.walkwayMeters
         val cloth = walk <= 0f
@@ -117,25 +118,25 @@ internal object LayoutRefiner {
         ): Float {
             var c = 0f
             if (gap(a.reach, b.reach) < 0f) {
-                if (gap(a.box, b.box) < 0f && GeometryEngine.polygonsIntersect(a.outline, b.outline)) c += HARD
+                if (gap(a.box, b.box) < 0f && Polygons.polygonsIntersect(a.outline, b.outline)) c += HARD
                 // Cloth to cloth: tent ropes get swung behind the neighbour afterwards; sail ropes can't.
                 val ropesCount = !cloth || a.isSail || b.isSail
                 if (ropesCount &&
                     (
-                        a.ropes.any { GeometryEngine.lineIntersectsPolygon(it, b.outline) } ||
-                            b.ropes.any { GeometryEngine.lineIntersectsPolygon(it, a.outline) }
+                        a.ropes.any { Polygons.lineIntersectsPolygon(it, b.outline) } ||
+                            b.ropes.any { Polygons.lineIntersectsPolygon(it, a.outline) }
                     )
                 ) {
                     c += HARD
                 }
             }
             if (!b.isSail && a.door != null && gap(bounds(a.door), b.box) < 0f &&
-                GeometryEngine.polygonsIntersect(a.door, b.outline)
+                Polygons.polygonsIntersect(a.door, b.outline)
             ) {
                 c += HARD
             }
             if (!a.isSail && b.door != null && gap(bounds(b.door), a.box) < 0f &&
-                GeometryEngine.polygonsIntersect(b.door, a.outline)
+                Polygons.polygonsIntersect(b.door, a.outline)
             ) {
                 c += HARD
             }
@@ -154,9 +155,9 @@ internal object LayoutRefiner {
                     val g = gap(a.box, z.box)
                     val need = if (z.isPath) rules.toPath(a.preset) else max(walk, MIN_ZONE_CLEAR)
                     if (g < need) c += WALK_STEP + WALK * (need - g)
-                    if (g < 0f && GeometryEngine.polygonsIntersect(a.outline, z.points)) c += HARD
+                    if (g < 0f && Polygons.polygonsIntersect(a.outline, z.points)) c += HARD
                     if (z.noEntry && a.door != null && gap(bounds(a.door), z.box) < 0f &&
-                        GeometryEngine.polygonsIntersect(a.door, z.points)
+                        Polygons.polygonsIntersect(a.door, z.points)
                     ) {
                         c += HARD
                     }
@@ -275,7 +276,7 @@ internal object LayoutRefiner {
         var refined = best
         if (cloth) {
             val outlines = (sails + refined).map { it.id to GeometryEngine.assetWorldOutline(it, preset(it)) }
-            refined = refined.map { t -> AutoLayout.swingRopes(t, outlines.filter { it.first != t.id }.map { it.second }) }
+            refined = refined.map { t -> SpotFinder.swingRopes(t, outlines.filter { it.first != t.id }.map { it.second }) }
         }
         val byId = refined.associateBy { it.id }
         return result.copy(assets = result.assets.map { byId[it.id] ?: it })

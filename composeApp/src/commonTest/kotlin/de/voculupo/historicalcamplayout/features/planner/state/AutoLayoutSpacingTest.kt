@@ -7,7 +7,9 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.IssueKind
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.SpacingOverride
 import de.voculupo.historicalcamplayout.SpacingRules
@@ -40,7 +42,7 @@ class AutoLayoutSpacingTest {
         req: AutoSetupRequest,
         r: AutoLayoutResult,
         byId: Map<String, TentPreset> = presetsById,
-    ) = GeometryEngine
+    ) = PlanChecker
         .evaluate(PlannerProject(parcel = req.parcel, assets = r.assets, blockZones = r.zones, spacing = req.spacing), byId.values.toList())
         .issues
         .map { it.kind }
@@ -52,7 +54,7 @@ class AutoLayoutSpacingTest {
         fun outline(a: PlacedAsset) = GeometryEngine.assetWorldOutline(a, presetsById.getValue(a.presetId))
         val sails = r.assets.filter(::isSail)
         return r.assets.filterNot(::isSail).minOf { t ->
-            sails.minOf { s -> GeometryEngine.outlineDistance(outline(t), outline(s)) - t.safetyMarginMeters - s.safetyMarginMeters }
+            sails.minOf { s -> Polygons.outlineDistance(outline(t), outline(s)) - t.safetyMarginMeters - s.safetyMarginMeters }
         }
     }
 
@@ -163,7 +165,7 @@ class AutoLayoutSpacingTest {
             )
         val r = generate(req)
         assertTrue(r.walkwayMeters < 3f, "6 frame tents on 16 x 11 m can't keep 3 m")
-        val report = GeometryEngine.evaluate(PlannerProject(parcel = req.parcel, assets = r.assets), presets)
+        val report = PlanChecker.evaluate(PlannerProject(parcel = req.parcel, assets = r.assets), presets)
         assertTrue(report.hardCollisions.isEmpty(), report.issues.map { it.kind }.toString())
     }
 

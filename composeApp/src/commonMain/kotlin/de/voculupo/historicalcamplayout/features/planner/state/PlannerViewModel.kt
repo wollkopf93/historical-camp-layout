@@ -9,16 +9,20 @@ import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.ProjectStorageProvider
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
-import de.voculupo.historicalcamplayout.data.storage.ProjectStorage
-import de.voculupo.historicalcamplayout.data.storage.StorageProvider
 import de.voculupo.historicalcamplayout.defaultPresets
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.clampAssetsToParcel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.constrainAssetCenterToParcel
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.defaultRopes
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.rememberRecentPreset
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,40 +47,19 @@ import kotlin.random.Random
  * - Zoom ([PlannerProject.pixelsPerMeter]) is a view setting: never an undo step and never restored by undo.
  */
 class PlannerViewModel(
-    private val storage: ProjectStorage = StorageProvider.create(),
+    private val storage: ProjectStorage = ProjectStorageProvider.create(),
 ) : ViewModel() {
-    private val autoSaveDelayMs = 1200L
-    private val undoStack = ArrayDeque<PlannerProject>()
-    private val redoStack = ArrayDeque<PlannerProject>()
-    private val historyLimit = 100
-
-    private val _uiState =
-        MutableStateFlow(
-            PlannerUiState(
-                canUndo = false,
-                canRedo = false,
-            ),
-        )
+    private val history = UndoHistory()
+    private val _uiState = MutableStateFlow(PlannerUiState())
     val uiState: StateFlow<PlannerUiState> = _uiState.asStateFlow()
 
+    private val presetsById: Map<String, TentPreset> get() = _uiState.value.presets.associateBy { it.id }
+
     init {
-        val loadedPresets = mergePresets(storage.loadInventory(), defaultPresets())
-        val loadedProject = storage.loadProject()
-        _uiState.update { state ->
-            val hydratedProject =
-                if (loadedProject != null) {
-                    val presetsById = loadedPresets.associateBy { it.id }
-                    clampAssetsToParcel(loadedProject, presetsById)
-                } else {
-                    state.project
-                }
-            state.copy(
-                presets = loadedPresets,
-                project = hydratedProject,
-            )
-        }
-        pushHistory(_uiState.value.project)
-        recomputeWarnings()
+        val presets = PlannerDomainOps.mergePresets(storage.loadInventory(), defaultPresets())
+        val project = storage.loadProject()?.let { clampAssetsToParcel(it, presets.associateBy { p -> p.id }) } ?: PlannerProject()
+        _uiState.update { it.copy(presets = presets, project = project) }
+        resetHistory(project)
 
         viewModelScope.launch(Dispatchers.Default) {
             uiState
@@ -84,142 +67,96 @@ class PlannerViewModel(
                 // Zooming alone is not worth a disk write; it is saved with the next real edit.
                 .distinctUntilChanged { old, new -> sameIgnoringZoom(old, new) }
                 .drop(1)
-                .debounce(autoSaveDelayMs)
-                .collect { project ->
-                    storage.saveProject(project)
-                }
+                .debounce(AUTO_SAVE_DELAY_MS)
+                .collect { storage.saveProject(it) }
         }
     }
+
+    // --- Tools and selection
 
     fun setTool(tool: PlannerToolMode) = _uiState.update { it.copy(currentTool = tool, pendingBlockZoneStart = null) }
 
     fun selectPreset(id: String) =
-        _uiState.update {
-            it.copy(
-                activePresetId = id,
-                recentPresetIds = rememberRecentPreset(it.recentPresetIds, id),
-            )
-        }
+        _uiState.update { it.copy(activePresetId = id, recentPresetIds = rememberRecentPreset(it.recentPresetIds, id)) }
 
+    fun setSelection(selection: Set<String>) {
+        _uiState.update { it.copy(selectedAssetIds = selection, selectedRopeIndex = null, currentTool = PlannerToolMode.Select) }
+    }
+
+    /** Adds or removes [assetId] from the selection; null clears it. */
+    fun toggleSelection(assetId: String?) {
+        if (assetId == null) return _uiState.update { it.copy(selectedAssetIds = emptySet()) }
+        _uiState.update { state ->
+            val selection = if (assetId in state.selectedAssetIds) state.selectedAssetIds - assetId else state.selectedAssetIds + assetId
+            state.copy(selectedAssetIds = selection, selectedRopeIndex = null, currentTool = PlannerToolMode.Select)
+        }
+    }
+
+    fun selectRopeIndex(index: Int?) {
+        _uiState.update { it.copy(selectedRopeIndex = index) }
+    }
+
+    // --- Placing
+
+    /** Places the active preset (tool "place tent"). */
     fun placeAssetAt(position: Vec2) {
         val state = _uiState.value
         val preset = state.presets.firstOrNull { it.id == state.activePresetId } ?: return
         placeFromPreset(preset, position)
     }
 
+    /** Places [presetId] (dropped from the inventory) and makes it the active preset. */
     fun placePresetAt(
         presetId: String,
         position: Vec2,
     ) {
-        val state = _uiState.value
-        val preset = state.presets.firstOrNull { it.id == presetId } ?: return
+        val preset = presetsById[presetId] ?: return
         placeFromPreset(preset, position)
-        _uiState.update {
-            it.copy(
-                activePresetId = presetId,
-                recentPresetIds = rememberRecentPreset(it.recentPresetIds, presetId),
-            )
-        }
+        selectPreset(presetId)
     }
 
     private fun placeFromPreset(
         preset: TentPreset,
         position: Vec2,
     ) {
-        val state = _uiState.value
-        val snapped = GeometryEngine.snapToGrid(position, state.project.gridMeters)
-        val constrained =
-            constrainAssetCenterToParcel(
-                position = snapped,
-                preset = preset,
-                parcel = state.project.parcel,
-            )
+        val project = _uiState.value.project
+        val snapped = GeometryEngine.snapToGrid(position, project.gridMeters)
         val newAsset =
             PlacedAsset(
                 id = newId(),
                 presetId = preset.id,
                 label = preset.name,
-                position = constrained,
+                position = constrainAssetCenterToParcel(snapped, preset, project.parcel),
                 safetyMarginMeters = preset.defaultSafetyMarginMeters,
                 heightRange = preset.defaultHeightRange,
                 ropes = defaultRopes(preset),
             )
-        mutateProject {
-            copy(assets = assets + newAsset)
-        }
-        _uiState.update {
-            it.copy(
-                selectedAssetIds = setOf(newAsset.id),
-                selectedRopeIndex = null,
-                currentTool = PlannerToolMode.Select,
-            )
-        }
+        mutateProject { copy(assets = assets + newAsset) }
+        _uiState.update { it.copy(selectedAssetIds = setOf(newAsset.id), selectedRopeIndex = null, currentTool = PlannerToolMode.Select) }
     }
 
-    fun setSelection(selection: Set<String>) {
-        _uiState.update { it.copy(selectedAssetIds = selection, selectedRopeIndex = null, currentTool = PlannerToolMode.Select) }
-    }
+    // --- Measure and block zones
 
-    fun toggleSelection(assetId: String?) {
-        if (assetId == null) {
-            _uiState.update { it.copy(selectedAssetIds = emptySet()) }
-            return
-        }
-        _uiState.update { state ->
-            if (assetId in state.selectedAssetIds) {
-                state.copy(
-                    selectedAssetIds = state.selectedAssetIds - assetId,
-                    selectedRopeIndex = null,
-                    currentTool = PlannerToolMode.Select,
-                )
-            } else {
-                state.copy(
-                    selectedAssetIds = state.selectedAssetIds + assetId,
-                    selectedRopeIndex = null,
-                    currentTool = PlannerToolMode.Select,
-                )
-            }
-        }
-    }
-
+    /** First tap sets the start, the second the end, a third starts over. */
     fun onMeasureTap(point: Vec2) {
         _uiState.update { state ->
-            when {
-                state.measurementStart == null -> state.copy(measurementStart = point, measurementEnd = null)
-                state.measurementEnd == null -> state.copy(measurementEnd = point)
-                else -> state.copy(measurementStart = point, measurementEnd = null)
+            if (state.measurementStart != null && state.measurementEnd == null) {
+                state.copy(measurementEnd = point)
+            } else {
+                state.copy(measurementStart = point, measurementEnd = null)
             }
         }
     }
 
+    /** Two taps span a rectangular no-go zone; a too-thin one is dropped. */
     fun onBlockZoneTap(point: Vec2) {
-        val start = _uiState.value.pendingBlockZoneStart
-        if (start == null) {
-            _uiState.update { it.copy(pendingBlockZoneStart = point) }
-            return
-        }
-
+        val start = _uiState.value.pendingBlockZoneStart ?: return _uiState.update { it.copy(pendingBlockZoneStart = point) }
         val minX = minOf(start.x, point.x)
         val maxX = maxOf(start.x, point.x)
         val minY = minOf(start.y, point.y)
         val maxY = maxOf(start.y, point.y)
-
-        if (abs(maxX - minX) < 0.1f || abs(maxY - minY) < 0.1f) {
-            _uiState.update { it.copy(pendingBlockZoneStart = null) }
-            return
-        }
-
-        val zone =
-            BlockZone(
-                id = newId("zone-"),
-                points =
-                    listOf(
-                        Vec2(minX, minY),
-                        Vec2(maxX, minY),
-                        Vec2(maxX, maxY),
-                        Vec2(minX, maxY),
-                    ),
-            )
+        if (maxX - minX < 0.1f || maxY - minY < 0.1f) return _uiState.update { it.copy(pendingBlockZoneStart = null) }
+        val zone = BlockZone(id = newId("zone-"), points = listOf(Vec2(minX, minY), Vec2(maxX, minY), Vec2(maxX, maxY), Vec2(minX, maxY)))
         mutateProject { copy(blockZones = blockZones + zone) }
         _uiState.update { it.copy(pendingBlockZoneStart = null, currentTool = PlannerToolMode.Select) }
     }
@@ -228,44 +165,40 @@ class PlannerViewModel(
         mutateProject { copy(blockZones = emptyList()) }
     }
 
+    // --- Project
+
     fun updateParcel(
         widthMeters: Float,
         heightMeters: Float,
     ) {
         if (widthMeters <= 0.5f || heightMeters <= 0.5f || widthMeters > Parcel.MAX_METERS || heightMeters > Parcel.MAX_METERS) return
-        val presetsById = _uiState.value.presets.associateBy { it.id }
-        mutateProject {
-            val resized = copy(parcel = parcel.copy(widthMeters = widthMeters, heightMeters = heightMeters))
-            clampAssetsToParcel(resized, presetsById)
-        }
+        val presets = presetsById
+        mutateProject { clampAssetsToParcel(copy(parcel = Parcel(widthMeters, heightMeters)), presets) }
     }
 
-    fun zoomIn() {
-        adjustZoom(1.15f)
-    }
-
-    fun zoomOut() {
-        adjustZoom(1f / 1.15f)
-    }
-
-    fun resetZoom() {
-        setZoomLive(DEFAULT_PIXELS_PER_METER)
+    fun setProjectName(name: String) {
+        val sanitized = name.trim().take(80)
+        if (sanitized.isBlank()) return
+        mutateProject { copy(name = sanitized) }
     }
 
     /** Generates a camp draft (see [AutoLayout]); one undo step, block zones are kept. */
     fun autoSetup(request: AutoSetupRequest) {
         val state = _uiState.value
-        val presetsById = state.presets.associateBy { it.id }
+        val presets = presetsById
         // Hand-drawn zones stay and are avoided; zones from an earlier auto setup are replaced.
-        val userZones = state.project.blockZones.filterNot { it.id.startsWith(AutoLayout.AUTO_PREFIX) }
+        val userZones = state.project.blockZones.filterNot { it.isAuto }
         // Kept tents move onto the new parcel first, so the draft plans around where they will really stand.
         val kept =
             if (request.replaceExisting) {
                 emptyList()
             } else {
-                clampAssetsToParcel(state.project.copy(parcel = request.parcel), presetsById).assets
+                clampAssetsToParcel(
+                    state.project.copy(parcel = request.parcel),
+                    presets,
+                ).assets
             }
-        val result = AutoLayout.generate(request, presetsById, userZones, kept) { newId(it) }
+        val result = AutoLayout.generate(request, presets, userZones, kept) { newId(it) }
         mutateProject {
             // Placed tents stay loose so each can be moved on its own.
             copy(
@@ -283,10 +216,9 @@ class PlannerViewModel(
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
 
     fun resetProject() {
-        val fresh = PlannerProject()
         _uiState.update {
             it.copy(
-                project = fresh,
+                project = PlannerProject(),
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
                 currentTool = PlannerToolMode.Select,
@@ -297,347 +229,11 @@ class PlannerViewModel(
                 pendingBlockZoneStart = null,
             )
         }
-        undoStack.clear()
-        redoStack.clear()
-        pushHistory(fresh)
-        recomputeWarnings()
-    }
-
-    fun setZoomLive(pixelsPerMeter: Float) {
-        val target = pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-        val current = _uiState.value.project.pixelsPerMeter
-        if (abs(target - current) < 0.01f) return
-        _uiState.update { state ->
-            state.copy(project = state.project.copy(pixelsPerMeter = target))
-        }
-    }
-
-    fun setProjectName(name: String) {
-        val sanitized = name.trim().take(80)
-        if (sanitized.isBlank()) return
-        mutateProject { copy(name = sanitized) }
-    }
-
-    fun dragSelection(deltaMeters: Vec2) {
-        val snapshot = _uiState.value
-        val movableIds = movableAssetIds(snapshot)
-        if (movableIds.isEmpty()) return
-        val presetsById = snapshot.presets.associateBy { it.id }
-        val clampedDelta =
-            clampDeltaForAssetsInParcel(
-                project = snapshot.project,
-                presetsById = presetsById,
-                assetIds = movableIds,
-                requestedDelta = deltaMeters,
-            )
-        updateProjectLive {
-            copy(
-                assets =
-                    assets.map { asset ->
-                        if (asset.id !in movableIds) return@map asset
-                        val preset = presetsById[asset.presetId] ?: return@map asset
-                        val target = Vec2(asset.position.x + clampedDelta.x, asset.position.y + clampedDelta.y)
-                        asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
-                    },
-            )
-        }
-    }
-
-    /** End of a canvas drag (asset move or rope handle): snap moved assets and commit one undo step. */
-    fun finishInteractionWithGridSnap() {
-        val state = _uiState.value
-        val movedIds = movableAssetIds(state)
-        val presetsById = state.presets.associateBy { it.id }
-        val committedPositions = undoStack.lastOrNull()?.assets?.associate { it.id to it.position }.orEmpty()
-        // The drag and its snap are one undo step; otherwise the first undo only "unsnaps" by millimetres.
-        mutateProject(foldLiveEdits = true) {
-            val snappedAssets =
-                assets.map { asset ->
-                    if (asset.id !in movedIds) {
-                        asset
-                    } else {
-                        // Snap the move, not the position: off-grid layouts (auto setup) keep their exact gaps.
-                        val start = committedPositions[asset.id] ?: asset.position
-                        val delta =
-                            GeometryEngine.snapToGrid(
-                                Vec2(asset.position.x - start.x, asset.position.y - start.y),
-                                gridMeters,
-                            )
-                        val snapped = Vec2(start.x + delta.x, start.y + delta.y)
-                        val preset = presetsById[asset.presetId] ?: return@map asset
-                        val constrained = constrainAssetCenterToParcel(snapped, preset, parcel, asset.rotationDeg)
-                        asset.copy(position = constrained)
-                    }
-                }
-            val joinedAssets =
-                applySunSailJoinSnapping(
-                    assets = snappedAssets,
-                    selectedIds = state.selectedAssetIds,
-                    presetsById = presetsById,
-                    parcel = parcel,
-                )
-            copy(assets = joinedAssets)
-        }
-    }
-
-    private fun applySunSailJoinSnapping(
-        assets: List<PlacedAsset>,
-        selectedIds: Set<String>,
-        presetsById: Map<String, TentPreset>,
-        parcel: Parcel,
-    ): List<PlacedAsset> {
-        if (selectedIds.isEmpty()) return assets
-        val updated = assets.toMutableList()
-        val indexById = updated.mapIndexed { idx, asset -> asset.id to idx }.toMap()
-        val selectedSunSails =
-            updated.filter { asset ->
-                asset.id in selectedIds &&
-                    !asset.isLocked &&
-                    presetsById[asset.presetId]?.let(GeometryEngine::isSunSailPreset) == true
-            }
-
-        selectedSunSails.forEach { moving ->
-            val movingIdx = indexById[moving.id] ?: return@forEach
-            val movingPreset = presetsById[moving.presetId] ?: return@forEach
-            val movingAssetCurrent = updated[movingIdx]
-            val bestSnap =
-                updated
-                    .asSequence()
-                    .filter { candidate ->
-                        candidate.id != moving.id &&
-                            presetsById[candidate.presetId]?.let(GeometryEngine::isSunSailPreset) == true
-                    }.mapNotNull { target ->
-                        val targetPreset = presetsById[target.presetId] ?: return@mapNotNull null
-                        GeometryEngine.snapSunSailToNeighbor(
-                            movingAsset = movingAssetCurrent,
-                            movingPreset = movingPreset,
-                            targetAsset = target,
-                            targetPreset = targetPreset,
-                        )
-                    }.minByOrNull { snapped -> GeometryEngine.distance(movingAssetCurrent.position, snapped) }
-                    ?: return@forEach
-            // Hidden join ropes are derived from geometry in recomputeWarnings(), so only the position changes here.
-            updated[movingIdx] =
-                movingAssetCurrent.copy(
-                    position = constrainAssetCenterToParcel(bestSnap, movingPreset, parcel, movingAssetCurrent.rotationDeg),
-                )
-        }
-        return updated
-    }
-
-    /** Two-finger rotate on the canvas; called per gesture frame, so it is a live edit. */
-    fun rotateSelected(deltaDeg: Float) {
-        updateSelectedUnlocked(live = true) { asset ->
-            rotatedInside(asset, (asset.rotationDeg + deltaDeg + 360f) % 360f)
-        }
-    }
-
-    /** Turning near the edge pushes the tent back in, like dragging does, so it never hangs over the parcel. */
-    private fun rotatedInside(
-        asset: PlacedAsset,
-        rotationDeg: Float,
-    ): PlacedAsset {
-        val state = _uiState.value
-        val preset = state.presets.firstOrNull { it.id == asset.presetId } ?: return asset.copy(rotationDeg = rotationDeg)
-        val position = constrainAssetCenterToParcel(asset.position, preset, state.project.parcel, rotationDeg)
-        return asset.copy(rotationDeg = rotationDeg, position = position)
-    }
-
-    /** Rotation slider; live until [commitHistory]. */
-    fun setSelectedRotation(value: Float) {
-        updateSelectedUnlocked(live = true) { rotatedInside(it, value) }
-    }
-
-    /** Label text field (called per keystroke); live until the next commit. */
-    fun setSelectedLabel(value: String) {
-        val sanitized = value.trim().take(60)
-        updateSelectedUnlocked(live = true) { it.copy(label = sanitized) }
-    }
-
-    /** Locks all selected assets, or unlocks them if every one is already locked. */
-    fun toggleLockSelected() {
-        val state = _uiState.value
-        val selected = state.project.assets.filter { it.id in state.selectedAssetIds }
-        if (selected.isEmpty()) return
-        val lock = !selected.all { it.isLocked }
-        mutateProject { copy(assets = assets.map { if (it.id in state.selectedAssetIds) it.copy(isLocked = lock) else it }) }
-    }
-
-    fun toggleRopesForSelected() {
-        updateSelectedUnlocked { it.copy(showRopes = !it.showRopes) }
-    }
-
-    fun addRopeToSelected() {
-        val presetsById = _uiState.value.presets.associateBy { it.id }
-        updateSelectedUnlocked { asset ->
-            val slots = presetsById[asset.presetId]?.let { GeometryEngine.anchorSlotsForPreset(it) }.orEmpty()
-            val slot = if (slots.isNotEmpty()) slots[asset.ropes.size % slots.size] else Vec2(0f, 0f)
-            val rope =
-                AssetRope(
-                    localX = slot.x,
-                    localY = slot.y,
-                    lengthMeters = 1.8f,
-                    outwardAngleDeg = 0f,
-                )
-            asset.copy(ropes = asset.ropes + rope, showRopes = true)
-        }
-        _uiState.update { it.copy(selectedRopeIndex = firstSelectedAsset(it)?.ropes?.lastIndex) }
-    }
-
-    fun removeRopeFromSelected() {
-        updateSelectedUnlocked { asset ->
-            if (asset.ropes.isEmpty()) asset else asset.copy(ropes = asset.ropes.dropLast(1))
-        }
-        _uiState.update { it.copy(selectedRopeIndex = null) }
-    }
-
-    fun restoreDefaultRopesForSelected() {
-        val presetsById = _uiState.value.presets.associateBy { it.id }
-        updateSelectedUnlocked { asset ->
-            val preset = presetsById[asset.presetId] ?: return@updateSelectedUnlocked asset
-            asset.copy(ropes = defaultRopes(preset), showRopes = true)
-        }
-        _uiState.update { state ->
-            state.copy(selectedRopeIndex = firstSelectedAsset(state)?.ropes?.indices?.firstOrNull())
-        }
-    }
-
-    fun selectRopeIndex(index: Int?) {
-        _uiState.update { it.copy(selectedRopeIndex = index) }
-    }
-
-    fun setSelectedRopeLengthScale(value: Float) = updateSelectedRopeValue { it.copy(lengthMeters = value.coerceIn(0.3f, 6.0f)) }
-
-    fun setSelectedRopeAngleOffset(value: Float) = updateSelectedRopeValue { it.copy(outwardAngleDeg = value.coerceIn(-180f, 180f)) }
-
-    fun setSelectedRopeAnchorX(value: Float) = updateSelectedRopeValue { it.copy(localX = value) }
-
-    fun setSelectedRopeAnchorY(value: Float) = updateSelectedRopeValue { it.copy(localY = value) }
-
-    /** Canvas drag of a rope's stake; committed by [finishInteractionWithGridSnap] at drag end. */
-    fun updateRopeStakeWorld(
-        ropeIndex: Int,
-        world: Vec2,
-    ) {
-        updateSelectedRope(ropeIndex) { asset, rope ->
-            val anchorWorld = GeometryEngine.worldPoint(asset, Vec2(rope.localX, rope.localY))
-            val dx = world.x - anchorWorld.x
-            val dy = world.y - anchorWorld.y
-            val len = sqrt(dx * dx + dy * dy).coerceIn(0.3f, 8.0f)
-            val absoluteDeg = GeometryEngine.radToDeg(atan2(dy.toDouble(), dx.toDouble()))
-            rope.copy(
-                lengthMeters = len,
-                outwardAngleDeg = normalizeDegrees(absoluteDeg - asset.rotationDeg),
-            )
-        }
-        _uiState.update { it.copy(selectedRopeIndex = ropeIndex) }
-    }
-
-    /** Canvas drag of a rope's anchor; snaps to the preset's anchor slots. Committed at drag end. */
-    fun updateRopeAnchorWorld(
-        ropeIndex: Int,
-        world: Vec2,
-    ) {
-        val presetsById = _uiState.value.presets.associateBy { it.id }
-        updateSelectedRope(ropeIndex) { asset, rope ->
-            val local = GeometryEngine.localPoint(asset, world)
-            val snapped = presetsById[asset.presetId]?.let { GeometryEngine.snapLocalAnchorToPreset(local, it) } ?: local
-            rope.copy(localX = snapped.x, localY = snapped.y)
-        }
-        _uiState.update { it.copy(selectedRopeIndex = ropeIndex) }
-    }
-
-    fun groupSelection() {
-        val selected = _uiState.value.selectedAssetIds
-        if (selected.size < 2) return
-        val group = newId("group-")
-        mutateProject {
-            copy(assets = assets.map { if (it.id in selected) it.copy(groupId = group) else it })
-        }
-    }
-
-    fun ungroupSelection() {
-        updateSelectedUnlocked { it.copy(groupId = null) }
-    }
-
-    /** Deletes the selected assets except locked ones, which stay selected. */
-    fun deleteSelection() {
-        val state = _uiState.value
-        val deletable =
-            state.project.assets
-                .filter { it.id in state.selectedAssetIds && !it.isLocked }
-                .map { it.id }
-                .toSet()
-        if (deletable.isEmpty()) return
-        mutateProject { copy(assets = assets.filterNot { it.id in deletable }) }
-        _uiState.update { it.copy(selectedAssetIds = it.selectedAssetIds - deletable, selectedRopeIndex = null) }
-    }
-
-    /** @param copySuffix appended to typed names, in the app language (e.g. "(copy)"). */
-    fun duplicateSelection(copySuffix: String) {
-        val state = _uiState.value
-        val selected = state.project.assets.filter { it.id in state.selectedAssetIds }
-        if (selected.isEmpty()) return
-        val step = maxOf(state.project.gridMeters, 0.5f)
-        val duplicates =
-            selected.map { asset ->
-                val preset = state.presets.firstOrNull { it.id == asset.presetId }
-                val target = Vec2(asset.position.x + step, asset.position.y + step)
-                val constrained =
-                    if (preset != null) {
-                        constrainAssetCenterToParcel(target, preset, state.project.parcel, asset.rotationDeg)
-                    } else {
-                        target
-                    }
-                asset.copy(
-                    id = newId(),
-                    label =
-                        if (hasDefaultLabel(asset)) asset.label else "${asset.label} $copySuffix",
-                    position = constrained,
-                    // A copy starts unlocked so it can be moved away from the original.
-                    isLocked = false,
-                )
-            }
-        mutateProject { copy(assets = assets + duplicates) }
-        _uiState.update { it.copy(selectedAssetIds = duplicates.map { asset -> asset.id }.toSet()) }
-    }
-
-    fun undo() {
-        commitHistory()
-        if (undoStack.size <= 1) return
-        val current = undoStack.removeLast()
-        redoStack.addLast(current)
-        restoreFromHistory(undoStack.last())
-    }
-
-    fun redo() {
-        commitHistory()
-        val next = redoStack.removeLastOrNull() ?: return
-        undoStack.addLast(next)
-        restoreFromHistory(next)
-    }
-
-    private fun restoreFromHistory(snapshot: PlannerProject) {
-        _uiState.update {
-            it.copy(
-                // Undo restores content, not the view: keep the current zoom.
-                project = snapshot.copy(pixelsPerMeter = it.project.pixelsPerMeter),
-                canUndo = undoStack.size > 1,
-                canRedo = redoStack.isNotEmpty(),
-                selectedAssetIds = emptySet(),
-                selectedRopeIndex = null,
-            )
-        }
-        recomputeWarnings()
+        resetHistory(_uiState.value.project)
     }
 
     fun saveProject() {
         storage.saveProject(_uiState.value.project)
-    }
-
-    fun loadProject() {
-        val loaded = storage.loadProject() ?: return
-        replaceProject(loaded)
     }
 
     fun exportProjectFile() {
@@ -646,24 +242,9 @@ class PlannerViewModel(
 
     fun importProjectFile() {
         val imported = storage.importProjectFile() ?: return
-        replaceProject(imported)
-    }
-
-    private fun replaceProject(project: PlannerProject) {
-        val presets = _uiState.value.presets
-        val presetsById = presets.associateBy { it.id }
-        val clamped = clampAssetsToParcel(project, presetsById)
-        _uiState.update {
-            it.copy(
-                project = clamped,
-                selectedAssetIds = emptySet(),
-                selectedRopeIndex = null,
-            )
-        }
-        undoStack.clear()
-        redoStack.clear()
-        pushHistory(clamped)
-        recomputeWarnings()
+        val clamped = clampAssetsToParcel(imported, presetsById)
+        _uiState.update { it.copy(project = clamped, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+        resetHistory(clamped)
     }
 
     /** @param image the plan rendered by the canvas code (renderCampPng), so the export looks like the map. */
@@ -671,19 +252,12 @@ class PlannerViewModel(
         storage.exportProjectPng(image)
     }
 
-    fun saveInventory() {
-        storage.saveInventory(_uiState.value.presets)
-    }
-
     /** Adds or replaces a tent type (by id); marked as user-edited so built-in updates don't overwrite it. */
     fun savePreset(preset: TentPreset) {
         val saved = preset.copy(userModified = true)
-        val old = _uiState.value.presets.firstOrNull { it.id == saved.id }
-        _uiState.update { state ->
-            val others = state.presets.filterNot { it.id == saved.id }
-            state.copy(presets = (others + saved).sortedBy { it.name })
-        }
-        saveInventory()
+        val old = presetsById[saved.id]
+        _uiState.update { state -> state.copy(presets = (state.presets.filterNot { it.id == saved.id } + saved).sortedBy { it.name }) }
+        storage.saveInventory(_uiState.value.presets)
         if (old == null) return recomputeWarnings()
         // Placed tents still on the old defaults follow the type; ones the user tuned keep their own values.
         mutateProject {
@@ -708,16 +282,280 @@ class PlannerViewModel(
         recomputeWarnings()
     }
 
+    // --- Zoom (a view setting, not an undo step)
+
+    fun zoomIn() = setZoomLive(_uiState.value.project.pixelsPerMeter * ZOOM_STEP)
+
+    fun zoomOut() = setZoomLive(_uiState.value.project.pixelsPerMeter / ZOOM_STEP)
+
+    fun resetZoom() = setZoomLive(DEFAULT_PIXELS_PER_METER)
+
+    fun setZoomLive(pixelsPerMeter: Float) {
+        val target = pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+        if (abs(target - _uiState.value.project.pixelsPerMeter) < 0.01f) return
+        _uiState.update { it.copy(project = it.project.copy(pixelsPerMeter = target)) }
+    }
+
+    // --- Moving and turning the selection
+
+    /** Canvas drag; a live edit, committed by [finishInteractionWithGridSnap]. */
+    fun dragSelection(deltaMeters: Vec2) {
+        val state = _uiState.value
+        val movableIds = movableAssetIds(state)
+        if (movableIds.isEmpty()) return
+        val presets = presetsById
+        val delta = PlannerDomainOps.clampDeltaForAssetsInParcel(state.project, presets, movableIds, deltaMeters)
+        updateProjectLive {
+            copy(
+                assets =
+                    assets.map { asset ->
+                        val preset = presets[asset.presetId]
+                        if (asset.id !in movableIds || preset == null) return@map asset
+                        val target = Vec2(asset.position.x + delta.x, asset.position.y + delta.y)
+                        asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
+                    },
+            )
+        }
+    }
+
+    /** End of a canvas drag (asset move or rope handle): snap moved assets and commit one undo step. */
+    fun finishInteractionWithGridSnap() {
+        val state = _uiState.value
+        val movedIds = movableAssetIds(state)
+        val presets = presetsById
+        val committedPositions =
+            history.lastCommitted
+                ?.assets
+                ?.associate { it.id to it.position }
+                .orEmpty()
+        // The drag and its snap are one undo step; otherwise the first undo only "unsnaps" by millimetres.
+        mutateProject(foldLiveEdits = true) {
+            val snapped =
+                assets.map { asset ->
+                    val preset = presets[asset.presetId]
+                    if (asset.id !in movedIds || preset == null) return@map asset
+                    // Snap the move, not the position: off-grid layouts (auto setup) keep their exact gaps.
+                    val start = committedPositions[asset.id] ?: asset.position
+                    val delta = GeometryEngine.snapToGrid(Vec2(asset.position.x - start.x, asset.position.y - start.y), gridMeters)
+                    val target = Vec2(start.x + delta.x, start.y + delta.y)
+                    asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
+                }
+            copy(assets = PlannerDomainOps.snapSailsToNeighbors(snapped, state.selectedAssetIds, presets, parcel))
+        }
+    }
+
+    /** Two-finger rotate or rotate buttons; a live edit. */
+    fun rotateSelected(deltaDeg: Float) {
+        updateSelectedUnlocked(live = true) { rotatedInside(it, (it.rotationDeg + deltaDeg + 360f) % 360f) }
+    }
+
+    /** Rotation slider; live until [commitHistory]. */
+    fun setSelectedRotation(value: Float) {
+        updateSelectedUnlocked(live = true) { rotatedInside(it, value) }
+    }
+
+    /** Turning near the edge pushes the tent back in, like dragging does, so it never hangs over the parcel. */
+    private fun rotatedInside(
+        asset: PlacedAsset,
+        rotationDeg: Float,
+    ): PlacedAsset {
+        val preset = presetsById[asset.presetId] ?: return asset.copy(rotationDeg = rotationDeg)
+        val position = constrainAssetCenterToParcel(asset.position, preset, _uiState.value.project.parcel, rotationDeg)
+        return asset.copy(rotationDeg = rotationDeg, position = position)
+    }
+
+    // --- Editing the selection
+
+    /** Label text field (called per keystroke); live until the next commit. */
+    fun setSelectedLabel(value: String) {
+        val sanitized = value.trim().take(60)
+        updateSelectedUnlocked(live = true) { it.copy(label = sanitized) }
+    }
+
+    /** Locks all selected assets, or unlocks them if every one is already locked. */
+    fun toggleLockSelected() {
+        val state = _uiState.value
+        if (state.selectedAssets.isEmpty()) return
+        val lock = !state.selectionAllLocked
+        mutateProject { copy(assets = assets.map { if (it.id in state.selectedAssetIds) it.copy(isLocked = lock) else it }) }
+    }
+
+    fun groupSelection() {
+        val selected = _uiState.value.selectedAssetIds
+        if (selected.size < 2) return
+        val group = newId("group-")
+        mutateProject { copy(assets = assets.map { if (it.id in selected) it.copy(groupId = group) else it }) }
+    }
+
+    fun ungroupSelection() {
+        updateSelectedUnlocked { it.copy(groupId = null) }
+    }
+
+    /** Deletes the selected assets except locked ones, which stay selected. */
+    fun deleteSelection() {
+        val deletable =
+            _uiState.value.selectedAssets
+                .filterNot { it.isLocked }
+                .map { it.id }
+                .toSet()
+        if (deletable.isEmpty()) return
+        mutateProject { copy(assets = assets.filterNot { it.id in deletable }) }
+        _uiState.update { it.copy(selectedAssetIds = it.selectedAssetIds - deletable, selectedRopeIndex = null) }
+    }
+
+    /** @param copySuffix appended to typed names, in the app language (e.g. "(copy)"). */
+    fun duplicateSelection(copySuffix: String) {
+        val state = _uiState.value
+        if (state.selectedAssets.isEmpty()) return
+        val step = maxOf(state.project.gridMeters, 0.5f)
+        val presets = presetsById
+        val duplicates =
+            state.selectedAssets.map { asset ->
+                val target = Vec2(asset.position.x + step, asset.position.y + step)
+                val preset = presets[asset.presetId]
+                asset.copy(
+                    id = newId(),
+                    label = if (hasDefaultLabel(asset)) asset.label else "${asset.label} $copySuffix",
+                    position = preset?.let { constrainAssetCenterToParcel(target, it, state.project.parcel, asset.rotationDeg) } ?: target,
+                    // A copy starts unlocked so it can be moved away from the original.
+                    isLocked = false,
+                )
+            }
+        mutateProject { copy(assets = assets + duplicates) }
+        _uiState.update { it.copy(selectedAssetIds = duplicates.map { asset -> asset.id }.toSet()) }
+    }
+
+    // --- Ropes of the selection
+
+    fun toggleRopesForSelected() {
+        updateSelectedUnlocked { it.copy(showRopes = !it.showRopes) }
+    }
+
+    fun addRopeToSelected() {
+        val presets = presetsById
+        updateSelectedUnlocked { asset ->
+            val slots = presets[asset.presetId]?.let { GeometryEngine.anchorSlotsForPreset(it) }.orEmpty()
+            val slot = if (slots.isNotEmpty()) slots[asset.ropes.size % slots.size] else Vec2(0f, 0f)
+            asset.copy(ropes = asset.ropes + AssetRope(localX = slot.x, localY = slot.y, lengthMeters = 1.8f), showRopes = true)
+        }
+        _uiState.update {
+            it.copy(
+                selectedRopeIndex =
+                    it.selectedAssets
+                        .firstOrNull()
+                        ?.ropes
+                        ?.lastIndex,
+            )
+        }
+    }
+
+    fun removeRopeFromSelected() {
+        updateSelectedUnlocked { it.copy(ropes = it.ropes.dropLast(1)) }
+        _uiState.update { it.copy(selectedRopeIndex = null) }
+    }
+
+    fun restoreDefaultRopesForSelected() {
+        val presets = presetsById
+        updateSelectedUnlocked { asset -> presets[asset.presetId]?.let { asset.copy(ropes = defaultRopes(it), showRopes = true) } ?: asset }
+        _uiState.update {
+            it.copy(
+                selectedRopeIndex =
+                    it.selectedAssets
+                        .firstOrNull()
+                        ?.ropes
+                        ?.indices
+                        ?.firstOrNull(),
+            )
+        }
+    }
+
+    fun setSelectedRopeLengthScale(value: Float) = updateSelectedRope { _, rope -> rope.copy(lengthMeters = value.coerceIn(0.3f, 6.0f)) }
+
+    fun setSelectedRopeAngleOffset(value: Float) =
+        updateSelectedRope { _, rope -> rope.copy(outwardAngleDeg = value.coerceIn(-180f, 180f)) }
+
+    fun setSelectedRopeAnchorX(value: Float) = updateSelectedRope { _, rope -> rope.copy(localX = value) }
+
+    fun setSelectedRopeAnchorY(value: Float) = updateSelectedRope { _, rope -> rope.copy(localY = value) }
+
+    /** Canvas drag of a rope's stake; committed by [finishInteractionWithGridSnap] at drag end. */
+    fun updateRopeStakeWorld(
+        ropeIndex: Int,
+        world: Vec2,
+    ) {
+        updateSelectedRope(ropeIndex) { asset, rope ->
+            val anchorWorld = GeometryEngine.worldPoint(asset, Vec2(rope.localX, rope.localY))
+            val dx = world.x - anchorWorld.x
+            val dy = world.y - anchorWorld.y
+            val absoluteDeg = GeometryEngine.radToDeg(atan2(dy.toDouble(), dx.toDouble()))
+            rope.copy(
+                lengthMeters = sqrt(dx * dx + dy * dy).coerceIn(0.3f, 8.0f),
+                outwardAngleDeg = PlannerDomainOps.normalizeDegrees(absoluteDeg - asset.rotationDeg),
+            )
+        }
+        selectRopeIndex(ropeIndex)
+    }
+
+    /** Canvas drag of a rope's anchor; snaps to the preset's anchor slots. Committed at drag end. */
+    fun updateRopeAnchorWorld(
+        ropeIndex: Int,
+        world: Vec2,
+    ) {
+        val presets = presetsById
+        updateSelectedRope(ropeIndex) { asset, rope ->
+            val local = GeometryEngine.localPoint(asset, world)
+            val snapped = presets[asset.presetId]?.let { GeometryEngine.snapLocalAnchorToPreset(local, it) } ?: local
+            rope.copy(localX = snapped.x, localY = snapped.y)
+        }
+        selectRopeIndex(ropeIndex)
+    }
+
+    // --- Undo
+
+    fun undo() {
+        commitHistory()
+        history.undo()?.let(::restoreFromHistory)
+    }
+
+    fun redo() {
+        commitHistory()
+        history.redo()?.let(::restoreFromHistory)
+    }
+
     /**
      * Turns pending live edits into one undo step. Called when a slider is released, and implicitly
      * before every discrete edit and before undo/redo. No-op if nothing changed (zoom is ignored).
      */
     fun commitHistory() {
         val current = _uiState.value.project
-        val lastCommitted = undoStack.lastOrNull()
+        val lastCommitted = history.lastCommitted
         if (lastCommitted != null && sameIgnoringZoom(lastCommitted, current)) return
-        pushHistory(current)
+        history.push(current)
+        publishUndoFlags()
     }
+
+    private fun restoreFromHistory(snapshot: PlannerProject) {
+        _uiState.update {
+            it.copy(
+                // Undo restores content, not the view: keep the current zoom.
+                project = snapshot.copy(pixelsPerMeter = it.project.pixelsPerMeter),
+                selectedAssetIds = emptySet(),
+                selectedRopeIndex = null,
+            )
+        }
+        publishUndoFlags()
+        recomputeWarnings()
+    }
+
+    private fun resetHistory(project: PlannerProject) {
+        history.reset(project)
+        publishUndoFlags()
+        recomputeWarnings()
+    }
+
+    private fun publishUndoFlags() = _uiState.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) }
+
+    // --- Edit plumbing
 
     /**
      * @param foldLiveEdits true when [transform] finishes the pending live edit (drag end + grid snap),
@@ -740,16 +578,9 @@ class PlannerViewModel(
         recomputeWarnings()
     }
 
-    private fun pushHistory(project: PlannerProject) {
-        undoStack.addLast(project)
-        while (undoStack.size > historyLimit) undoStack.removeFirst()
-        redoStack.clear()
-        _uiState.update { it.copy(canUndo = undoStack.size > 1, canRedo = redoStack.isNotEmpty()) }
-    }
-
     private fun recomputeWarnings() {
         val state = _uiState.value
-        val report = GeometryEngine.evaluate(state.project, state.presets)
+        val report = PlanChecker.evaluate(state.project, state.presets)
         _uiState.update {
             it.copy(
                 warnings = report.issues,
@@ -785,29 +616,14 @@ class PlannerViewModel(
         }
     }
 
-    private fun updateSelectedRopeValue(transform: (AssetRope) -> AssetRope) = updateSelectedRope { _, rope -> transform(rope) }
-
     /** Selected assets plus everything in their groups, minus locked assets: what a drag moves. */
     private fun movableAssetIds(state: PlannerUiState): Set<String> {
-        val selected = state.selectedAssetIds
-        if (selected.isEmpty()) return emptySet()
-        val selectedGroups =
-            state.project.assets
-                .filter { it.id in selected }
-                .mapNotNull { it.groupId }
-                .toSet()
+        val selectedGroups = state.selectedAssets.mapNotNull { it.groupId }.toSet()
         return state.project.assets
-            .filter { asset ->
-                val inSelectedGroup = asset.groupId != null && asset.groupId in selectedGroups
-                (asset.id in selected || inSelectedGroup) && !asset.isLocked
-            }.map { it.id }
+            .filter { (it.id in state.selectedAssetIds || it.groupId in selectedGroups) && !it.isLocked }
+            .map { it.id }
             .toSet()
     }
-
-    private fun firstSelectedAsset(state: PlannerUiState): PlacedAsset? =
-        state.project.assets.firstOrNull { it.id in state.selectedAssetIds }
-
-    private fun defaultRopes(preset: TentPreset): List<AssetRope> = PlannerDomainOps.defaultRopes(preset)
 
     private fun newId(prefix: String = ""): String = prefix + Random.nextLong().toULong().toString(36)
 
@@ -816,35 +632,9 @@ class PlannerViewModel(
         b: PlannerProject,
     ): Boolean = a == b || a.copy(pixelsPerMeter = 0f) == b.copy(pixelsPerMeter = 0f)
 
-    private fun rememberRecentPreset(
-        current: List<String>,
-        id: String,
-    ): List<String> = PlannerDomainOps.rememberRecentPreset(current, id)
-
-    private fun mergePresets(
-        stored: List<TentPreset>?,
-        defaults: List<TentPreset>,
-    ): List<TentPreset> = PlannerDomainOps.mergePresets(stored, defaults)
-
-    private fun normalizeDegrees(value: Float): Float = PlannerDomainOps.normalizeDegrees(value)
-
-    private fun clampAssetsToParcel(
-        project: PlannerProject,
-        presetsById: Map<String, TentPreset>,
-    ): PlannerProject = PlannerDomainOps.clampAssetsToParcel(project, presetsById)
-
-    private fun adjustZoom(factor: Float) {
-        setZoomLive(_uiState.value.project.pixelsPerMeter * factor)
-    }
-
-    private fun clampDeltaForAssetsInParcel(
-        project: PlannerProject,
-        presetsById: Map<String, TentPreset>,
-        assetIds: Set<String>,
-        requestedDelta: Vec2,
-    ): Vec2 = PlannerDomainOps.clampDeltaForAssetsInParcel(project, presetsById, assetIds, requestedDelta)
-
     private companion object {
+        const val AUTO_SAVE_DELAY_MS = 1200L
+        const val ZOOM_STEP = 1.15f
         const val DEFAULT_PIXELS_PER_METER = 50f
         const val MIN_PIXELS_PER_METER = 20f
         const val MAX_PIXELS_PER_METER = 180f

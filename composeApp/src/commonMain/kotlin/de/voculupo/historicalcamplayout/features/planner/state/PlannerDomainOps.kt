@@ -5,6 +5,7 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import kotlin.math.PI
@@ -113,6 +114,34 @@ internal object PlannerDomainOps {
             high > size -> (size - high).coerceAtLeast(-low)
             else -> 0f
         }
+
+    /**
+     * Each selected, unlocked sun sail in [assets] that ends a move close to another sail's edge snaps onto it
+     * (the nearest snap wins). Their hidden join ropes follow from the geometry, so only positions change.
+     */
+    fun snapSailsToNeighbors(
+        assets: List<PlacedAsset>,
+        selectedIds: Set<String>,
+        presetsById: Map<String, TentPreset>,
+        parcel: Parcel,
+    ): List<PlacedAsset> {
+        fun isSail(asset: PlacedAsset) = presetsById[asset.presetId]?.let(GeometryEngine::isSunSailPreset) == true
+        val updated = assets.toMutableList()
+        updated.indices
+            .filter { updated[it].id in selectedIds && !updated[it].isLocked && isSail(updated[it]) }
+            .forEach { i ->
+                val moving = updated[i]
+                val movingPreset = presetsById.getValue(moving.presetId)
+                val best =
+                    updated
+                        .filter { it.id != moving.id && isSail(it) }
+                        .mapNotNull { target ->
+                            SailJoins.snapToNeighbor(moving, movingPreset, target, presetsById.getValue(target.presetId))
+                        }.minByOrNull { GeometryEngine.distance(moving.position, it) } ?: return@forEach
+                updated[i] = moving.copy(position = constrainAssetCenterToParcel(best, movingPreset, parcel, moving.rotationDeg))
+            }
+        return updated
+    }
 
     fun clampDeltaForAssetsInParcel(
         project: PlannerProject,

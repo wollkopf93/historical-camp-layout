@@ -7,7 +7,9 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.IssueKind
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.VisitorSide
@@ -63,7 +65,7 @@ class AutoLayoutScenarioTest {
                 "non-finite pose"
         }
         val report =
-            GeometryEngine.evaluate(PlannerProject(parcel = req.parcel, assets = result.assets, blockZones = result.zones), presets)
+            PlanChecker.evaluate(PlannerProject(parcel = req.parcel, assets = result.assets, blockZones = result.zones), presets)
         if (report.hardCollisions.isNotEmpty()) out += "hard: " + report.issues.filter { it.kind != IssueKind.NARROW_WALKWAY }
         out +=
             report.issues
@@ -100,7 +102,7 @@ class AutoLayoutScenarioTest {
         val noEntry = result.zones.filter { z -> req.freeAreas.any { it.label == z.label && it.kind != FreeAreaKind.LANE } }
         result.assets.filterNot(::isSail).forEach { t ->
             val door = GeometryEngine.entryZone(t, presetsById.getValue(t.presetId)) ?: return@forEach
-            noEntry.filter { GeometryEngine.polygonsIntersect(door, it.points) }.forEach { out += "${t.presetId} door into ${it.label}" }
+            noEntry.filter { Polygons.polygonsIntersect(door, it.points) }.forEach { out += "${t.presetId} door into ${it.label}" }
         }
         return out
     }
@@ -211,7 +213,7 @@ class AutoLayoutScenarioTest {
     ): Float {
         val pa = GeometryEngine.assetWorldOutline(a, presetsById.getValue(a.presetId))
         val pb = GeometryEngine.assetWorldOutline(b, presetsById.getValue(b.presetId))
-        if (GeometryEngine.polygonsIntersect(pa, pb)) return -1f
+        if (Polygons.polygonsIntersect(pa, pb)) return -1f
 
         fun toEdges(
             p: de.voculupo.historicalcamplayout.Vec2,

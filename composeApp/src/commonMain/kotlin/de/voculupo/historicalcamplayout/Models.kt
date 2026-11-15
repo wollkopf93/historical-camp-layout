@@ -1,0 +1,238 @@
+package de.voculupo.historicalcamplayout
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+
+@Serializable
+enum class TentShapeType {
+    RECTANGLE,
+    CIRCLE,
+    CAPSULE,
+    POLYGON,
+    SAXON,
+    A_FRAME,
+}
+
+@Serializable
+enum class PlannerToolMode {
+    Select,
+    PlaceTent,
+    Measure,
+    BlockZone,
+}
+
+@Serializable
+data class Vec2(
+    val x: Float,
+    val y: Float,
+)
+
+@Serializable
+data class Parcel(
+    val widthMeters: Float = 25f,
+    val heightMeters: Float = 15f,
+) {
+    companion object {
+        /**
+         * Largest side the app accepts. Far beyond any camp pitch; the auto setup scans the parcel, so a typo
+         * like 99999 would otherwise keep it busy for minutes.
+         */
+        const val MAX_METERS = 500f
+    }
+}
+
+@Serializable
+data class RopeAnchor(
+    val localX: Float,
+    val localY: Float,
+    val lengthMeters: Float,
+    val outwardAngleDeg: Float? = null,
+)
+
+@Serializable
+data class AssetRope(
+    val localX: Float,
+    val localY: Float,
+    val lengthMeters: Float,
+    val outwardAngleDeg: Float = 0f,
+)
+
+@Serializable
+data class HeightRange(
+    val minMeters: Float = 0f,
+    val maxMeters: Float = 2f,
+)
+
+@Serializable
+data class TentPreset(
+    val id: String,
+    val name: String,
+    val shape: TentShapeType,
+    val widthMeters: Float,
+    val heightMeters: Float,
+    val polygonPoints: List<Vec2> = emptyList(),
+    val ropeAnchors: List<RopeAnchor> = emptyList(),
+    val defaultSafetyMarginMeters: Float = 1f,
+    val defaultHeightRange: HeightRange = HeightRange(),
+    /** Lets custom presets take part in sun-sail edge joining (built-in sails are detected by id). */
+    val isSunSail: Boolean = false,
+    /** Set when the user edited this preset, so newer built-in defaults with the same id don't overwrite it. */
+    val userModified: Boolean = false,
+    /** Gaps this tent type wants instead of the camp's [SpacingRules]. */
+    val spacing: SpacingOverride = SpacingOverride(),
+)
+
+/** Per tent type gaps that replace the camp's rules; null = use the camp's value. */
+@Serializable
+data class SpacingOverride(
+    /** To sleeping tents (for a sail: to the tents around it). */
+    val toTents: Float? = null,
+    /** To sun sails. */
+    val toSails: Float? = null,
+    val toPath: Float? = null,
+)
+
+@Serializable
+data class PlacedAsset(
+    val id: String,
+    val presetId: String,
+    val label: String = "",
+    val position: Vec2,
+    val rotationDeg: Float = 0f,
+    val groupId: String? = null,
+    val safetyMarginMeters: Float = 1f,
+    val heightRange: HeightRange = HeightRange(),
+    val showRopes: Boolean = true,
+    val ropes: List<AssetRope> = emptyList(),
+    val isLocked: Boolean = false,
+)
+
+@Serializable
+data class BlockZone(
+    val id: String,
+    val points: List<Vec2>,
+    val label: String = "",
+    /** Set for zones the auto setup made from a free area; FIRE zones are drawn as a fire pit. */
+    val kind: FreeAreaKind? = null,
+) {
+    /** Made by the auto setup: regenerating replaces it, and in the app it only warns. */
+    val isAuto: Boolean
+        get() = id.startsWith(AUTO_ZONE_PREFIX)
+
+    companion object {
+        /** Id prefix of zones the auto setup owns; hand-drawn zones never have it. */
+        const val AUTO_ZONE_PREFIX = "auto-"
+    }
+}
+
+@Serializable
+enum class VisitorSide { TOP, RIGHT, BOTTOM, LEFT }
+
+@Serializable
+enum class RingShape(
+    val arcDeg: Float,
+) {
+    HORSESHOE(240f),
+    FULL_CIRCLE(360f),
+    HALF_CIRCLE(180f),
+
+    /** Straight back row plus two side rows, square to the parcel: how most groups actually pitch. */
+    U_SHAPE(0f),
+
+    /** Tents with their backs to the back and side edges of the parcel: the largest open area stays free. */
+    EDGE(0f),
+
+    /** Tents spread over the whole parcel, each as far as possible from everything else. */
+    SPREAD(0f),
+}
+
+@Serializable
+enum class FreeAreaKind { ARENA, FIRE, LANE, CUSTOM }
+
+/** Space the auto setup keeps free. FIRE: [widthMeters] is the diameter; LANE: the width (runs the whole depth). */
+@Serializable
+data class FreeArea(
+    val kind: FreeAreaKind,
+    val label: String = "",
+    val widthMeters: Float,
+    val depthMeters: Float = widthMeters,
+    /** Centre the user dragged it to in the preview; null = placed automatically. */
+    val position: Vec2? = null,
+)
+
+/**
+ * Wanted gaps in metres, measured between safety margins like the walkway warning. "Path" is a lane
+ * (free area of kind LANE). Tents around a sail warn when closer than [tentToSail] or, if set,
+ * farther than [tentToSailMax].
+ */
+@Serializable
+data class SpacingRules(
+    val tentToTent: Float = 1.5f,
+    val tentToSail: Float = 1.5f,
+    val tentToSailMax: Float? = null,
+    val tentToPath: Float = 1.5f,
+    val sailToPath: Float = 1.5f,
+    /** Auto setup only: walkway the draft is squeezed to when space runs out; caps tent overrides too. */
+    @Transient val cap: Float = Float.MAX_VALUE,
+)
+
+/** Everything the auto setup sheet asks for; stored on the project so it can be reopened and edited. */
+@Serializable
+data class AutoSetupRequest(
+    val parcel: Parcel,
+    /** In priority order: the first tent gets the back-centre spot; the last ones are dropped first. */
+    val tentPresetIds: List<String>,
+    val sailPresetIds: List<String>,
+    val visitorSide: VisitorSide,
+    val shape: RingShape = RingShape.HORSESHOE,
+    val joinSails: Boolean = false,
+    val replaceExisting: Boolean = true,
+    val freeAreas: List<FreeArea> = emptyList(),
+    /** Per sail ring: centre the user dragged it to; null = automatic. */
+    val clusterPins: List<Vec2?> = emptyList(),
+    /** Parallel to [tentPresetIds]: ring index the tent must go to; null = automatic. */
+    val tentRings: List<Int?> = emptyList(),
+    /** Gaps the draft keeps; copied to [PlannerProject.spacing] when the draft is applied. */
+    val spacing: SpacingRules = SpacingRules(),
+    /** Fine-tune the rule-based draft with an optimizer (spacing, doors, staying near the sail). */
+    val optimize: Boolean = true,
+)
+
+@Serializable
+data class PlannerProject(
+    val name: String = "Neues Lager",
+    val parcel: Parcel = Parcel(),
+    val assets: List<PlacedAsset> = emptyList(),
+    val blockZones: List<BlockZone> = emptyList(),
+    val pixelsPerMeter: Float = 50f,
+    val gridMeters: Float = 0.5f,
+    val autoSetup: AutoSetupRequest? = null,
+    /** Gaps the warnings check (and the auto setup keeps). */
+    val spacing: SpacingRules = SpacingRules(),
+)
+
+data class PlannerUiState(
+    val project: PlannerProject = PlannerProject(),
+    val presets: List<TentPreset> = defaultPresets(),
+    val selectedAssetIds: Set<String> = emptySet(),
+    val selectedRopeIndex: Int? = null,
+    val currentTool: PlannerToolMode = PlannerToolMode.Select,
+    val activePresetId: String? = null,
+    val recentPresetIds: List<String> = emptyList(),
+    val warnings: List<CollisionIssue> = emptyList(),
+    val warningAssetIds: Set<String> = emptySet(),
+    val hardCollisionAssetIds: Set<String> = emptySet(),
+    val hiddenRopeIndices: Map<String, Set<Int>> = emptyMap(),
+    val measurementStart: Vec2? = null,
+    val measurementEnd: Vec2? = null,
+    val pendingBlockZoneStart: Vec2? = null,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+) {
+    val selectedAssets: List<PlacedAsset>
+        get() = project.assets.filter { it.id in selectedAssetIds }
+
+    /** True when something is selected and every selected asset is locked. */
+    val selectionAllLocked: Boolean
+        get() = selectedAssets.let { it.isNotEmpty() && it.all { asset -> asset.isLocked } }
+}

@@ -17,7 +17,7 @@ class GeometryEngineBoundsTest {
         val round = PlacedAsset(id = "b", presetId = "round_3x3", position = Vec2(10f, 13.6f), showRopes = false)
         val project = PlannerProject(parcel = Parcel(30f, 30f), assets = listOf(capsule, round))
 
-        val report = GeometryEngine.evaluate(project, presets)
+        val report = PlanChecker.evaluate(project, presets)
 
         assertEquals(setOf("a", "b"), report.hardCollisions)
     }
@@ -28,7 +28,7 @@ class GeometryEngineBoundsTest {
         val square = listOf(Vec2(9f, 9f), Vec2(11f, 9f), Vec2(11f, 11f), Vec2(9f, 11f))
 
         fun report(zoneId: String) =
-            GeometryEngine.evaluate(
+            PlanChecker.evaluate(
                 PlannerProject(parcel = Parcel(30f, 30f), assets = listOf(tent), blockZones = listOf(BlockZone(zoneId, square))),
                 presets,
             )
@@ -45,10 +45,10 @@ class GeometryEngineBoundsTest {
         val b = a.copy(id = "b", position = Vec2(13.5f, 13.5f))
         val project = PlannerProject(parcel = Parcel(30f, 30f), assets = listOf(a, b))
 
-        assertTrue(GeometryEngine.evaluate(project, presets).warningCollisions.isEmpty())
+        assertTrue(PlanChecker.evaluate(project, presets).warningCollisions.isEmpty())
         assertEquals(
             setOf("a", "b"),
-            GeometryEngine.evaluate(project.copy(spacing = SpacingRules(tentToTent = 2.5f)), presets).warningCollisions,
+            PlanChecker.evaluate(project.copy(spacing = SpacingRules(tentToTent = 2.5f)), presets).warningCollisions,
         )
     }
 
