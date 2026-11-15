@@ -34,11 +34,10 @@ private class JvmProjectStorage : ProjectStorage {
         SafeFiles.write(target, PlannerJson.json.encodeToString(project))
     }
 
-    override fun importProjectFile(): PlannerProject? {
-        val file = chooseOpenFile(title = "Projektdatei importieren", defaultName = PROJECT_EXCHANGE_FILE) ?: return null
-        if (!file.exists()) return null
+    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
+        val file = chooseOpenFile(title = "Projektdatei importieren", defaultName = PROJECT_EXCHANGE_FILE) ?: return
         // Import must not move the user's chosen file aside, so it doesn't go through SafeFiles.read.
-        return runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull()
+        onImported(runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull())
     }
 
     override fun saveInventory(presets: List<TentPreset>) {

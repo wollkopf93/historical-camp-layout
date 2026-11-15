@@ -57,7 +57,7 @@ class PlannerViewModel(
 
     init {
         val presets = PlannerDomainOps.mergePresets(storage.loadInventory(), defaultPresets())
-        val project = storage.loadProject()?.let { clampAssetsToParcel(it, presets.associateBy { p -> p.id }) } ?: PlannerProject()
+        val project = storage.loadProject()?.let { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) } ?: PlannerProject()
         _uiState.update { it.copy(presets = presets, project = project) }
         resetHistory(project)
 
@@ -240,12 +240,17 @@ class PlannerViewModel(
         storage.exportProjectFile(_uiState.value.project)
     }
 
+    /** Opens the platform's file picker; an unreadable file sets [PlannerUiState.importFailed]. */
     fun importProjectFile() {
-        val imported = storage.importProjectFile() ?: return
-        val clamped = clampAssetsToParcel(imported, presetsById)
-        _uiState.update { it.copy(project = clamped, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
-        resetHistory(clamped)
+        storage.importProjectFile { imported ->
+            if (imported == null) return@importProjectFile _uiState.update { it.copy(importFailed = true) }
+            val project = PlannerDomainOps.sanitized(imported, presetsById)
+            _uiState.update { it.copy(project = project, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+            resetHistory(project)
+        }
     }
+
+    fun dismissImportError() = _uiState.update { it.copy(importFailed = false) }
 
     /** @param image the plan rendered by the canvas code (renderCampPng), so the export looks like the map. */
     fun exportPng(image: ImageBitmap) {
@@ -291,7 +296,7 @@ class PlannerViewModel(
     fun resetZoom() = setZoomLive(DEFAULT_PIXELS_PER_METER)
 
     fun setZoomLive(pixelsPerMeter: Float) {
-        val target = pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+        val target = pixelsPerMeter.coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
         if (abs(target - _uiState.value.project.pixelsPerMeter) < 0.01f) return
         _uiState.update { it.copy(project = it.project.copy(pixelsPerMeter = target)) }
     }
@@ -368,8 +373,9 @@ class PlannerViewModel(
 
     /** Label text field (called per keystroke); live until the next commit. */
     fun setSelectedLabel(value: String) {
-        val sanitized = value.trim().take(60)
-        updateSelectedUnlocked(live = true) { it.copy(label = sanitized) }
+        // Not trimmed here: this runs per keystroke, and trimming would eat the space before the next word.
+        val limited = value.take(60)
+        updateSelectedUnlocked(live = true) { it.copy(label = limited) }
     }
 
     /** Locks all selected assets, or unlocks them if every one is already locked. */
@@ -636,7 +642,5 @@ class PlannerViewModel(
         const val AUTO_SAVE_DELAY_MS = 1200L
         const val ZOOM_STEP = 1.15f
         const val DEFAULT_PIXELS_PER_METER = 50f
-        const val MIN_PIXELS_PER_METER = 20f
-        const val MAX_PIXELS_PER_METER = 180f
     }
 }

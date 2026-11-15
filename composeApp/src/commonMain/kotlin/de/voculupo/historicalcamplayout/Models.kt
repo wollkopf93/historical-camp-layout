@@ -228,6 +228,8 @@ data class PlannerUiState(
     val pendingBlockZoneStart: Vec2? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** The chosen project file could not be read; the UI tells the user until [PlannerViewModel] dismisses it. */
+    val importFailed: Boolean = false,
 ) {
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }

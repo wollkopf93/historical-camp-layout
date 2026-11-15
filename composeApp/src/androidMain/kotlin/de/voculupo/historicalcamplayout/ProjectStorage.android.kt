@@ -1,14 +1,17 @@
 ﻿package de.voculupo.historicalcamplayout
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.provider.MediaStore
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.io.OutputStream
 
 private const val PROJECT_FILE = "historical_camp_project.json"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
@@ -19,14 +22,57 @@ object AndroidContextHolder {
     var appContext: Context? = null
 }
 
+/**
+ * The system file picker. Pickers must be registered before the activity starts, so MainActivity calls
+ * [register] in onCreate (again after every rotation). The picker can open any file the user can reach,
+ * also ones other apps saved, which a MediaStore lookup of Downloads can't since Android 10.
+ */
+object AndroidFilePicker {
+    private var open: ActivityResultLauncher<Array<String>>? = null
+    private var createJson: ActivityResultLauncher<String>? = null
+    private var createPng: ActivityResultLauncher<String>? = null
+
+    // shortcut: kept in memory, so a pick is lost if Android kills the app while the picker is open; rare, the user picks again.
+    private var onPicked: ((Uri) -> Unit)? = null
+
+    fun register(activity: ComponentActivity) {
+        val handle = { uri: Uri? ->
+            uri?.let { onPicked?.invoke(it) }
+            onPicked = null
+        }
+        open = activity.registerForActivityResult(ActivityResultContracts.OpenDocument(), handle)
+        createJson = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/json"), handle)
+        createPng = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("image/png"), handle)
+    }
+
+    // Any type: chat apps often send JSON as text/plain or octet-stream; a wrong file only fails to parse.
+    fun open(onPicked: (Uri) -> Unit) = launch(onPicked) { open?.launch(arrayOf("*/*")) }
+
+    fun createJson(
+        name: String,
+        onPicked: (Uri) -> Unit,
+    ) = launch(onPicked) { createJson?.launch(name) }
+
+    fun createPng(
+        name: String,
+        onPicked: (Uri) -> Unit,
+    ) = launch(onPicked) { createPng?.launch(name) }
+
+    private fun launch(
+        callback: (Uri) -> Unit,
+        start: () -> Unit,
+    ) {
+        onPicked = callback
+        start()
+    }
+}
+
 actual object ProjectStorageProvider {
     actual fun create(): ProjectStorage = AndroidProjectStorage()
 }
 
 private class AndroidProjectStorage : ProjectStorage {
     private fun baseDir(): File? = AndroidContextHolder.appContext?.filesDir
-
-    private fun resolver() = AndroidContextHolder.appContext?.contentResolver
 
     override fun saveProject(project: PlannerProject) {
         val dir = baseDir() ?: return
@@ -39,16 +85,26 @@ private class AndroidProjectStorage : ProjectStorage {
     }
 
     override fun exportProjectFile(project: PlannerProject) {
-        writeDownloadsTextFile(
-            fileName = PROJECT_EXCHANGE_FILE,
-            mimeType = "application/json",
-            content = PlannerJson.json.encodeToString(project),
-        )
+        val text = PlannerJson.json.encodeToString(project)
+        AndroidFilePicker.createJson(PROJECT_EXCHANGE_FILE) { uri -> write(uri) { it.bufferedWriter().use { w -> w.write(text) } } }
     }
 
-    override fun importProjectFile(): PlannerProject? {
-        val text = readDownloadsTextFile(PROJECT_EXCHANGE_FILE) ?: return null
-        return runCatching { PlannerJson.json.decodeFromString<PlannerProject>(text) }.getOrNull()
+    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
+        AndroidFilePicker.open { uri ->
+            val project =
+                runCatching {
+                    val text =
+                        AndroidContextHolder.appContext!!
+                            .contentResolver
+                            .openInputStream(
+                                uri,
+                            )!!
+                            .bufferedReader()
+                            .use { it.readText() }
+                    PlannerJson.json.decodeFromString<PlannerProject>(text)
+                }.getOrNull()
+            onImported(project)
+        }
     }
 
     override fun saveInventory(presets: List<TentPreset>) {
@@ -62,67 +118,21 @@ private class AndroidProjectStorage : ProjectStorage {
     }
 
     override fun exportProjectPng(image: ImageBitmap) {
-        writeDownloadsPng(PNG_FILE, image.asAndroidBitmap())
+        val bitmap = image.asAndroidBitmap()
+        AndroidFilePicker.createPng(PNG_FILE) { uri -> write(uri) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
-    private fun writeDownloadsTextFile(
-        fileName: String,
-        mimeType: String,
-        content: String,
+    /** Writes into the file the user just created; "wt" truncates it if the picker reused an existing one. */
+    private fun write(
+        uri: Uri,
+        body: (OutputStream) -> Unit,
     ) {
-        val resolver = resolver() ?: return
-        findDownloadsFileUri(fileName)?.let { existing -> resolver.delete(existing, null, null) }
-        val values =
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/")
-            }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
-    }
-
-    private fun readDownloadsTextFile(fileName: String): String? {
-        val resolver = resolver() ?: return null
-        val uri = findDownloadsFileUri(fileName) ?: return null
-        return resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-    }
-
-    private fun writeDownloadsPng(
-        fileName: String,
-        bitmap: Bitmap,
-    ) {
-        val resolver = resolver() ?: return
-        findDownloadsFileUri(fileName)?.let { existing -> resolver.delete(existing, null, null) }
-        val values =
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/")
-            }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.openOutputStream(uri)?.use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        // A failed write (storage full, provider gone) must not crash the app; the user can export again.
+        runCatching {
+            AndroidContextHolder.appContext
+                ?.contentResolver
+                ?.openOutputStream(uri, "wt")
+                ?.use(body)
         }
-    }
-
-    private fun findDownloadsFileUri(fileName: String): android.net.Uri? {
-        val resolver = resolver() ?: return null
-        val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-        val args = arrayOf(fileName)
-        resolver
-            .query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                args,
-                null,
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return null
-                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
-                return android.net.Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
-            }
-        return null
     }
 }

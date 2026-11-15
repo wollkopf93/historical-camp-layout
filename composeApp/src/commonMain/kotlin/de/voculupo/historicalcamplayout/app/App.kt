@@ -7,9 +7,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +35,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
@@ -46,7 +50,9 @@ import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.delay
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.copy_suffix
+import lagerplaner.composeapp.generated.resources.import_failed
 import org.jetbrains.compose.resources.stringResource
 
 /** What the layouts need from the app shell besides the view model: dialogs, theme and PNG export. */
@@ -89,6 +95,8 @@ fun App(
         }
     }
     LaunchedEffect(Unit) { rootFocusRequester.requestFocus() }
+    // Autosave waits for a quiet moment; leaving the app (Back, home, task switch) must not drop those edits.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveProject() }
 
     val actions =
         ShellActions(
@@ -144,6 +152,13 @@ fun App(
                     viewModel.setSpacing(it)
                 },
                 onDismiss = { showSpacing = false },
+            )
+        }
+        if (state.importFailed) {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissImportError,
+                confirmButton = { TextButton(onClick = viewModel::dismissImportError) { Text(stringResource(Res.string.close)) } },
+                text = { Text(stringResource(Res.string.import_failed)) },
             )
         }
         state.presets.firstOrNull { it.id == editingPresetId }?.let { preset ->

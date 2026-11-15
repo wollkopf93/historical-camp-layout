@@ -74,6 +74,29 @@ internal object PlannerDomainOps {
         return d
     }
 
+    /**
+     * A project read from a file (autosave or import), made safe to use: parcel and zoom inside the limits
+     * the app itself allows, then every asset moved onto the parcel. A hand-edited or broken file could
+     * otherwise crash the clamping (empty range) or keep the auto setup busy for minutes.
+     */
+    fun sanitized(
+        project: PlannerProject,
+        presetsById: Map<String, TentPreset>,
+    ): PlannerProject {
+        fun side(v: Float) = v.coerceIn(MIN_PARCEL_METERS, Parcel.MAX_METERS)
+        val safe =
+            project.copy(
+                parcel = Parcel(side(project.parcel.widthMeters), side(project.parcel.heightMeters)),
+                pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
+            )
+        return clampAssetsToParcel(safe, presetsById)
+    }
+
+    /** Smallest parcel side the app accepts (see PlannerViewModel.updateParcel). */
+    const val MIN_PARCEL_METERS = 0.5f
+    const val MIN_PIXELS_PER_METER = 20f
+    const val MAX_PIXELS_PER_METER = 180f
+
     fun clampAssetsToParcel(
         project: PlannerProject,
         presetsById: Map<String, TentPreset>,
