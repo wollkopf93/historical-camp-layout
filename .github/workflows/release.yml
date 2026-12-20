@@ -1,4 +1,4 @@
-# Push a tag like v0.1.0 to build a signed APK and a Windows MSI installer and attach them to a GitHub release.
+# Push a tag like v0.1.0 to build a signed APK, a signed AAB (for Google Play) and a Windows MSI installer and attach them to a GitHub release.
 name: Release
 
 on:
@@ -34,7 +34,9 @@ jobs:
           export APP_VERSION="${GITHUB_REF_NAME#v}"
           export VERSION_CODE="$GITHUB_RUN_NUMBER"
           # gradle.properties pins a local JDK path; point Gradle at the runner's JDK instead.
-          ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :androidApp:assembleRelease :composeApp:packageMsi
+          ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :androidApp:assembleRelease :androidApp:bundleRelease :composeApp:packageMsi
           cp androidApp/build/outputs/apk/release/androidApp-release.apk "Lagerplaner-$APP_VERSION.apk"
+          # The AAB is what Google Play takes; the APK is for direct installs.
+          cp androidApp/build/outputs/bundle/release/androidApp-release.aab "Lagerplaner-$APP_VERSION.aab"
           gh release create "$GITHUB_REF_NAME" --title "Lagerplaner $APP_VERSION" --generate-notes \
-            "Lagerplaner-$APP_VERSION.apk" composeApp/build/compose/binaries/main/msi/*.msi
+            "Lagerplaner-$APP_VERSION.apk" "Lagerplaner-$APP_VERSION.aab" composeApp/build/compose/binaries/main/msi/*.msi
