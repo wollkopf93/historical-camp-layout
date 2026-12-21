@@ -109,7 +109,11 @@ fun App(
             onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
         )
 
-    MaterialTheme(colorScheme = if (darkThemeEnabled) MedievalDarkColorScheme else MedievalLightColorScheme) {
+    MaterialTheme(
+        colorScheme = if (darkThemeEnabled) FeldbuchDarkColorScheme else FeldbuchLightColorScheme,
+        shapes = FeldbuchShapes,
+        typography = FeldbuchTypography,
+    ) {
         BoxWithConstraints(
             modifier =
                 modifier

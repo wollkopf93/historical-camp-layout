@@ -1,26 +1,29 @@
 ﻿package de.voculupo.historicalcamplayout.features.properties
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,116 +32,95 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AssetRope
-import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.app.SelectionActions
+import de.voculupo.historicalcamplayout.app.appSliderColors
+import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.assetDisplayLabel
-import de.voculupo.historicalcamplayout.features.inventory.CollapsibleHeader
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
-import de.voculupo.historicalcamplayout.rememberWarningTexts
 import lagerplaner.composeapp.generated.resources.Res
-import lagerplaner.composeapp.generated.resources.active_rope
 import lagerplaner.composeapp.generated.resources.add_rope
 import lagerplaner.composeapp.generated.resources.anchor_x
 import lagerplaner.composeapp.generated.resources.anchor_y
-import lagerplaner.composeapp.generated.resources.apply_area
-import lagerplaner.composeapp.generated.resources.copy_suffix
-import lagerplaner.composeapp.generated.resources.delete
-import lagerplaner.composeapp.generated.resources.duplicate
 import lagerplaner.composeapp.generated.resources.edit_tent_type
-import lagerplaner.composeapp.generated.resources.export_file
-import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.group
-import lagerplaner.composeapp.generated.resources.height_m
 import lagerplaner.composeapp.generated.resources.height_range
-import lagerplaner.composeapp.generated.resources.import_file
-import lagerplaner.composeapp.generated.resources.lock
-import lagerplaner.composeapp.generated.resources.measurement
-import lagerplaner.composeapp.generated.resources.no_selection
-import lagerplaner.composeapp.generated.resources.project
-import lagerplaner.composeapp.generated.resources.project_name
-import lagerplaner.composeapp.generated.resources.properties
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
+import lagerplaner.composeapp.generated.resources.no_selection_hint
+import lagerplaner.composeapp.generated.resources.no_selection_title
 import lagerplaner.composeapp.generated.resources.remove_rope
-import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.restore_default_ropes
 import lagerplaner.composeapp.generated.resources.rope_angle
 import lagerplaner.composeapp.generated.resources.rope_length
-import lagerplaner.composeapp.generated.resources.ropes_total
+import lagerplaner.composeapp.generated.resources.ropes_count
+import lagerplaner.composeapp.generated.resources.ropes_section
 import lagerplaner.composeapp.generated.resources.rotation_deg
 import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.tent_name
 import lagerplaner.composeapp.generated.resources.tent_name_placeholder
 import lagerplaner.composeapp.generated.resources.toggle_ropes
 import lagerplaner.composeapp.generated.resources.ungroup
-import lagerplaner.composeapp.generated.resources.unlock
-import lagerplaner.composeapp.generated.resources.warnings_title
-import lagerplaner.composeapp.generated.resources.width_m
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
-/** Right pane (desktop) or bottom sheet (phone): the selected tent, the project and the warnings. */
+/**
+ * The selection: actions first, then position, then guy ropes behind one expandable row. Desktop shows it as a
+ * floating panel while something is selected, phones as a sheet.
+ */
 @Composable
 internal fun PropertiesPane(
     state: PlannerUiState,
     viewModel: PlannerViewModel,
     onEditPreset: (presetId: String) -> Unit,
-    onExportPng: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Phones have no top bar with a file menu: export/import/reset live here. */
-    showFileActions: Boolean = true,
     fillWidth: Boolean = false,
 ) {
-    var showSelectionSection by remember { mutableStateOf(true) }
-    var showProjectSection by remember { mutableStateOf(true) }
-    var showWarningsSection by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(
             modifier =
                 modifier
-                    .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(320.dp))
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    .padding(12.dp)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(296.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (!fillWidth) Text(stringResource(Res.string.properties), style = MaterialTheme.typography.titleMedium)
-            CollapsibleHeader(
-                title = stringResource(Res.string.selection_title, state.selectedAssetIds.size),
-                expanded = showSelectionSection,
-                onToggle = { showSelectionSection = !showSelectionSection },
-            )
-            if (showSelectionSection) SelectedAssetEditor(state, viewModel, onEditPreset)
-            SelectionButtons(state, viewModel)
-            if (state.measurementStart != null && state.measurementEnd != null) {
-                val dist = GeometryEngine.distance(state.measurementStart, state.measurementEnd)
-                Text(stringResource(Res.string.measurement, "%.2f".format(dist)))
-            }
-            HorizontalDivider()
-            CollapsibleHeader(
-                title = stringResource(Res.string.project),
-                expanded = showProjectSection,
-                onToggle = { showProjectSection = !showProjectSection },
-            )
-            if (showProjectSection) ProjectEditor(state, viewModel, showFileActions, onExportPng)
-            if (state.warnings.isNotEmpty()) {
-                HorizontalDivider()
-                CollapsibleHeader(
-                    title = stringResource(Res.string.warnings_title, state.warnings.size),
-                    expanded = showWarningsSection,
-                    onToggle = { showWarningsSection = !showWarningsSection },
-                )
-                if (showWarningsSection) {
-                    rememberWarningTexts(state).take(8).forEach { warning ->
-                        Text("• $warning", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            val selected = state.selectedAssets
+            when {
+                selected.isEmpty() -> {
+                    EmptySelection()
+                }
+
+                selected.size > 1 -> {
+                    Text(stringResource(Res.string.selection_title, selected.size), style = MaterialTheme.typography.titleMedium)
+                    SelectionActions(state, viewModel, onDelete = onDelete)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = viewModel::groupSelection,
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(Res.string.group)) }
+                        FilledTonalButton(onClick = viewModel::ungroupSelection, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(Res.string.ungroup))
+                        }
                     }
+                }
+
+                else -> {
+                    SelectedAssetEditor(selected.first(), state, viewModel, onEditPreset, onDelete)
                 }
             }
         }
@@ -146,21 +128,28 @@ internal fun PropertiesPane(
 }
 
 @Composable
+private fun EmptySelection() {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(Res.string.no_selection_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(Res.string.no_selection_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun ColumnScope.SelectedAssetEditor(
+    asset: PlacedAsset,
     state: PlannerUiState,
     viewModel: PlannerViewModel,
     onEditPreset: (presetId: String) -> Unit,
+    onDelete: () -> Unit,
 ) {
-    val asset = state.project.assets.firstOrNull { it.id in state.selectedAssetIds }
-    if (asset == null) {
-        Text(
-            stringResource(Res.string.no_selection),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    val presetName = state.presets.firstOrNull { it.id == asset.presetId }?.let { presetDisplayName(it) }
+    val preset = state.presets.firstOrNull { it.id == asset.presetId }
+    val presetName = preset?.let { presetDisplayName(it) }
+    var showRopes by remember(asset.id) { mutableStateOf(false) }
     // A blank label stays blank, so the field can be cleared to type a new name.
     OutlinedTextField(
         value = if (presetName != null && asset.label.isNotBlank()) assetDisplayLabel(asset, presetName) else asset.label,
@@ -170,16 +159,116 @@ private fun ColumnScope.SelectedAssetEditor(
         placeholder = { Text(stringResource(Res.string.tent_name_placeholder)) },
         modifier = Modifier.fillMaxWidth(),
     )
-    Text(stringResource(Res.string.rotation_deg, asset.rotationDeg.toInt()))
-    Slider(
+    SelectionActions(state, viewModel, onDelete = onDelete)
+    if (preset != null) {
+        Text(
+            "${preset.shape.name.lowercase().replaceFirstChar { it.uppercase() }} · " +
+                "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    NumberSlider(
+        label = stringResource(Res.string.rotation_deg, asset.rotationDeg.roundToInt()).substringBefore(':'),
         value = asset.rotationDeg,
-        valueRange = 0f..360f,
-        onValueChange = viewModel::setSelectedRotation,
-        onValueChangeFinished = viewModel::commitHistory,
+        range = 0f..360f,
+        shown = "${asset.rotationDeg.roundToInt()}",
+        unit = "°",
+        onChange = viewModel::setSelectedRotation,
+        onDone = viewModel::commitHistory,
     )
-    Text(stringResource(Res.string.height_range, asset.heightRange.minMeters.toString(), asset.heightRange.maxMeters.toString()))
-    OutlinedButton(onClick = { onEditPreset(asset.presetId) }) { Text(stringResource(Res.string.edit_tent_type)) }
-    RopeEditor(asset, state.selectedRopeIndex, viewModel)
+    Text(
+        stringResource(Res.string.height_range, asset.heightRange.minMeters.toString(), asset.heightRange.maxMeters.toString()),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    ExpandRow(
+        title = stringResource(Res.string.ropes_section),
+        detail = stringResource(Res.string.ropes_count, asset.ropes.size),
+        expanded = showRopes,
+        onClick = { showRopes = !showRopes },
+    )
+    if (showRopes) RopeEditor(asset, state.selectedRopeIndex, viewModel)
+    ExpandRow(title = stringResource(Res.string.edit_tent_type), detail = presetName.orEmpty(), expanded = false) {
+        onEditPreset(asset.presetId)
+    }
+}
+
+/** A tonal row that opens more settings or another dialog. */
+@Composable
+private fun ExpandRow(
+    title: String,
+    detail: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                detail,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Icon(
+                painterResource(Res.drawable.ic_chevron_right),
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.rotate(if (expanded) 90f else 0f),
+            )
+        }
+    }
+}
+
+/** Slider with a number field beside it, for values that need to be exact. */
+@Composable
+private fun NumberSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    shown: String,
+    unit: String,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+) {
+    var text by remember(shown) { mutableStateOf(shown) }
+    var hadFocus by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { input ->
+                    text = input
+                    input.replace(',', '.').toFloatOrNull()?.let { onChange(it.coerceIn(range)) }
+                },
+                singleLine = true,
+                suffix = { Text(unit) },
+                textStyle = TextStyle(textAlign = TextAlign.End),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                shape = CircleShape,
+                modifier =
+                    Modifier.width(112.dp).onFocusChanged {
+                        if (hadFocus && !it.isFocused) onDone()
+                        hadFocus = it.isFocused
+                    },
+            )
+        }
+        Slider(
+            value = value,
+            valueRange = range,
+            onValueChange = onChange,
+            onValueChangeFinished = onDone,
+            colors = appSliderColors(),
+        )
+    }
 }
 
 @Composable
@@ -188,153 +277,78 @@ private fun ColumnScope.RopeEditor(
     selectedRopeIndex: Int?,
     viewModel: PlannerViewModel,
 ) {
-    Button(onClick = viewModel::toggleRopesForSelected) { Text(stringResource(Res.string.toggle_ropes)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(onClick = viewModel::addRopeToSelected) { Text(stringResource(Res.string.add_rope)) }
-        Button(onClick = viewModel::removeRopeFromSelected, enabled = asset.ropes.isNotEmpty()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.toggle_ropes), modifier = Modifier.weight(1f))
+        Switch(checked = asset.showRopes, onCheckedChange = { viewModel.toggleRopesForSelected() }, colors = appSwitchColors())
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = viewModel::removeRopeFromSelected, enabled = asset.ropes.isNotEmpty(), modifier = Modifier.weight(1f)) {
             Text(stringResource(Res.string.remove_rope))
         }
+        FilledTonalButton(
+            onClick = viewModel::addRopeToSelected,
+            modifier = Modifier.weight(1f),
+        ) { Text(stringResource(Res.string.add_rope)) }
     }
-    Button(onClick = viewModel::restoreDefaultRopesForSelected) { Text(stringResource(Res.string.restore_default_ropes)) }
-    MutedText(stringResource(Res.string.ropes_total, asset.ropes.size))
+    FilledTonalButton(onClick = viewModel::restoreDefaultRopesForSelected, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(Res.string.restore_default_ropes))
+    }
     if (asset.ropes.isEmpty()) return
 
     val ropeIndex = (selectedRopeIndex ?: 0).coerceIn(0, asset.ropes.lastIndex)
     if (selectedRopeIndex == null) {
         LaunchedEffect(asset.id) { viewModel.selectRopeIndex(ropeIndex) }
     }
-    Text(stringResource(Res.string.active_rope, ropeIndex + 1))
-    Slider(
-        value = ropeIndex.toFloat(),
-        valueRange = 0f..asset.ropes.lastIndex.toFloat(),
-        onValueChange = { viewModel.selectRopeIndex(it.toInt()) },
-    )
+    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        asset.ropes.indices.forEach { i ->
+            FilterChip(
+                selected = i == ropeIndex,
+                onClick = { viewModel.selectRopeIndex(i) },
+                label = { Text("#${i + 1}") },
+                shape = CircleShape,
+            )
+        }
+    }
     val rope: AssetRope = asset.ropes.getOrNull(selectedRopeIndex ?: -1) ?: return
     RopeSlider(
         Res.string.rope_length,
-        "%.2f".format(rope.lengthMeters),
         rope.lengthMeters,
         0.3f..6.0f,
+        "%.2f".format(rope.lengthMeters),
+        " m",
         viewModel::setSelectedRopeLengthScale,
         viewModel,
     )
     RopeSlider(
         Res.string.rope_angle,
-        rope.outwardAngleDeg.toInt(),
         rope.outwardAngleDeg,
         -180f..180f,
+        "${rope.outwardAngleDeg.roundToInt()}",
+        "°",
         viewModel::setSelectedRopeAngleOffset,
         viewModel,
     )
-    RopeSlider(Res.string.anchor_x, "%.2f".format(rope.localX), rope.localX, -6f..6f, viewModel::setSelectedRopeAnchorX, viewModel)
-    RopeSlider(Res.string.anchor_y, "%.2f".format(rope.localY), rope.localY, -6f..6f, viewModel::setSelectedRopeAnchorY, viewModel)
+    RopeSlider(Res.string.anchor_x, rope.localX, -6f..6f, "%.2f".format(rope.localX), " m", viewModel::setSelectedRopeAnchorX, viewModel)
+    RopeSlider(Res.string.anchor_y, rope.localY, -6f..6f, "%.2f".format(rope.localY), " m", viewModel::setSelectedRopeAnchorY, viewModel)
 }
 
 @Composable
-private fun ColumnScope.RopeSlider(
+private fun RopeSlider(
     label: StringResource,
-    shownValue: Any,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    shown: String,
+    unit: String,
     onChange: (Float) -> Unit,
     viewModel: PlannerViewModel,
 ) {
-    MutedText(stringResource(label, shownValue))
-    Slider(value = value, valueRange = range, onValueChange = onChange, onValueChangeFinished = viewModel::commitHistory)
-}
-
-@Composable
-private fun ColumnScope.MutedText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** Group, duplicate, lock and delete for the whole selection. */
-@Composable
-private fun ColumnScope.SelectionButtons(
-    state: PlannerUiState,
-    viewModel: PlannerViewModel,
-) {
-    val copySuffix = stringResource(Res.string.copy_suffix)
-    val hasSelection = state.selectedAssetIds.isNotEmpty()
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(onClick = viewModel::groupSelection, enabled = state.selectedAssetIds.size > 1) { Text(stringResource(Res.string.group)) }
-        Button(onClick = viewModel::ungroupSelection, enabled = hasSelection) { Text(stringResource(Res.string.ungroup)) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(onClick = { viewModel.duplicateSelection(copySuffix) }, enabled = hasSelection) {
-            Text(stringResource(Res.string.duplicate))
-        }
-        Button(onClick = viewModel::toggleLockSelected, enabled = hasSelection) {
-            Text(stringResource(if (state.selectionAllLocked) Res.string.unlock else Res.string.lock))
-        }
-    }
-    Button(onClick = viewModel::deleteSelection, enabled = hasSelection) {
-        Text(stringResource(Res.string.delete))
-    }
-}
-
-@Composable
-private fun ColumnScope.ProjectEditor(
-    state: PlannerUiState,
-    viewModel: PlannerViewModel,
-    showFileActions: Boolean,
-    onExportPng: () -> Unit,
-) {
-    var nameInput by remember(state.project.name) { mutableStateOf(state.project.name) }
-    var widthInput by remember(state.project.parcel.widthMeters) {
-        mutableStateOf(
-            state.project.parcel.widthMeters
-                .toString(),
-        )
-    }
-    var heightInput by remember(state.project.parcel.heightMeters) {
-        mutableStateOf(
-            state.project.parcel.heightMeters
-                .toString(),
-        )
-    }
-    // Applied on Enter or when leaving the field: no extra button, one undo step per rename.
-    OutlinedTextField(
-        value = nameInput,
-        onValueChange = { nameInput = it },
-        singleLine = true,
-        label = { Text(stringResource(Res.string.project_name)) },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { viewModel.setProjectName(nameInput) }),
-        modifier =
-            Modifier.fillMaxWidth().onFocusChanged {
-                if (!it.isFocused && nameInput != state.project.name) viewModel.setProjectName(nameInput)
-            },
+    NumberSlider(
+        label = stringResource(label, shown).substringBefore(':'),
+        value = value,
+        range = range,
+        shown = shown,
+        unit = unit,
+        onChange = onChange,
+        onDone = viewModel::commitHistory,
     )
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
-            value = widthInput,
-            onValueChange = { widthInput = it },
-            singleLine = true,
-            label = { Text(stringResource(Res.string.width_m)) },
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedTextField(
-            value = heightInput,
-            onValueChange = { heightInput = it },
-            singleLine = true,
-            label = { Text(stringResource(Res.string.height_m)) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-    Button(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = {
-            val w = widthInput.replace(',', '.').toFloatOrNull()
-            val h = heightInput.replace(',', '.').toFloatOrNull()
-            if (w != null && h != null) viewModel.updateParcel(w, h)
-        },
-    ) { Text(stringResource(Res.string.apply_area)) }
-    if (!showFileActions) return
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(modifier = Modifier.weight(1f), onClick = viewModel::exportProjectFile) { Text(stringResource(Res.string.export_file)) }
-        Button(modifier = Modifier.weight(1f), onClick = viewModel::importProjectFile) { Text(stringResource(Res.string.import_file)) }
-    }
-    Button(modifier = Modifier.fillMaxWidth(), onClick = onExportPng) { Text(stringResource(Res.string.export_png)) }
-    Button(modifier = Modifier.fillMaxWidth(), onClick = viewModel::resetProject) { Text(stringResource(Res.string.reset_project)) }
 }

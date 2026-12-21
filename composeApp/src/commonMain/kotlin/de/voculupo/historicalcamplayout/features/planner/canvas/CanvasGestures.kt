@@ -38,10 +38,13 @@ internal class CanvasViewState(
     /** The canvas in root coordinates, for preset drops. */
     var rootRect by mutableStateOf(Rect.Zero)
 
+    /** Moves the resting centre, e.g. right of panels that float over the left side of the plan. */
+    var centerShiftPx by mutableStateOf(Offset.Zero)
+
     fun parcelOriginPx(
         canvasSize: Size,
         project: PlannerProject,
-    ): Offset = centeredParcelOriginPx(canvasSize, parcelSizePx(project)) + panPx
+    ): Offset = centeredParcelOriginPx(canvasSize, parcelSizePx(project)) + centerShiftPx + panPx
 }
 
 private fun PointerInputScope.canvasSize() = Size(size.width.toFloat(), size.height.toFloat())
@@ -131,10 +134,12 @@ private fun pinchZoomAndPan(
     val oldPpm = view.pinchZoomPpm
     val newPpm = (oldPpm * zoom).coerceIn(20f, 180f)
     val oldParcelSize = Size(parcel.widthMeters * oldPpm, parcel.heightMeters * oldPpm)
-    val oldOrigin = centeredParcelOriginPx(canvasSize, oldParcelSize) + view.panPx
+    val oldOrigin = centeredParcelOriginPx(canvasSize, oldParcelSize) + view.centerShiftPx + view.panPx
     val worldAtCentroid = GeometryEngine.offsetToMeters(centroid - oldOrigin, oldPpm)
     val newParcelSize = Size(parcel.widthMeters * newPpm, parcel.heightMeters * newPpm)
-    val anchoredPan = centroid - GeometryEngine.metersToOffset(worldAtCentroid, newPpm) - centeredParcelOriginPx(canvasSize, newParcelSize)
+    val anchoredPan =
+        centroid - GeometryEngine.metersToOffset(worldAtCentroid, newPpm) - centeredParcelOriginPx(canvasSize, newParcelSize) -
+            view.centerShiftPx
     view.panPx = clampCanvasPan(anchoredPan + pan, canvasSize, newParcelSize)
     if (abs(zoom - 1f) > 0.001f) {
         view.pinchZoomPpm = newPpm

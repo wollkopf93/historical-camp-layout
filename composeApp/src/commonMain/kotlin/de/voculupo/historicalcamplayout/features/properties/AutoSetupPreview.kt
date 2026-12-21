@@ -119,8 +119,8 @@ internal fun AutoSetupPreview(
                 VisitorSide.LEFT -> Vec2(0f, 0f) to Vec2(0f, parcel.heightMeters)
                 VisitorSide.RIGHT -> Vec2(parcel.widthMeters, 0f) to Vec2(parcel.widthMeters, parcel.heightMeters)
             }
-        drawLine(colors.primary, px(a), px(b), strokeWidth = 6f)
-        val label = textMeasurer.measure(AnnotatedString(visitors), TextStyle(color = colors.primary, fontSize = 11.sp))
+        drawLine(colors.tertiary, px(a), px(b), strokeWidth = 6f)
+        val label = textMeasurer.measure(AnnotatedString(visitors), TextStyle(color = colors.tertiary, fontSize = 12.sp))
         val mid = px(Vec2((a.x + b.x) / 2, (a.y + b.y) / 2))
         drawText(
             label,

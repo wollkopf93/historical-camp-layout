@@ -1,7 +1,7 @@
 <resources>
     <string name="warnings_title">Warnings (%1$d)</string>
     <string name="more_count">… %1$d more</string>
-    <string name="inventory">Inventory</string>
+    <string name="inventory">Tents</string>
     <string name="properties">Properties</string>
     <string name="close">Close</string>
     <string name="tool_select">Select</string>
@@ -196,4 +196,34 @@
     <string name="preset_sun_sail_3x3_lean_to">Sun sail 3x3 (lean-to)</string>
     <string name="issue_too_far_from_sail">%1$s is too far from the sun sail: %3$s m, at most %2$s m.</string>
     <string name="issue_near_path">Gap to path: %1$s under %2$s m (%3$s m).</string>
+    <string name="nav_plan">Plan</string>
+    <string name="status_ok">All good</string>
+    <string name="status_warnings">%1$d warnings</string>
+    <string name="deleted_snack">Deleted</string>
+    <string name="reset_confirm_title">Reset project?</string>
+    <string name="reset_confirm_text">All tents, sails and no-go zones are removed. This cannot be undone.</string>
+    <string name="finish_tool">Done</string>
+    <string name="measure_hint">Measure: tap a start and an end point</string>
+    <string name="section_file">File</string>
+    <string name="section_plan">Plan</string>
+    <string name="ropes_section">Guy ropes</string>
+    <string name="ropes_count">%1$d ropes</string>
+    <string name="add_to_plan">Add to plan</string>
+    <string name="sheet_tip">+ adds to the centre, press and drag to place</string>
+    <string name="labels_title">Labels</string>
+    <string name="label_numbers">Numbers</string>
+    <string name="label_names">Names</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="replace_hint">Removes all tents from the plan. Undo brings them back.</string>
+    <string name="nothing_chosen">Nothing chosen yet: pick at least one tent or sun sail.</string>
+    <string name="invalid_number">Enter a number above 0 and at most 500.</string>
+    <string name="terrain">Site</string>
+    <string name="deselect">Clear selection</string>
+    <string name="no_selection_title">No tent selected</string>
+    <string name="no_selection_hint">Click a tent or drag a template from the tent list onto the site.</string>
+    <string name="no_camp_yet">No camp yet?</string>
+    <string name="tools">Tools</string>
+    <string name="settings">Settings</string>
+    <string name="warning_hint_legend">Red = error, yellow = hint</string>
+    <string name="degrees">degrees</string>
 </resources>

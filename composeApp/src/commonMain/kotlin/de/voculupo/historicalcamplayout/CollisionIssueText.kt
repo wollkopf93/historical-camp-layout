@@ -13,6 +13,14 @@ import lagerplaner.composeapp.generated.resources.issue_sail_overlap
 import lagerplaner.composeapp.generated.resources.issue_too_far_from_sail
 import org.jetbrains.compose.resources.stringResource
 
+/** Errors break the camp (overlaps, outside the site, blocked entries); the rest are hints about spacing. */
+val IssueKind.isError: Boolean
+    get() =
+        when (this) {
+            IssueKind.OUTSIDE_PARCEL, IssueKind.SAIL_OVERLAP, IssueKind.COLLISION, IssueKind.ENTRY_BLOCKED, IssueKind.IN_NO_GO_ZONE -> true
+            IssueKind.ROPE_COLLISION, IssueKind.NARROW_WALKWAY, IssueKind.TOO_FAR_FROM_SAIL, IssueKind.NEAR_PATH -> false
+        }
+
 /** The plan's warnings as sentences in the app language, naming tents as the canvas labels them. */
 @Composable
 fun rememberWarningTexts(state: PlannerUiState): List<String> {

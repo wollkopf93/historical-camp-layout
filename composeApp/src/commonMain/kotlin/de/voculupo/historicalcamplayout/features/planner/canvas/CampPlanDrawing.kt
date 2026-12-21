@@ -25,6 +25,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.FreeAreaKind
@@ -44,6 +45,12 @@ private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
 private val MEASURE_INK = Color(0xFF0F4C81)
+private val LABEL_INK = Color(0xFF1F231D)
+private val LABEL_PLATE = Color(0xE6EFEBDD)
+private val LABEL_ON_SELECTION = Color(0xFF1B1405)
+private val SELECTION_PLATE = Color(0xFFE3A93B)
+private val BADGE_FILL = Color(0xF0171A15)
+private val BADGE_RING = Color(0xFFEFEBDD)
 
 /** The plan as the canvas shows it; the PNG export draws the same thing without selection or warnings. */
 internal fun DrawScope.drawCampPlan(
@@ -58,8 +65,10 @@ internal fun DrawScope.drawCampPlan(
     selectedRopeIndex: Int? = null,
     hardCollisionAssetIds: Set<String> = emptySet(),
     warningAssetIds: Set<String> = emptySet(),
+    showNames: Boolean = true,
 ) {
     val ppm = project.pixelsPerMeter
+    val numbers = project.assets.withIndex().associate { (i, a) -> a.id to i + 1 }
     drawGround(grassBrush, ppm, origin)
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
@@ -86,7 +95,11 @@ internal fun DrawScope.drawCampPlan(
         )
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)
-        drawAssetLabel(asset, preset, presetNames.getValue(preset.id), ppm, origin, highlighted, textMeasurer)
+        if (showNames || highlighted) {
+            drawAssetLabel(asset, preset, presetNames.getValue(preset.id), ppm, origin, highlighted, textMeasurer)
+        } else {
+            drawNumberBadge(numbers.getValue(asset.id), GeometryEngine.metersToOffset(asset.position, ppm) + origin, textMeasurer)
+        }
     }
     drawParcelDimensionGuides(project, origin, textMeasurer)
 }
@@ -150,32 +163,43 @@ private fun DrawScope.drawAssetLabel(
     val raw = assetDisplayLabel(asset, presetName).trim()
     if (raw.isEmpty()) return
     val label = if (raw.length > 30) raw.take(29) + "…" else raw
-    val meta = "${preset.shape.name} • ${"%.1f".format(preset.widthMeters)} x ${"%.1f".format(preset.heightMeters)} m"
+    val meta = "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m"
     val center = GeometryEngine.metersToOffset(asset.position, pixelsPerMeter) + origin
+    val ink = if (selected) LABEL_ON_SELECTION else LABEL_INK
     val titleLayout =
-        textMeasurer.measure(
-            AnnotatedString(label),
-            style =
-                TextStyle(
-                    color = if (selected) Color(0xFF3A0E05) else Color(0xFF1F2933),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-        )
-    val metaLayout = textMeasurer.measure(AnnotatedString(meta), style = TextStyle(color = Color(0xAA1F2933), fontSize = 10.sp))
+        textMeasurer.measure(AnnotatedString(label), style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+    val metaLayout = textMeasurer.measure(AnnotatedString(meta), style = TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp))
     val textWidth = maxOf(titleLayout.size.width, metaLayout.size.width)
-    val totalTextHeight = titleLayout.size.height + 2f + metaLayout.size.height
+    val totalTextHeight = titleLayout.size.height + metaLayout.size.height
     val topLeft = Offset(center.x - textWidth / 2f, center.y - totalTextHeight / 2f)
+    val padX = 10.dp.toPx()
+    val padY = 5.dp.toPx()
+    val plateHeight = totalTextHeight + padY * 2f
     drawRoundRect(
-        color = if (selected) Color(0xFFF6DACB) else Color(0xDDEFE7D2),
-        topLeft = Offset(topLeft.x - 5f, topLeft.y - 3f),
-        size = Size(textWidth + 10f, totalTextHeight + 6f),
-        cornerRadius = CornerRadius(6f, 6f),
+        color = if (selected) SELECTION_PLATE else LABEL_PLATE,
+        topLeft = Offset(topLeft.x - padX, topLeft.y - padY),
+        size = Size(textWidth + padX * 2f, plateHeight),
+        cornerRadius = CornerRadius(plateHeight / 2f, plateHeight / 2f),
     )
-    val metaTop = Offset(topLeft.x, topLeft.y + titleLayout.size.height + 2f)
-    drawText(titleLayout, topLeft = topLeft)
-    drawText(metaLayout, topLeft = Offset(metaTop.x + 1f, metaTop.y + 1f), color = Color(0x66000000))
-    drawText(metaLayout, topLeft = metaTop)
+    drawText(titleLayout, topLeft = Offset(center.x - titleLayout.size.width / 2f, topLeft.y))
+    drawText(metaLayout, topLeft = Offset(center.x - metaLayout.size.width / 2f, topLeft.y + titleLayout.size.height))
+}
+
+/** Numbered round badge for a tent while the plan shows numbers instead of names. */
+private fun DrawScope.drawNumberBadge(
+    number: Int,
+    center: Offset,
+    textMeasurer: TextMeasurer,
+) {
+    val radius = 12.dp.toPx()
+    drawCircle(BADGE_FILL, radius = radius, center = center)
+    drawCircle(BADGE_RING, radius = radius, center = center, style = Stroke(1.5.dp.toPx()))
+    val layout =
+        textMeasurer.measure(
+            AnnotatedString("$number"),
+            style = TextStyle(color = BADGE_RING, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        )
+    drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
 }
 
 /** Small arrow just outside the entry, pointing out of the tent. */

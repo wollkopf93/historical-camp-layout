@@ -76,6 +76,8 @@ class PlannerViewModel(
 
     fun setTool(tool: PlannerToolMode) = _uiState.update { it.copy(currentTool = tool, pendingBlockZoneStart = null) }
 
+    fun setShowNames(show: Boolean) = _uiState.update { it.copy(showNames = show) }
+
     fun selectPreset(id: String) =
         _uiState.update { it.copy(activePresetId = id, recentPresetIds = rememberRecentPreset(it.recentPresetIds, id)) }
 

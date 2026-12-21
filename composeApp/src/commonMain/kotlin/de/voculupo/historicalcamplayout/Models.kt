@@ -230,6 +230,8 @@ data class PlannerUiState(
     val canRedo: Boolean = false,
     /** The chosen project file could not be read; the UI tells the user until [PlannerViewModel] dismisses it. */
     val importFailed: Boolean = false,
+    /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
+    val showNames: Boolean = false,
 ) {
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }
