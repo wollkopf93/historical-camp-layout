@@ -82,4 +82,5 @@ SCREENSHOT_DIR=docs/screenshots ./gradlew :composeApp:jvmTest --tests '*ReadmeSc
 ```
 
 The website uses smaller WebP copies in `docs/screenshots/web/` (1600 px wide for desktop, 560 px for Android,
-quality 80). Recreate them when the PNGs change.
+quality 80). Pushing a `v*` tag re-renders everything and commits it to `develop`
+([screenshots.yml](.github/workflows/screenshots.yml)); locally, `python .github/scripts/web_screenshots.py docs/screenshots` makes the WebP copies.
