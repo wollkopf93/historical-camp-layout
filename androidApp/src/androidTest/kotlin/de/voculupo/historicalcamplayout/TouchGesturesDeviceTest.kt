@@ -120,7 +120,9 @@ private class MemoryStorage : ProjectStorage {
         saved = project
     }
 
-    override fun loadProject(): PlannerProject? = saved
+    override fun loadProjects(): List<PlannerProject> = listOfNotNull(saved)
+
+    override fun deleteProject(id: String) = Unit
 
     override fun exportProjectFile(project: PlannerProject) = Unit
 
@@ -129,6 +131,10 @@ private class MemoryStorage : ProjectStorage {
     override fun saveInventory(presets: List<TentPreset>) = Unit
 
     override fun loadInventory(): List<TentPreset>? = null
+
+    override fun saveSeenHints(hints: Set<String>) = Unit
+
+    override fun loadSeenHints(): Set<String> = setOf(OnboardingHint.INTRO, OnboardingHint.WARNING_LEGEND)
 
     override fun exportProjectPng(image: ImageBitmap) = Unit
 }

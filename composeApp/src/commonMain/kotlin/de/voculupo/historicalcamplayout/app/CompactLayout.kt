@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +42,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.voculupo.historicalcamplayout.PlannerToolMode
@@ -149,12 +154,17 @@ internal fun CompactLayout(
         }
     }
 
-    PlatformBackHandler(enabled = sheet != null || tentsOpen || showWarnings || hasSelection) {
+    // The first warning opens the list, so its colours get explained where they appear.
+    val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
+    LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
+
+    PlatformBackHandler(enabled = true) {
         when {
             sheet != null -> sheet = null
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
-            else -> viewModel.setSelection(emptySet())
+            hasSelection -> viewModel.setSelection(emptySet())
+            else -> viewModel.showCamps()
         }
     }
 
@@ -183,6 +193,26 @@ internal fun CompactLayout(
             shiftPressed = false,
         )
 
+        if (state.showStartCard && !tentsOpen && sheet == null) {
+            StartCard(
+                state,
+                viewModel,
+                onAutoSetup = actions.onOpenAutoSetup,
+                onAddTent = {
+                    viewModel.dismissStartCard()
+                    tentsOpen = true
+                },
+                // Clear of the status row above and the navigation below; scrolls when the keyboard is up.
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 128.dp, bottom = NavClearance),
+            )
+        }
+
         Column(
             modifier =
                 Modifier
@@ -194,9 +224,27 @@ internal fun CompactLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FloatingSurface(modifier = Modifier.weight(1f, fill = false)) {
+                    Row(modifier = Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CampsButton(viewModel)
+                        TextButton(onClick = actions.onEditCamp) {
+                            Text(
+                                state.project.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
-                StatusPill(warningCount = state.warnings.size, onClick = { showWarnings = !showWarnings })
             }
+            StatusPill(
+                warningCount = state.warnings.size,
+                onClick = { showWarnings = !showWarnings },
+                modifier = Modifier.align(Alignment.End),
+            )
             if (sheet == null) ToolHint(state, viewModel)
             AnimatedVisibility(
                 visible = state.warnings.isNotEmpty() && showWarnings && sheet == null,
@@ -209,6 +257,7 @@ internal fun CompactLayout(
                     texts = rememberWarningTexts(state),
                     maxShown = 6,
                     onClick = { showWarnings = false },
+                    onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                 )
             }
         }
@@ -258,6 +307,9 @@ internal fun CompactLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SnackbarHost(snackbar)
+            if (state.project.notes.isNotBlank() && !hasSelection && sheet == null && !tentsOpen && !state.showStartCard) {
+                NotesCard(state.project.notes, actions.onEditCamp, Modifier.fillMaxWidth())
+            }
             AnimatedVisibility(
                 visible = hasSelection && sheet == null && !tentsOpen,
                 enter = fadeIn() + slideInVertically { it / 2 },

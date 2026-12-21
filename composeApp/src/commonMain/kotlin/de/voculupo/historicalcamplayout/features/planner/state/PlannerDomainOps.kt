@@ -88,6 +88,7 @@ internal object PlannerDomainOps {
             project.copy(
                 parcel = Parcel(side(project.parcel.widthMeters), side(project.parcel.heightMeters)),
                 pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
+                endDate = project.endDate?.takeIf { end -> project.startDate?.let { end > it } == true },
             )
         return clampAssetsToParcel(safe, presetsById)
     }

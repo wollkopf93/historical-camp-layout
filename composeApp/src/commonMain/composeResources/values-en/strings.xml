@@ -221,9 +221,93 @@
     <string name="deselect">Clear selection</string>
     <string name="no_selection_title">No tent selected</string>
     <string name="no_selection_hint">Click a tent or drag a template from the tent list onto the site.</string>
-    <string name="no_camp_yet">No camp yet?</string>
+    <string name="no_tents_yet">No tents yet</string>
     <string name="tools">Tools</string>
     <string name="settings">Settings</string>
     <string name="warning_hint_legend">Red = error, yellow = hint</string>
     <string name="degrees">degrees</string>
+    <string name="intro_title">Welcome to Lagerplaner</string>
+    <string name="intro_subtitle">Plan your camp before you stand on the field.</string>
+    <string name="intro_tents">Place tents to scale</string>
+    <string name="intro_tents_text">Add, rotate and group Saxon, round and wedge tents and sun sails.</string>
+    <string name="intro_auto">Set up a camp automatically</string>
+    <string name="intro_auto_text">Choose the site and your tents, and the app suggests a layout.</string>
+    <string name="intro_check">Spot problems early</string>
+    <string name="intro_check_text">Crossing ropes, blocked entrances and narrow walkways are highlighted.</string>
+    <string name="intro_measure">Measure and block areas</string>
+    <string name="intro_measure_text">Check distances and draw no-go zones for trees or paths.</string>
+    <string name="intro_share">Share your plan</string>
+    <string name="intro_share_text">Export it as an image or a project file.</string>
+    <string name="intro_start">Get started</string>
+    <string name="start_text">Plan your camp to scale before you stand on the field. How big is your site?</string>
+    <string name="add_tent">Add a tent</string>
+    <string name="got_it">Got it</string>
+    <string name="camps_title">My camps</string>
+    <string name="camps_list">List</string>
+    <string name="camps_calendar">Calendar</string>
+    <string name="camp_new">New camp</string>
+    <string name="camp_details">Edit camp</string>
+    <string name="camp_create">Create</string>
+    <string name="camp_name">Name</string>
+    <string name="camp_place">Place</string>
+    <string name="camp_dates">Dates</string>
+    <string name="camp_no_date">No date yet</string>
+    <string name="camp_clear_date">Remove date</string>
+    <string name="camp_notes">Notes</string>
+    <string name="camp_notes_hint">e.g. arrival, contact, firewood</string>
+    <string name="camp_draft">Draft</string>
+    <string name="camp_draft_hint">Date or attendance is not settled yet</string>
+    <string name="camp_draft_undated">Without a date the camp stays a draft</string>
+    <string name="camp_settled">Settled</string>
+    <string name="camp_settle">Settle</string>
+    <string name="camp_to_draft">Back to draft</string>
+    <string name="camp_edit">Edit details</string>
+    <string name="camp_more">More for %1$s</string>
+    <string name="camp_delete_title">Delete “%1$s”?</string>
+    <string name="camp_delete_text">The plan and notes are deleted. This can’t be undone.</string>
+    <string name="camp_next_today">On right now</string>
+    <string name="camp_next_tomorrow">Next camp, tomorrow</string>
+    <string name="camp_next_days">Next camp, in %1$d days</string>
+    <string name="camp_tents_one">1 tent</string>
+    <string name="camp_tents">%1$d tents</string>
+    <string name="camp_has_notes">Note</string>
+    <string name="camps_undated">No date</string>
+    <string name="camps_past">Past</string>
+    <string name="camps_empty_title">No camp yet</string>
+    <string name="camps_empty">Create your first camp with a place, dates, notes and its own plan. Or open a project file someone sent you.</string>
+    <string name="intro_camps">All your camps at a glance</string>
+    <string name="intro_camps_text">Each camp has its plan, dates and notes, also as a draft. List and calendar show the season.</string>
+    <string name="camps_month_empty">No camp this month.</string>
+    <string name="camps_back">Back to my camps</string>
+    <string name="year_previous">Previous year</string>
+    <string name="year_next">Next year</string>
+    <string name="date_day">%1$d %2$s %3$d</string>
+    <string name="date_in_month">%1$d–%2$d %3$s %4$d</string>
+    <string name="date_in_year">%1$d %2$s – %3$d %4$s %5$d</string>
+    <string name="date_short_days">%1$d–%2$d</string>
+    <string name="date_short_day">%1$d</string>
+    <string name="date_short">%1$d %2$s</string>
+    <string-array name="months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
+    <string-array name="weekdays">
+        <item>Mo</item>
+        <item>Tu</item>
+        <item>We</item>
+        <item>Th</item>
+        <item>Fr</item>
+        <item>Sa</item>
+        <item>Su</item>
+    </string-array>
 </resources>

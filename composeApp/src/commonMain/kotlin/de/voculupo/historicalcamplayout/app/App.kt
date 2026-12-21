@@ -49,11 +49,14 @@ import de.voculupo.historicalcamplayout.features.properties.SpacingDialog
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.delay
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.copy_suffix
 import lagerplaner.composeapp.generated.resources.import_failed
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 
 /** What the layouts need from the app shell besides the view model: dialogs, theme and PNG export. */
 internal class ShellActions(
@@ -62,6 +65,7 @@ internal class ShellActions(
     val onOpenSpacing: () -> Unit,
     val onEditPreset: (presetId: String) -> Unit,
     val onToggleTheme: () -> Unit,
+    val onEditCamp: () -> Unit = {},
 )
 
 @Composable
@@ -83,6 +87,8 @@ fun App(
     var showAutoSetup by rememberSaveable { mutableStateOf(false) }
     var showSpacing by rememberSaveable { mutableStateOf(false) }
     var editingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Empty for a new camp.
+    var editingCampId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val systemDarkTheme = isSystemInDarkTheme()
     var darkThemeEnabled by remember { mutableStateOf(systemDarkTheme) }
@@ -107,6 +113,7 @@ fun App(
             onOpenSpacing = { showSpacing = true },
             onEditPreset = { editingPresetId = it },
             onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
+            onEditCamp = { editingCampId = state.project.id },
         )
 
     MaterialTheme(
@@ -128,14 +135,17 @@ fun App(
                         false
                     }
                     // Not a preview handler: a focused text field must get Delete first (it deletes a character there).
-                    .onKeyEvent { handleShortcut(it, viewModel, state.selectedAssetIds.isNotEmpty(), copySuffix) },
+                    .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state.selectedAssetIds.isNotEmpty(), copySuffix) },
         ) {
-            if (AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value)) {
+            if (state.showCamps) {
+                CampsScreen(state, viewModel, Clock.System.todayIn(TimeZone.currentSystemDefault()), onEditCamp = { editingCampId = it })
+            } else if (AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value)) {
                 CompactLayout(state, viewModel, presetDrag, actions)
             } else {
                 ExpandedLayout(state, viewModel, presetDrag, actions, shiftPressed, darkThemeEnabled)
             }
             presetDrag.dragged?.let { DragLabel(it) }
+            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro)
         }
         if (showAutoSetup) {
             AutoSetupDialog(
@@ -156,6 +166,16 @@ fun App(
                     viewModel.setSpacing(it)
                 },
                 onDismiss = { showSpacing = false },
+            )
+        }
+        editingCampId?.let { id ->
+            CampDetailsDialog(
+                camp = if (id == state.project.id) state.project else state.camps.firstOrNull { it.id == id },
+                onConfirm = {
+                    editingCampId = null
+                    viewModel.saveCampDetails(it)
+                },
+                onDismiss = { editingCampId = null },
             )
         }
         if (state.importFailed) {

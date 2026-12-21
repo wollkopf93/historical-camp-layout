@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout
 
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -200,6 +201,8 @@ data class AutoSetupRequest(
 
 @Serializable
 data class PlannerProject(
+    /** Names the camp's file; empty in files from before there were several camps. */
+    val id: String = "",
     val name: String = "Neues Lager",
     val parcel: Parcel = Parcel(),
     val assets: List<PlacedAsset> = emptyList(),
@@ -209,9 +212,24 @@ data class PlannerProject(
     val autoSetup: AutoSetupRequest? = null,
     /** Gaps the warnings check (and the auto setup keeps). */
     val spacing: SpacingRules = SpacingRules(),
-)
+    val place: String = "",
+    val startDate: LocalDate? = null,
+    /** Last day; null for a camp of one day. */
+    val endDate: LocalDate? = null,
+    val draft: Boolean = false,
+    val notes: String = "",
+) {
+    val lastDay: LocalDate? get() = endDate ?: startDate
+
+    /** Without a date nothing is settled yet. */
+    val isDraft: Boolean get() = draft || startDate == null
+}
 
 data class PlannerUiState(
+    /** Every saved camp; the open one may be newer in [project]. */
+    val camps: List<PlannerProject> = emptyList(),
+    /** The camp overview instead of the plan. */
+    val showCamps: Boolean = false,
     val project: PlannerProject = PlannerProject(),
     val presets: List<TentPreset> = defaultPresets(),
     val selectedAssetIds: Set<String> = emptySet(),
@@ -232,6 +250,10 @@ data class PlannerUiState(
     val importFailed: Boolean = false,
     /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
     val showNames: Boolean = false,
+    /** First-start screen; see [OnboardingHint]. */
+    val showIntro: Boolean = false,
+    val showWarningLegend: Boolean = false,
+    val startCardDismissed: Boolean = false,
 ) {
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }

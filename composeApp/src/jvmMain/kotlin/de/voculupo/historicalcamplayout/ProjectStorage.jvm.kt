@@ -9,9 +9,12 @@ import java.awt.Frame
 import java.io.File
 import javax.imageio.ImageIO
 
+/** The one project of versions before the camp overview; see [CampFiles]. */
 private const val PROJECT_FILE = "historical_camp_project.json"
+private const val CAMPS_DIR = "camps"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val INVENTORY_FILE = "historical_camp_inventory.json"
+private const val HINTS_FILE = "historical_camp_hints.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
 actual object ProjectStorageProvider {
@@ -21,12 +24,13 @@ actual object ProjectStorageProvider {
 private class JvmProjectStorage : ProjectStorage {
     private val baseDir: File = File(System.getProperty("user.home"), "Lagerplaner").also { it.mkdirs() }
 
-    override fun saveProject(project: PlannerProject) {
-        SafeFiles.write(File(baseDir, PROJECT_FILE), PlannerJson.json.encodeToString(project))
-    }
+    private val camps = CampFiles(File(baseDir, CAMPS_DIR), File(baseDir, PROJECT_FILE))
 
-    override fun loadProject(): PlannerProject? =
-        SafeFiles.read(File(baseDir, PROJECT_FILE)) { PlannerJson.json.decodeFromString<PlannerProject>(it) }
+    override fun saveProject(project: PlannerProject) = camps.save(project)
+
+    override fun loadProjects(): List<PlannerProject> = camps.load()
+
+    override fun deleteProject(id: String) = camps.delete(id)
 
     override fun exportProjectFile(project: PlannerProject) {
         // A cancelled dialog means "don't export", not "write to a default location".
@@ -46,6 +50,13 @@ private class JvmProjectStorage : ProjectStorage {
 
     override fun loadInventory(): List<TentPreset>? =
         SafeFiles.read(File(baseDir, INVENTORY_FILE)) { PlannerJson.json.decodeFromString<List<TentPreset>>(it) }
+
+    override fun saveSeenHints(hints: Set<String>) {
+        SafeFiles.write(File(baseDir, HINTS_FILE), PlannerJson.json.encodeToString(hints))
+    }
+
+    override fun loadSeenHints(): Set<String>? =
+        SafeFiles.read(File(baseDir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
 
     override fun exportProjectPng(image: ImageBitmap) {
         val target = chooseSaveFile(title = "PNG exportieren", defaultName = PNG_FILE) ?: return
