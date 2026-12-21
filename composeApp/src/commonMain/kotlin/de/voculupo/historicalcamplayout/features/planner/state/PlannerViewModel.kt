@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlanChecker
@@ -23,6 +24,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.constrainAssetCenterToParcel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.defaultRopes
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.rememberRecentPreset
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,13 +64,19 @@ class PlannerViewModel(
         resetHistory(project)
 
         viewModelScope.launch(Dispatchers.Default) {
+            var lastSaveWorked = true
             uiState
                 .map { it.project }
                 // Zooming alone is not worth a disk write; it is saved with the next real edit.
                 .distinctUntilChanged { old, new -> sameIgnoringZoom(old, new) }
                 .drop(1)
                 .debounce(AUTO_SAVE_DELAY_MS)
-                .collect { storage.saveProject(it) }
+                .collect { project ->
+                    // A failed save must not end this job: the next edit tries again. Told once, not after every edit.
+                    val saved = runCatching { storage.saveProject(project) }.isSuccess
+                    if (!saved && lastSaveWorked) tell(Notice.SAVE_FAILED)
+                    lastSaveWorked = saved
+                }
         }
     }
 
@@ -184,33 +192,32 @@ class PlannerViewModel(
         mutateProject { copy(name = sanitized) }
     }
 
-    /** Generates a camp draft (see [AutoLayout]); one undo step, block zones are kept. */
-    fun autoSetup(request: AutoSetupRequest) {
-        val state = _uiState.value
-        val presets = presetsById
+    /**
+     * The project with a generated camp draft (see [AutoLayout]); block zones the user drew are kept. Only reads
+     * the state, so it can run off the main thread: the optimizer needs a moment on phones.
+     */
+    fun autoSetupDraft(request: AutoSetupRequest): PlannerProject {
+        val project = _uiState.value.project
         // Hand-drawn zones stay and are avoided; zones from an earlier auto setup are replaced.
-        val userZones = state.project.blockZones.filterNot { it.isAuto }
-        // Kept tents move onto the new parcel first, so the draft plans around where they will really stand.
-        val kept =
-            if (request.replaceExisting) {
-                emptyList()
-            } else {
-                clampAssetsToParcel(
-                    state.project.copy(parcel = request.parcel),
-                    presets,
-                ).assets
-            }
-        val result = AutoLayout.generate(request, presets, userZones, kept) { newId(it) }
-        mutateProject {
+        val userZones = project.blockZones.filterNot { it.isAuto }
+        val kept = if (request.replaceExisting) emptyList() else project.assets
+        val result = AutoLayout.generate(request, presetsById, userZones, kept) { newId(it) }
+        return project.copy(
+            parcel = request.parcel,
             // Placed tents stay loose so each can be moved on its own.
-            copy(
-                parcel = request.parcel,
-                assets = kept + result.assets.map { it.copy(groupId = null) },
-                blockZones = userZones + result.zones,
-                autoSetup = request,
-                spacing = request.spacing,
-            )
-        }
+            assets = result.kept + result.assets.map { it.copy(groupId = null) },
+            blockZones = userZones + result.zones,
+            autoSetup = request,
+            spacing = request.spacing,
+        )
+    }
+
+    /** Applies an auto setup as one undo step. */
+    fun autoSetup(
+        request: AutoSetupRequest,
+        draft: PlannerProject = autoSetupDraft(request),
+    ) {
+        mutateProject { draft.copy(pixelsPerMeter = pixelsPerMeter) }
         _uiState.update { it.copy(selectedAssetIds = emptySet(), selectedRopeIndex = null) }
     }
 
@@ -234,29 +241,41 @@ class PlannerViewModel(
         resetHistory(_uiState.value.project)
     }
 
-    fun saveProject() {
-        storage.saveProject(_uiState.value.project)
-    }
+    /** False (and the user is told) when the project could not be written. */
+    fun saveProject(): Boolean = saving { storage.saveProject(_uiState.value.project) }
+
+    private fun saving(write: () -> Unit): Boolean = runCatching(write).onFailure { tell(Notice.SAVE_FAILED) }.isSuccess
 
     fun exportProjectFile() {
-        storage.exportProjectFile(_uiState.value.project)
+        val state = _uiState.value
+        storage.exportProjectFile(PlannerDomainOps.withCustomPresets(state.project, state.presets)) { tell(Notice.EXPORT_FAILED) }
     }
 
-    /** Opens the platform's file picker; an unreadable file sets [PlannerUiState.importFailed]. */
+    /** Opens the platform's file picker and replaces the project as one undo step, so a wrong file can be taken back. */
     fun importProjectFile() {
         storage.importProjectFile { imported ->
-            if (imported == null) return@importProjectFile _uiState.update { it.copy(importFailed = true) }
-            val project = PlannerDomainOps.sanitized(imported, presetsById)
-            _uiState.update { it.copy(project = project, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
-            resetHistory(project)
+            if (imported == null) return@importProjectFile tell(Notice.IMPORT_FAILED)
+            val (adopted, newTypes) = PlannerDomainOps.adoptCustomPresets(imported, _uiState.value.presets) { newId("custom_") }
+            if (newTypes.isNotEmpty()) {
+                _uiState.update { state -> state.copy(presets = (state.presets + newTypes).sortedBy { it.name }) }
+                saving { storage.saveInventory(_uiState.value.presets) }
+            }
+            val presets = presetsById
+            mutateProject { PlannerDomainOps.sanitized(adopted, presets) }
+            _uiState.update { it.copy(selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+            recomputeWarnings()
+            // Files from before the types were exported along.
+            if (adopted.assets.any { it.presetId !in presets }) tell(Notice.IMPORT_MISSING_TYPES)
         }
     }
 
-    fun dismissImportError() = _uiState.update { it.copy(importFailed = false) }
+    private fun tell(notice: Notice) = _uiState.update { it.copy(notice = notice) }
+
+    fun dismissNotice() = _uiState.update { it.copy(notice = null) }
 
     /** @param image the plan rendered by the canvas code (renderCampPng), so the export looks like the map. */
     fun exportPng(image: ImageBitmap) {
-        storage.exportProjectPng(image)
+        storage.exportProjectPng(image) { tell(Notice.EXPORT_FAILED) }
     }
 
     /** Adds or replaces a tent type (by id); marked as user-edited so built-in updates don't overwrite it. */
@@ -264,7 +283,7 @@ class PlannerViewModel(
         val saved = preset.copy(userModified = true)
         val old = presetsById[saved.id]
         _uiState.update { state -> state.copy(presets = (state.presets.filterNot { it.id == saved.id } + saved).sortedBy { it.name }) }
-        storage.saveInventory(_uiState.value.presets)
+        saving { storage.saveInventory(_uiState.value.presets) }
         if (old == null) return recomputeWarnings()
         // Placed tents still on the old defaults follow the type; ones the user tuned keep their own values.
         mutateProject {
@@ -399,16 +418,17 @@ class PlannerViewModel(
         updateSelectedUnlocked { it.copy(groupId = null) }
     }
 
-    /** Deletes the selected assets except locked ones, which stay selected. */
-    fun deleteSelection() {
+    /** Deletes the selected assets except locked ones, which stay selected. False when nothing was deleted. */
+    fun deleteSelection(): Boolean {
         val deletable =
             _uiState.value.selectedAssets
                 .filterNot { it.isLocked }
                 .map { it.id }
                 .toSet()
-        if (deletable.isEmpty()) return
+        if (deletable.isEmpty()) return false
         mutateProject { copy(assets = assets.filterNot { it.id in deletable }) }
         _uiState.update { it.copy(selectedAssetIds = it.selectedAssetIds - deletable, selectedRopeIndex = null) }
+        return true
     }
 
     /** @param copySuffix appended to typed names, in the app language (e.g. "(copy)"). */
@@ -417,6 +437,14 @@ class PlannerViewModel(
         if (state.selectedAssets.isEmpty()) return
         val step = maxOf(state.project.gridMeters, 0.5f)
         val presets = presetsById
+        // Copies form groups of their own; sharing the original's group would move both together.
+        val copiedGroups =
+            state.selectedAssets
+                .mapNotNull { it.groupId }
+                .groupingBy { it }
+                .eachCount()
+                .filterValues { it > 1 }
+                .mapValues { newId("group-") }
         val duplicates =
             state.selectedAssets.map { asset ->
                 val target = Vec2(asset.position.x + step, asset.position.y + step)
@@ -425,6 +453,7 @@ class PlannerViewModel(
                     id = newId(),
                     label = if (hasDefaultLabel(asset)) asset.label else "${asset.label} $copySuffix",
                     position = preset?.let { constrainAssetCenterToParcel(target, it, state.project.parcel, asset.rotationDeg) } ?: target,
+                    groupId = copiedGroups[asset.groupId],
                     // A copy starts unlocked so it can be moved away from the original.
                     isLocked = false,
                 )
@@ -442,9 +471,8 @@ class PlannerViewModel(
     fun addRopeToSelected() {
         val presets = presetsById
         updateSelectedUnlocked { asset ->
-            val slots = presets[asset.presetId]?.let { GeometryEngine.anchorSlotsForPreset(it) }.orEmpty()
-            val slot = if (slots.isNotEmpty()) slots[asset.ropes.size % slots.size] else Vec2(0f, 0f)
-            asset.copy(ropes = asset.ropes + AssetRope(localX = slot.x, localY = slot.y, lengthMeters = 1.8f), showRopes = true)
+            val preset = presets[asset.presetId] ?: return@updateSelectedUnlocked asset
+            asset.copy(ropes = asset.ropes + PlannerDomainOps.newRope(asset, preset), showRopes = true)
         }
         _uiState.update {
             it.copy(
@@ -457,8 +485,10 @@ class PlannerViewModel(
         }
     }
 
+    /** Removes the selected rope, or the last one when none is selected. */
     fun removeRopeFromSelected() {
-        updateSelectedUnlocked { it.copy(ropes = it.ropes.dropLast(1)) }
+        val index = _uiState.value.selectedRopeIndex
+        updateSelectedUnlocked { asset -> asset.copy(ropes = asset.ropes.filterIndexed { i, _ -> i != (index ?: asset.ropes.lastIndex) }) }
         _uiState.update { it.copy(selectedRopeIndex = null) }
     }
 
@@ -634,11 +664,6 @@ class PlannerViewModel(
     }
 
     private fun newId(prefix: String = ""): String = prefix + Random.nextLong().toULong().toString(36)
-
-    private fun sameIgnoringZoom(
-        a: PlannerProject,
-        b: PlannerProject,
-    ): Boolean = a == b || a.copy(pixelsPerMeter = 0f) == b.copy(pixelsPerMeter = 0f)
 
     private companion object {
         const val AUTO_SAVE_DELAY_MS = 1200L

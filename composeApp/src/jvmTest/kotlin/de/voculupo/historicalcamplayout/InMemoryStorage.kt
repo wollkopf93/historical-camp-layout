@@ -14,7 +14,10 @@ class InMemoryStorage : ProjectStorage {
 
     override fun loadProject(): PlannerProject? = saved
 
-    override fun exportProjectFile(project: PlannerProject) = Unit
+    override fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    ) = Unit
 
     /** What the next import "reads": a project, null for an unreadable file. Unset = the user cancels. */
     var importResult: Result<PlannerProject?>? = null
@@ -27,5 +30,8 @@ class InMemoryStorage : ProjectStorage {
 
     override fun loadInventory(): List<TentPreset>? = null
 
-    override fun exportProjectPng(image: ImageBitmap) = Unit
+    override fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) = Unit
 }

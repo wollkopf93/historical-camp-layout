@@ -26,7 +26,7 @@ kotlin {
                 .get()
                 .toInt()
         androidResources {
-            // Compose Multiplatform resources (strings, icons, parchment) are packaged as Android resources.
+            // Compose Multiplatform resources (strings, icons, fonts) are packaged as Android resources.
             enable = true
         }
     }
@@ -38,6 +38,9 @@ kotlin {
     }
 
     sourceSets {
+        // java.io code both platforms use; the default hierarchy has no shared android+jvm source set.
+        androidMain { kotlin.srcDir("src/jvmAndAndroidMain/kotlin") }
+        jvmMain { kotlin.srcDir("src/jvmAndAndroidMain/kotlin") }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
         }
@@ -82,6 +85,7 @@ tasks.withType<Detekt>().configureEach {
             "src/commonMain/kotlin",
             "src/androidMain/kotlin",
             "src/jvmMain/kotlin",
+            "src/jvmAndAndroidMain/kotlin",
             "src/commonTest/kotlin",
         ),
     )
@@ -128,7 +132,7 @@ compose.desktop {
 }
 
 // The monkey UI test runs 150 random steps per seed over a UI with floating, shadowed panels; in the
-// software renderer that takes about a minute, the coroutine test default.
+// software renderer that takes about a minute here, the coroutine test default, and longer on CI runners.
 tasks.withType<Test>().configureEach {
-    systemProperty("kotlinx.coroutines.test.default_timeout", "3m")
+    systemProperty("kotlinx.coroutines.test.default_timeout", "10m")
 }

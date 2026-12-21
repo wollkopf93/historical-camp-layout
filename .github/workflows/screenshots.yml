@@ -23,8 +23,7 @@ jobs:
           java-version: 21
       - name: Render screenshots
         run: |
-          # gradle.properties pins a local JDK path; point Gradle at the runner's JDK instead.
-          SCREENSHOT_DIR="$RUNNER_TEMP/shots" ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :composeApp:jvmTest --tests '*ReadmeScreenshots*'
+          SCREENSHOT_DIR="$RUNNER_TEMP/shots" ./gradlew :composeApp:jvmTest --tests '*ReadmeScreenshots*'
           pip install pillow
           python .github/scripts/web_screenshots.py "$RUNNER_TEMP/shots"
       - name: Commit to develop

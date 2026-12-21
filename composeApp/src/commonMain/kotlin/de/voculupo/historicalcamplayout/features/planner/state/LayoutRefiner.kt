@@ -14,6 +14,8 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.between
 import de.voculupo.historicalcamplayout.capped
+import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bounds
+import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.gap
 import de.voculupo.historicalcamplayout.toPath
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -293,13 +295,4 @@ internal object LayoutRefiner {
         val reach = bounds(outline + ropes.map { it.end } + listOf(Vec2(padded.left, padded.top), Vec2(padded.right, padded.bottom)))
         return Shape(outline, box, padded, reach, ropes, GeometryEngine.entryZone(a, p), GeometryEngine.isSunSailPreset(p), p)
     }
-
-    private fun bounds(points: List<Vec2>) =
-        Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
-
-    /** Signed separation of two boxes along the axis where they are furthest apart (negative = overlap). */
-    private fun gap(
-        a: Rect,
-        b: Rect,
-    ) = maxOf(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)
 }

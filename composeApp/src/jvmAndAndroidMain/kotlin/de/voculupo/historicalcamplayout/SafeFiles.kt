@@ -4,8 +4,6 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-// Same code as SafeFiles.jvm.kt: both platforms use java.io, but the default KMP hierarchy has no
-// shared android+jvm source set. Keep the two copies identical.
 internal object SafeFiles {
     /**
      * Writes [text] to a temp file and atomically moves it over [file], so a crash mid-write never

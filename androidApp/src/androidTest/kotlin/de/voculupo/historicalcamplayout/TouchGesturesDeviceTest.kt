@@ -122,7 +122,10 @@ private class MemoryStorage : ProjectStorage {
 
     override fun loadProject(): PlannerProject? = saved
 
-    override fun exportProjectFile(project: PlannerProject) = Unit
+    override fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    ) = Unit
 
     override fun importProjectFile(onImported: (PlannerProject?) -> Unit) = Unit
 
@@ -130,5 +133,8 @@ private class MemoryStorage : ProjectStorage {
 
     override fun loadInventory(): List<TentPreset>? = null
 
-    override fun exportProjectPng(image: ImageBitmap) = Unit
+    override fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) = Unit
 }

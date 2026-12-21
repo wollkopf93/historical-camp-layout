@@ -153,7 +153,7 @@ internal fun AutoSetupPreview(
                 drawText(t, topLeft = Offset(c.x - t.size.width / 2, c.y - t.size.height / 2))
             }
         }
-        result.assets.forEach { asset ->
+        (result.kept + result.assets).forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach
             val shift = if (moving != null && asset.id in moving.assetIds) dragOffset else Offset.Zero
             val path = poly(GeometryEngine.assetWorldOutline(asset, preset), shift)

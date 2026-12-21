@@ -25,10 +25,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,10 +51,8 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.rememberWarningTexts
-import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
-import lagerplaner.composeapp.generated.resources.deleted_snack
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
@@ -77,7 +72,6 @@ import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.tool_select
-import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.zoom_in
 import lagerplaner.composeapp.generated.resources.zoom_out
 import lagerplaner.composeapp.generated.resources.zoom_reset
@@ -108,18 +102,7 @@ internal fun ExpandedLayout(
     var showWarnings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val deletedText = stringResource(Res.string.deleted_snack)
-    val undoText = stringResource(Res.string.undo)
-    val deleteWithUndo: () -> Unit = {
-        viewModel.deleteSelection()
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-                viewModel.undo()
-            }
-        }
-    }
+    val deleteWithUndo = rememberDeleteWithUndo(viewModel, snackbar)
 
     Box(modifier = Modifier.fillMaxSize()) {
         PlannerCanvas(

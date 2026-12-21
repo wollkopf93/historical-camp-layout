@@ -33,10 +33,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +68,6 @@ import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.close
-import lagerplaner.composeapp.generated.resources.deleted_snack
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
@@ -101,7 +98,6 @@ import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.tool_measure
-import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -136,18 +132,7 @@ internal fun CompactLayout(
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val deletedText = stringResource(Res.string.deleted_snack)
-    val undoText = stringResource(Res.string.undo)
-    val deleteWithUndo: () -> Unit = {
-        viewModel.deleteSelection()
-        sheet = null
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-                viewModel.undo()
-            }
-        }
-    }
+    val deleteWithUndo = rememberDeleteWithUndo(viewModel, snackbar) { sheet = null }
 
     PlatformBackHandler(enabled = sheet != null || tentsOpen || showWarnings || hasSelection) {
         when {

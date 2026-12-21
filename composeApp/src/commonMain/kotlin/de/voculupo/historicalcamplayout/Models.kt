@@ -209,7 +209,12 @@ data class PlannerProject(
     val autoSetup: AutoSetupRequest? = null,
     /** Gaps the warnings check (and the auto setup keeps). */
     val spacing: SpacingRules = SpacingRules(),
+    /** Only in exported files: the user's own tent types the plan needs, so it opens complete on another device. */
+    val customPresets: List<TentPreset> = emptyList(),
 )
+
+/** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
+enum class Notice { IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED }
 
 data class PlannerUiState(
     val project: PlannerProject = PlannerProject(),
@@ -228,8 +233,7 @@ data class PlannerUiState(
     val pendingBlockZoneStart: Vec2? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
-    /** The chosen project file could not be read; the UI tells the user until [PlannerViewModel] dismisses it. */
-    val importFailed: Boolean = false,
+    val notice: Notice? = null,
     /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
     val showNames: Boolean = false,
 ) {

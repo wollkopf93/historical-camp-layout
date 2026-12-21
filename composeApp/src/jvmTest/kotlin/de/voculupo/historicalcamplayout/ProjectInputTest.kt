@@ -3,7 +3,7 @@ package de.voculupo.historicalcamplayout
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What users type and which files they open: names keep their spaces, broken files never crash the app. */
@@ -46,7 +46,7 @@ class ProjectInputTest {
         val project = vm.uiState.value.project
         assertTrue(project.isUsable(), "parcel ${project.parcel}, zoom ${project.pixelsPerMeter}")
         assertEquals(1, project.assets.size)
-        assertFalse(vm.uiState.value.importFailed)
+        assertNull(vm.uiState.value.notice)
     }
 
     @Test
@@ -68,10 +68,10 @@ class ProjectInputTest {
         storage.importResult = Result.success(null)
         vm.importProjectFile()
 
-        assertTrue(vm.uiState.value.importFailed)
+        assertEquals(Notice.IMPORT_FAILED, vm.uiState.value.notice)
         assertEquals(1, vm.uiState.value.project.assets.size)
-        vm.dismissImportError()
-        assertFalse(vm.uiState.value.importFailed)
+        vm.dismissNotice()
+        assertNull(vm.uiState.value.notice)
     }
 
     @Test
@@ -79,6 +79,6 @@ class ProjectInputTest {
         val vm = PlannerViewModel(InMemoryStorage())
         vm.importProjectFile()
 
-        assertFalse(vm.uiState.value.importFailed)
+        assertNull(vm.uiState.value.notice)
     }
 }

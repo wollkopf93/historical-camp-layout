@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
@@ -48,11 +49,17 @@ import de.voculupo.historicalcamplayout.features.properties.PresetDialog
 import de.voculupo.historicalcamplayout.features.properties.SpacingDialog
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.rememberPresetNames
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.copy_suffix
+import lagerplaner.composeapp.generated.resources.export_failed
 import lagerplaner.composeapp.generated.resources.import_failed
+import lagerplaner.composeapp.generated.resources.import_missing_types
+import lagerplaner.composeapp.generated.resources.save_failed
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the layouts need from the app shell besides the view model: dialogs, theme and PNG export. */
@@ -142,8 +149,10 @@ fun App(
                 presets = state.presets,
                 project = state.project,
                 onConfirm = {
+                    // The dialog stays open (and blocks edits) while the draft is made; closing it cancels.
+                    val draft = withContext(Dispatchers.Default) { viewModel.autoSetupDraft(it) }
+                    viewModel.autoSetup(it, draft)
                     showAutoSetup = false
-                    viewModel.autoSetup(it)
                 },
                 onDismiss = { showAutoSetup = false },
             )
@@ -158,11 +167,11 @@ fun App(
                 onDismiss = { showSpacing = false },
             )
         }
-        if (state.importFailed) {
+        state.notice?.let { notice ->
             AlertDialog(
-                onDismissRequest = viewModel::dismissImportError,
-                confirmButton = { TextButton(onClick = viewModel::dismissImportError) { Text(stringResource(Res.string.close)) } },
-                text = { Text(stringResource(Res.string.import_failed)) },
+                onDismissRequest = viewModel::dismissNotice,
+                confirmButton = { TextButton(onClick = viewModel::dismissNotice) { Text(stringResource(Res.string.close)) } },
+                text = { Text(stringResource(notice.text)) },
             )
         }
         state.presets.firstOrNull { it.id == editingPresetId }?.let { preset ->
@@ -177,6 +186,15 @@ fun App(
         }
     }
 }
+
+private val Notice.text: StringResource
+    get() =
+        when (this) {
+            Notice.IMPORT_FAILED -> Res.string.import_failed
+            Notice.IMPORT_MISSING_TYPES -> Res.string.import_missing_types
+            Notice.EXPORT_FAILED -> Res.string.export_failed
+            Notice.SAVE_FAILED -> Res.string.save_failed
+        }
 
 /** Desktop shortcuts; true when [event] was one. */
 private fun handleShortcut(

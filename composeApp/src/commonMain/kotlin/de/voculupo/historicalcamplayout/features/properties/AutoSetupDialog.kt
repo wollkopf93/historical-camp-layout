@@ -91,7 +91,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun AutoSetupDialog(
     presets: List<TentPreset>,
     project: PlannerProject,
-    onConfirm: (AutoSetupRequest) -> Unit,
+    onConfirm: suspend (AutoSetupRequest) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val presetsById = remember(presets) { presets.associateBy { it.id } }
@@ -149,6 +149,7 @@ internal fun AutoSetupDialog(
     // Area search: runs many drafts, so off the main thread; the result becomes the parcel size.
     val scope = rememberCoroutineScope()
     var areaSearch by remember { mutableStateOf(AreaSearch.Idle) }
+    var generating by remember { mutableStateOf(false) }
     val findArea = {
         areaSearch = AreaSearch.Running
         val current = req
@@ -289,7 +290,14 @@ internal fun AutoSetupDialog(
                                 Text(stringResource(Res.string.next))
                             }
                         } else {
-                            Button(enabled = canGenerate, onClick = { onConfirm(req) }, modifier = buttonModifier) {
+                            Button(
+                                enabled = canGenerate && !generating,
+                                onClick = {
+                                    generating = true
+                                    scope.launch { onConfirm(req) }
+                                },
+                                modifier = buttonModifier,
+                            ) {
                                 Text(stringResource(Res.string.auto_setup_generate))
                             }
                         }

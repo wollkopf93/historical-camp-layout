@@ -246,9 +246,12 @@ object GeometryEngine {
         presetA: TentPreset,
         b: PlacedAsset,
         presetB: TentPreset,
-    ): Boolean {
-        if (isSunSailPreset(presetB)) return false
-        val zone = entryZone(a, presetA) ?: return false
-        return Polygons.polygonsIntersect(zone, assetWorldOutline(b, presetB))
-    }
+    ): Boolean = blocksEntry(entryZone(a, presetA), presetB, assetWorldOutline(b, presetB))
+
+    /** The same with shapes that are already computed: [entryZone] of one asset, type and outline of the other. */
+    internal fun blocksEntry(
+        entryZone: List<Vec2>?,
+        other: TentPreset,
+        otherOutline: List<Vec2>,
+    ): Boolean = entryZone != null && !isSunSailPreset(other) && Polygons.polygonsIntersect(entryZone, otherOutline)
 }
