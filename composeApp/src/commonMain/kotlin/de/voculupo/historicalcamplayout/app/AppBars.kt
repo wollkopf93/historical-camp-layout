@@ -1,5 +1,9 @@
 package de.voculupo.historicalcamplayout.app
 
+import lagerplaner.composeapp.generated.resources.warning_hint_legend
+import lagerplaner.composeapp.generated.resources.got_it
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +82,8 @@ internal fun WarningsCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onIssueClick: ((CollisionIssue) -> Unit)? = null,
+    /** Set while the colours still need explaining. */
+    onLegendDismiss: (() -> Unit)? = null,
 ) {
     Card(
         onClick = onClick,
@@ -134,6 +140,21 @@ internal fun WarningsCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (onLegendDismiss != null) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))
+                Row(
+                    modifier = Modifier.padding(start = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        stringResource(Res.string.warning_hint_legend),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onLegendDismiss) { Text(stringResource(Res.string.got_it)) }
+                }
             }
         }
     }

@@ -58,7 +58,7 @@ class CoreFlowsUiTest {
         setup: PlannerViewModel.() -> Unit = {},
         test: DesktopComposeUiTest.(PlannerViewModel, InMemoryStorage) -> Unit,
     ) = runDesktopComposeUiTest(width = 1600, height = 1000) {
-        val vm = PlannerViewModel(storage).apply(setup)
+        val vm = PlannerViewModel(storage).apply { dismissStartCard() }.apply(setup)
         setContent { App(viewModel = vm) }
         waitForIdle()
         test(vm, storage)

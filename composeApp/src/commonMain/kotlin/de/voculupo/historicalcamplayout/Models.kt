@@ -232,6 +232,10 @@ data class PlannerUiState(
     val importFailed: Boolean = false,
     /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
     val showNames: Boolean = false,
+    /** First-start screen; see [OnboardingHint]. */
+    val showIntro: Boolean = false,
+    val showWarningLegend: Boolean = false,
+    val startCardDismissed: Boolean = false,
 ) {
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }

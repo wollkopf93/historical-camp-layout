@@ -16,6 +16,7 @@ import java.io.OutputStream
 private const val PROJECT_FILE = "historical_camp_project.json"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val INVENTORY_FILE = "historical_camp_inventory.json"
+private const val HINTS_FILE = "historical_camp_hints.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
 object AndroidContextHolder {
@@ -115,6 +116,16 @@ private class AndroidProjectStorage : ProjectStorage {
     override fun loadInventory(): List<TentPreset>? {
         val dir = baseDir() ?: return null
         return SafeFiles.read(File(dir, INVENTORY_FILE)) { PlannerJson.json.decodeFromString<List<TentPreset>>(it) }
+    }
+
+    override fun saveSeenHints(hints: Set<String>) {
+        val dir = baseDir() ?: return
+        SafeFiles.write(File(dir, HINTS_FILE), PlannerJson.json.encodeToString(hints))
+    }
+
+    override fun loadSeenHints(): Set<String>? {
+        val dir = baseDir() ?: return null
+        return SafeFiles.read(File(dir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
     }
 
     override fun exportProjectPng(image: ImageBitmap) {

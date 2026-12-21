@@ -178,6 +178,10 @@ internal fun ToolHint(
     }
 }
 
+/** The start card belongs to an empty plan, and steps aside for the measure, zone and place tools. */
+internal val PlannerUiState.showStartCard: Boolean
+    get() = project.assets.isEmpty() && !startCardDismissed && currentTool == PlannerToolMode.Select
+
 /** Reset drops the undo history too, so it asks first. */
 @Composable
 internal fun ResetProjectDialog(

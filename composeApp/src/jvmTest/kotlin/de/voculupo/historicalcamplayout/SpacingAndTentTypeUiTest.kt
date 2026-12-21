@@ -53,7 +53,7 @@ class SpacingAndTentTypeUiTest {
         setup: PlannerViewModel.() -> Unit = {},
         test: DesktopComposeUiTest.(PlannerViewModel) -> Unit,
     ) = runDesktopComposeUiTest(width = 1600, height = 1000) {
-        val vm = PlannerViewModel(InMemoryStorage()).apply(setup)
+        val vm = PlannerViewModel(InMemoryStorage()).apply { dismissStartCard() }.apply(setup)
         setContent { App(viewModel = vm) }
         waitForIdle()
         test(vm)

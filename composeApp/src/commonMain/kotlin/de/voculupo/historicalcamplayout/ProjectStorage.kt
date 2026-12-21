@@ -4,6 +4,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** Keys stored by [ProjectStorage.saveSeenHints]. */
+object OnboardingHint {
+    const val INTRO = "intro"
+    const val WARNING_LEGEND = "warning_legend"
+}
+
 interface ProjectStorage {
     fun saveProject(project: PlannerProject)
 
@@ -20,6 +26,11 @@ interface ProjectStorage {
     fun saveInventory(presets: List<TentPreset>)
 
     fun loadInventory(): List<TentPreset>?
+
+    /** One-time onboarding pieces the user has already closed (see [OnboardingHint]). */
+    fun saveSeenHints(hints: Set<String>)
+
+    fun loadSeenHints(): Set<String>?
 
     /** Saves an image the planner canvas already rendered (see renderCampPng). */
     fun exportProjectPng(image: ImageBitmap)

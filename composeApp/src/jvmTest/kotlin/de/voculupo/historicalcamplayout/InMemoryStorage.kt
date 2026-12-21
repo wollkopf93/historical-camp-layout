@@ -27,5 +27,13 @@ class InMemoryStorage : ProjectStorage {
 
     override fun loadInventory(): List<TentPreset>? = null
 
+    var seenHints: Set<String> = setOf(OnboardingHint.INTRO, OnboardingHint.WARNING_LEGEND)
+
+    override fun saveSeenHints(hints: Set<String>) {
+        seenHints = hints
+    }
+
+    override fun loadSeenHints(): Set<String> = seenHints
+
     override fun exportProjectPng(image: ImageBitmap) = Unit
 }

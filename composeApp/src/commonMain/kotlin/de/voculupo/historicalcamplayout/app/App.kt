@@ -136,6 +136,7 @@ fun App(
                 ExpandedLayout(state, viewModel, presetDrag, actions, shiftPressed, darkThemeEnabled)
             }
             presetDrag.dragged?.let { DragLabel(it) }
+            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro)
         }
         if (showAutoSetup) {
             AutoSetupDialog(

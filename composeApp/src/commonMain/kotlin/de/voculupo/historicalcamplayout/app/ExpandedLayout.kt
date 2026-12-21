@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,6 +122,10 @@ internal fun ExpandedLayout(
         }
     }
 
+    // The first warning opens the list, so its colours get explained where they appear.
+    val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
+    LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
+
     Box(modifier = Modifier.fillMaxSize()) {
         PlannerCanvas(
             modifier = Modifier.fillMaxSize(),
@@ -132,6 +137,20 @@ internal fun ExpandedLayout(
         )
 
         Box(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+            if (state.showStartCard) {
+                StartCard(
+                    state,
+                    viewModel,
+                    onAutoSetup = actions.onOpenAutoSetup,
+                    onAddTent = {
+                        viewModel.dismissStartCard()
+                        tentsOpen = true
+                    },
+                    // Right of the rail and the tent list.
+                    modifier = Modifier.align(Alignment.Center).padding(start = 360.dp, top = 68.dp, bottom = 60.dp),
+                )
+            }
+
             // Top left: project menu, undo and redo.
             FloatingSurface(modifier = Modifier.align(Alignment.TopStart)) {
                 Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,6 +259,7 @@ internal fun ExpandedLayout(
                         maxShown = 8,
                         onClick = { showWarnings = false },
                         onIssueClick = { viewModel.setSelection(it.assetIds.toSet()) },
+                        onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                         modifier = Modifier.widthIn(max = 520.dp),
                     )
                 }

@@ -226,4 +226,20 @@
     <string name="settings">Einstellungen</string>
     <string name="warning_hint_legend">Rot = Fehler, Gelb = Hinweis</string>
     <string name="degrees">Grad</string>
+    <string name="intro_title">Willkommen im Lagerplaner</string>
+    <string name="intro_subtitle">Plane dein Lager, bevor du auf der Wiese stehst.</string>
+    <string name="intro_tents">Zelte maßstabsgetreu stellen</string>
+    <string name="intro_tents_text">Sachsen-, Rund- und Keilzelte samt Sonnensegeln setzen, drehen und gruppieren.</string>
+    <string name="intro_auto">Lager automatisch aufbauen</string>
+    <string name="intro_auto_text">Platz und Zelte wählen, die App schlägt dir eine Anordnung vor.</string>
+    <string name="intro_check">Probleme vorher erkennen</string>
+    <string name="intro_check_text">Kollidierende Seile, verstellte Eingänge und zu enge Laufwege werden markiert.</string>
+    <string name="intro_measure">Messen und Flächen sperren</string>
+    <string name="intro_measure_text">Abstände nachmessen und Sperrzonen für Bäume oder Wege einzeichnen.</string>
+    <string name="intro_share">Plan weitergeben</string>
+    <string name="intro_share_text">Als Bild oder als Projektdatei exportieren.</string>
+    <string name="intro_start">Los geht’s</string>
+    <string name="start_text">Plane es maßstabsgetreu, bevor du auf der Wiese stehst. Wie groß ist dein Platz?</string>
+    <string name="add_tent">Zelt hinzufügen</string>
+    <string name="got_it">Verstanden</string>
 </resources>

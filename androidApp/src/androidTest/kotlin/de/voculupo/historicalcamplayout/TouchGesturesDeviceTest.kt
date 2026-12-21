@@ -130,5 +130,9 @@ private class MemoryStorage : ProjectStorage {
 
     override fun loadInventory(): List<TentPreset>? = null
 
+    override fun saveSeenHints(hints: Set<String>) = Unit
+
+    override fun loadSeenHints(): Set<String> = setOf(OnboardingHint.INTRO, OnboardingHint.WARNING_LEGEND)
+
     override fun exportProjectPng(image: ImageBitmap) = Unit
 }

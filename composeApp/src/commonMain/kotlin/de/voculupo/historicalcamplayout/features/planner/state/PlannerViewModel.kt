@@ -13,6 +13,7 @@ import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.OnboardingHint
 import de.voculupo.historicalcamplayout.ProjectStorage
 import de.voculupo.historicalcamplayout.ProjectStorageProvider
 import de.voculupo.historicalcamplayout.SpacingRules
@@ -58,7 +59,16 @@ class PlannerViewModel(
     init {
         val presets = PlannerDomainOps.mergePresets(storage.loadInventory(), defaultPresets())
         val project = storage.loadProject()?.let { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) } ?: PlannerProject()
-        _uiState.update { it.copy(presets = presets, project = project) }
+        val seen = storage.loadSeenHints().orEmpty()
+        _uiState.update {
+            it.copy(
+                presets = presets,
+                project = project,
+                // Someone who already has tents on the plan needs no welcome.
+                showIntro = OnboardingHint.INTRO !in seen && project.assets.isEmpty(),
+                showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
+            )
+        }
         resetHistory(project)
 
         viewModelScope.launch(Dispatchers.Default) {
@@ -97,6 +107,40 @@ class PlannerViewModel(
     fun selectRopeIndex(index: Int?) {
         _uiState.update { it.copy(selectedRopeIndex = index) }
     }
+
+    // --- Onboarding
+
+    fun finishIntro() {
+        _uiState.update { it.copy(showIntro = false) }
+        markSeen(OnboardingHint.INTRO)
+    }
+
+    fun dismissWarningLegend() {
+        _uiState.update { it.copy(showWarningLegend = false) }
+        markSeen(OnboardingHint.WARNING_LEGEND)
+    }
+
+    /** Hides the start card until the project is reset. */
+    fun dismissStartCard() = _uiState.update { it.copy(startCardDismissed = true) }
+
+    /** Name and site size as typed on the start card: applied while typing, without an undo step each. */
+    fun editStart(
+        name: String? = null,
+        widthMeters: Float? = null,
+        heightMeters: Float? = null,
+    ) {
+        val cleanName = name?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+
+        fun Float?.validOr(old: Float) = this?.takeIf { it > 0.5f && it <= Parcel.MAX_METERS } ?: old
+        updateProjectLive {
+            copy(
+                name = cleanName ?: this.name,
+                parcel = Parcel(widthMeters.validOr(parcel.widthMeters), heightMeters.validOr(parcel.heightMeters)),
+            )
+        }
+    }
+
+    private fun markSeen(hint: String) = storage.saveSeenHints(storage.loadSeenHints().orEmpty() + hint)
 
     // --- Placing
 
@@ -221,6 +265,7 @@ class PlannerViewModel(
         _uiState.update {
             it.copy(
                 project = PlannerProject(),
+                startCardDismissed = false,
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
                 currentTool = PlannerToolMode.Select,

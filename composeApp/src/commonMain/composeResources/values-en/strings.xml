@@ -226,4 +226,20 @@
     <string name="settings">Settings</string>
     <string name="warning_hint_legend">Red = error, yellow = hint</string>
     <string name="degrees">degrees</string>
+    <string name="intro_title">Welcome to Lagerplaner</string>
+    <string name="intro_subtitle">Plan your camp before you stand on the field.</string>
+    <string name="intro_tents">Place tents to scale</string>
+    <string name="intro_tents_text">Add, rotate and group Saxon, round and wedge tents and sun sails.</string>
+    <string name="intro_auto">Set up a camp automatically</string>
+    <string name="intro_auto_text">Choose the site and your tents, and the app suggests a layout.</string>
+    <string name="intro_check">Spot problems early</string>
+    <string name="intro_check_text">Crossing ropes, blocked entrances and narrow walkways are highlighted.</string>
+    <string name="intro_measure">Measure and block areas</string>
+    <string name="intro_measure_text">Check distances and draw no-go zones for trees or paths.</string>
+    <string name="intro_share">Share your plan</string>
+    <string name="intro_share_text">Export it as an image or a project file.</string>
+    <string name="intro_start">Get started</string>
+    <string name="start_text">Plan it to scale before you stand on the field. How big is your site?</string>
+    <string name="add_tent">Add a tent</string>
+    <string name="got_it">Got it</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -149,6 +150,10 @@ internal fun CompactLayout(
         }
     }
 
+    // The first warning opens the list, so its colours get explained where they appear.
+    val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
+    LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
+
     PlatformBackHandler(enabled = sheet != null || tentsOpen || showWarnings || hasSelection) {
         when {
             sheet != null -> sheet = null
@@ -183,6 +188,26 @@ internal fun CompactLayout(
             shiftPressed = false,
         )
 
+        if (state.showStartCard && !tentsOpen && sheet == null) {
+            StartCard(
+                state,
+                viewModel,
+                onAutoSetup = actions.onOpenAutoSetup,
+                onAddTent = {
+                    viewModel.dismissStartCard()
+                    tentsOpen = true
+                },
+                // Clear of the status row above and the navigation below; scrolls when the keyboard is up.
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 72.dp, bottom = NavClearance),
+            )
+        }
+
         Column(
             modifier =
                 Modifier
@@ -209,6 +234,7 @@ internal fun CompactLayout(
                     texts = rememberWarningTexts(state),
                     maxShown = 6,
                     onClick = { showWarnings = false },
+                    onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                 )
             }
         }
