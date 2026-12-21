@@ -89,9 +89,14 @@ private class AndroidProjectStorage : ProjectStorage {
         camps()?.delete(id)
     }
 
-    override fun exportProjectFile(project: PlannerProject) {
+    override fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    ) {
         val text = PlannerJson.json.encodeToString(project)
-        AndroidFilePicker.createJson(PROJECT_EXCHANGE_FILE) { uri -> write(uri) { it.bufferedWriter().use { w -> w.write(text) } } }
+        AndroidFilePicker.createJson(PROJECT_EXCHANGE_FILE) { uri ->
+            write(uri, onFailed) { it.bufferedWriter().use { w -> w.write(text) } }
+        }
     }
 
     override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
@@ -132,22 +137,26 @@ private class AndroidProjectStorage : ProjectStorage {
         return SafeFiles.read(File(dir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
     }
 
-    override fun exportProjectPng(image: ImageBitmap) {
+    override fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) {
         val bitmap = image.asAndroidBitmap()
-        AndroidFilePicker.createPng(PNG_FILE) { uri -> write(uri) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        AndroidFilePicker.createPng(PNG_FILE) { uri -> write(uri, onFailed) { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) } }
     }
 
     /** Writes into the file the user just created; "wt" truncates it if the picker reused an existing one. */
     private fun write(
         uri: Uri,
+        onFailed: () -> Unit,
         body: (OutputStream) -> Unit,
     ) {
-        // A failed write (storage full, provider gone) must not crash the app; the user can export again.
+        // A failed write (storage full, provider gone) must not crash the app; the user is told and can export again.
         runCatching {
-            AndroidContextHolder.appContext
-                ?.contentResolver
-                ?.openOutputStream(uri, "wt")
-                ?.use(body)
-        }
+            AndroidContextHolder.appContext!!
+                .contentResolver
+                .openOutputStream(uri, "wt")!!
+                .use(body)
+        }.onFailure { onFailed() }
     }
 }

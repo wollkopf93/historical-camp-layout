@@ -237,16 +237,26 @@ private fun NumberSlider(
     onChange: (Float) -> Unit,
     onDone: () -> Unit,
 ) {
-    var text by remember(shown) { mutableStateOf(shown) }
+    // What is being typed stays as typed ("3." on the way to "3.5"); null shows the value.
+    var typed by remember { mutableStateOf<String?>(null) }
+
+    fun parse(text: String) =
+        text
+            .replace(',', '.')
+            .toFloatOrNull()
+            ?.takeIf { it.isFinite() }
+            ?.coerceIn(range)
+    // The value changed from outside (slider, undo, another rope): the typed text is outdated.
+    LaunchedEffect(value) { if (typed?.let(::parse) != value) typed = null }
     var hadFocus by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
-                value = text,
+                value = typed ?: shown,
                 onValueChange = { input ->
-                    text = input
-                    input.replace(',', '.').toFloatOrNull()?.let { onChange(it.coerceIn(range)) }
+                    typed = input
+                    parse(input)?.let(onChange)
                 },
                 singleLine = true,
                 suffix = { Text(unit) },
@@ -256,7 +266,10 @@ private fun NumberSlider(
                 shape = CircleShape,
                 modifier =
                     Modifier.width(112.dp).onFocusChanged {
-                        if (hadFocus && !it.isFocused) onDone()
+                        if (hadFocus && !it.isFocused) {
+                            typed = null
+                            onDone()
+                        }
                         hadFocus = it.isFocused
                     },
             )

@@ -5,10 +5,12 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.tan
 
 internal object PlannerDomainOps {
@@ -40,6 +42,84 @@ internal object PlannerDomainOps {
                 outwardAngleDeg = anchor.outwardAngleDeg ?: 0f,
             )
         }
+
+    /** [project] as it goes into an exported file: with the user's own and edited tent types it uses. */
+    fun withCustomPresets(
+        project: PlannerProject,
+        presets: List<TentPreset>,
+    ): PlannerProject {
+        val setup = project.autoSetup
+        val used = project.assets.map { it.presetId } + setup?.tentPresetIds.orEmpty() + setup?.sailPresetIds.orEmpty()
+        return project.copy(customPresets = presets.filter { it.userModified && it.id in used })
+    }
+
+    /**
+     * Takes the tent types out of an imported [project]: returns the project and the types to add to [known].
+     * A type that is known under the same id but looks different here gets a new id, so neither side's version
+     * is overwritten.
+     */
+    fun adoptCustomPresets(
+        project: PlannerProject,
+        known: List<TentPreset>,
+        newId: () -> String,
+    ): Pair<PlannerProject, List<TentPreset>> {
+        val added = mutableListOf<TentPreset>()
+        val renamed = mutableMapOf<String, String>()
+        project.customPresets.filter { it.widthMeters > 0f && it.heightMeters > 0f }.forEach { preset ->
+            // Sails are partly recognized by their id, which may change here.
+            val own = preset.copy(userModified = true, isSunSail = GeometryEngine.isSunSailPreset(preset))
+            val same = known.firstOrNull { it.copy(id = own.id, isSunSail = GeometryEngine.isSunSailPreset(it)) == own }
+            when {
+                same != null -> renamed[own.id] = same.id
+                known.none { it.id == own.id } -> added += own
+                else -> added += own.copy(id = newId()).also { renamed[own.id] = it.id }
+            }
+        }
+
+        fun id(old: String) = renamed[old] ?: old
+        val setup = project.autoSetup
+        return project.copy(
+            assets = project.assets.map { it.copy(presetId = id(it.presetId)) },
+            autoSetup = setup?.copy(tentPresetIds = setup.tentPresetIds.map(::id), sailPresetIds = setup.sailPresetIds.map(::id)),
+            customPresets = emptyList(),
+        ) to added
+    }
+
+    /**
+     * Where a new rope of [asset] goes: the first anchor point without a rope, else the spot on the outline
+     * farthest from all ropes; pointing away from the tent.
+     */
+    fun newRope(
+        asset: PlacedAsset,
+        preset: TentPreset,
+    ): AssetRope {
+        val taken = asset.ropes.map { Vec2(it.localX, it.localY) }
+
+        fun room(p: Vec2) = taken.minOfOrNull { GeometryEngine.distance(it, p) } ?: Float.MAX_VALUE
+        val outline = GeometryEngine.localOutlinePoints(preset)
+        val edgeSpots =
+            outline.zip(outline.drop(1) + outline.first()).flatMap { (a, b) ->
+                listOf(0f, 0.25f, 0.5f, 0.75f).map { t -> Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+            }
+        val spot =
+            GeometryEngine.anchorSlotsForPreset(preset).firstOrNull { room(it) > SAME_ANCHOR_METERS }
+                ?: edgeSpots.maxBy(::room)
+        val centre = Polygons.boundsOf(outline).center
+        return AssetRope(
+            localX = spot.x,
+            localY = spot.y,
+            lengthMeters = 1.8f,
+            outwardAngleDeg = GeometryEngine.radToDeg(atan2((spot.y - centre.y).toDouble(), (spot.x - centre.x).toDouble())),
+        )
+    }
+
+    private const val SAME_ANCHOR_METERS = 0.05f
+
+    /** Same content; the zoom is only a view setting. */
+    fun sameIgnoringZoom(
+        a: PlannerProject,
+        b: PlannerProject,
+    ): Boolean = a == b || a.copy(pixelsPerMeter = 0f) == b.copy(pixelsPerMeter = 0f)
 
     /** The tent type at a new size: outline and rope anchors are stretched along with it. */
     fun resized(

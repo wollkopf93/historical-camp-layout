@@ -212,6 +212,8 @@ data class PlannerProject(
     val autoSetup: AutoSetupRequest? = null,
     /** Gaps the warnings check (and the auto setup keeps). */
     val spacing: SpacingRules = SpacingRules(),
+    /** Only in exported files: the user's own tent types the plan needs, so it opens complete on another device. */
+    val customPresets: List<TentPreset> = emptyList(),
     val place: String = "",
     val startDate: LocalDate? = null,
     /** Last day; null for a camp of one day. */
@@ -224,6 +226,9 @@ data class PlannerProject(
     /** Without a date nothing is settled yet. */
     val isDraft: Boolean get() = draft || startDate == null
 }
+
+/** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
+enum class Notice { IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED }
 
 data class PlannerUiState(
     /** Every saved camp; the open one may be newer in [project]. */
@@ -246,8 +251,7 @@ data class PlannerUiState(
     val pendingBlockZoneStart: Vec2? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
-    /** The chosen project file could not be read; the UI tells the user until [PlannerViewModel] dismisses it. */
-    val importFailed: Boolean = false,
+    val notice: Notice? = null,
     /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
     val showNames: Boolean = false,
     /** First-start screen; see [OnboardingHint]. */

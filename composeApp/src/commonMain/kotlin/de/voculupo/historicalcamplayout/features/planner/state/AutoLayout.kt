@@ -42,6 +42,8 @@ data class AutoLayoutResult(
     val displaced: Int = 0,
     /** Tents the optimizer may move: searched spots and edge / spread tents. Ring spots keep their shape. */
     val movableIds: Set<String> = emptySet(),
+    /** The existing tents the draft was planned around, moved onto the requested parcel. */
+    val kept: List<PlacedAsset> = emptyList(),
 )
 
 /**
@@ -63,6 +65,18 @@ internal object AutoLayout {
         presetsById: Map<String, TentPreset>,
         obstacleZones: List<BlockZone> = emptyList(),
         obstacleAssets: List<PlacedAsset> = emptyList(),
+        newId: (prefix: String) -> String,
+    ): AutoLayoutResult {
+        // Existing tents move onto the new parcel first, so the draft plans around where they will really stand.
+        val kept = PlannerDomainOps.clampAssetsToParcel(PlannerProject(parcel = req.parcel, assets = obstacleAssets), presetsById).assets
+        return draft(req, presetsById, obstacleZones, kept, newId).copy(kept = kept)
+    }
+
+    private fun draft(
+        req: AutoSetupRequest,
+        presetsById: Map<String, TentPreset>,
+        obstacleZones: List<BlockZone>,
+        obstacleAssets: List<PlacedAsset>,
         newId: (prefix: String) -> String,
     ): AutoLayoutResult {
         // strict: the user's own gaps, so the draft must not cause walkway warnings; squeezed drafts may.

@@ -45,6 +45,8 @@ or let the auto setup draft the whole camp for you. Runs on **Android** and **de
 
 ## Run it
 
+Needs JDK 21 (`JAVA_HOME`).
+
 Desktop:
 
 ```shell

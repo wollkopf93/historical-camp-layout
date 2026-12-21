@@ -36,6 +36,19 @@ class CampFilesTest {
     }
 
     @Test
+    fun legacyProject_opensEvenWhenItCannotBeCopied() {
+        legacy.writeText(oldJson)
+        File(base, "camps").writeText("a file where the folder should be")
+        val camp = files.load().single()
+        assertEquals("Sommerlager", camp.name)
+
+        // Space again: what the user changed since is saved and not replaced by the old file.
+        File(base, "camps").delete()
+        files.save(camp.copy(name = "Herbstlager"))
+        assertEquals("Herbstlager", files.load().single().name)
+    }
+
+    @Test
     fun legacyBackup_isUsedWhenTheFileIsBroken() {
         legacy.writeText("{ broken")
         File(base, "project.json.bak").writeText(oldJson)

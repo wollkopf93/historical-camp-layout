@@ -124,7 +124,10 @@ private class MemoryStorage : ProjectStorage {
 
     override fun deleteProject(id: String) = Unit
 
-    override fun exportProjectFile(project: PlannerProject) = Unit
+    override fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    ) = Unit
 
     override fun importProjectFile(onImported: (PlannerProject?) -> Unit) = Unit
 
@@ -136,5 +139,8 @@ private class MemoryStorage : ProjectStorage {
 
     override fun loadSeenHints(): Set<String> = setOf(OnboardingHint.INTRO, OnboardingHint.WARNING_LEGEND)
 
-    override fun exportProjectPng(image: ImageBitmap) = Unit
+    override fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) = Unit
 }

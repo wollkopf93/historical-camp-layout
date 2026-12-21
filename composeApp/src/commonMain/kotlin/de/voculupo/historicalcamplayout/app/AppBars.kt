@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CollisionIssue
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
-import de.voculupo.historicalcamplayout.isError
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camps_back
 import lagerplaner.composeapp.generated.resources.got_it
@@ -112,7 +111,7 @@ internal fun WarningsCard(
                 style = MaterialTheme.typography.titleMedium,
             )
             warnings.zip(texts).take(maxShown).forEach { (issue, text) ->
-                val error = issue.kind.isError
+                val error = issue.isError
                 Surface(
                     onClick = { onIssueClick?.invoke(issue) ?: onClick() },
                     shape = MaterialTheme.shapes.small,

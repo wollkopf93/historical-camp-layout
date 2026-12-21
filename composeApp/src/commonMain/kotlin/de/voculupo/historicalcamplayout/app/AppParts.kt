@@ -28,6 +28,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +53,11 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.assetDisplayLabel
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.apply_area
 import lagerplaner.composeapp.generated.resources.block_zone_hint
@@ -58,6 +65,7 @@ import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.clear_block_zones
 import lagerplaner.composeapp.generated.resources.copy_suffix
 import lagerplaner.composeapp.generated.resources.delete
+import lagerplaner.composeapp.generated.resources.deleted_snack
 import lagerplaner.composeapp.generated.resources.duplicate
 import lagerplaner.composeapp.generated.resources.edit_selection
 import lagerplaner.composeapp.generated.resources.finish_tool
@@ -85,6 +93,7 @@ import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.status_ok
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.terrain
+import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.unlock
 import lagerplaner.composeapp.generated.resources.width_m
 import org.jetbrains.compose.resources.DrawableResource
@@ -184,6 +193,41 @@ internal fun ToolHint(
 /** The start card belongs to an empty plan, and steps aside for the measure, zone and place tools. */
 internal val PlannerUiState.showStartCard: Boolean
     get() = project.assets.isEmpty() && !startCardDismissed && currentTool == PlannerToolMode.Select
+
+/**
+ * Deletes the selection and offers to take exactly that back: no message when nothing was deleted (locked
+ * tents), and the next edit removes it, since "Undo" would then revert that edit instead.
+ */
+@Composable
+internal fun rememberDeleteWithUndo(
+    viewModel: PlannerViewModel,
+    snackbar: SnackbarHostState,
+    onDelete: () -> Unit = {},
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val deletedText = stringResource(Res.string.deleted_snack)
+    val undoText = stringResource(Res.string.undo)
+    return {
+        if (viewModel.deleteSelection()) {
+            onDelete()
+            val afterDelete = viewModel.uiState.value.project
+            scope.launch {
+                val offer =
+                    launch {
+                        val answer = snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Short)
+                        if (answer == SnackbarResult.ActionPerformed) viewModel.undo()
+                    }
+                val nextEdit =
+                    launch {
+                        viewModel.uiState.first { !PlannerDomainOps.sameIgnoringZoom(it.project, afterDelete) }
+                        offer.cancel()
+                    }
+                offer.join()
+                nextEdit.cancel()
+            }
+        }
+    }
+}
 
 /** Reset drops the undo history too, so it asks first. */
 @Composable

@@ -2,8 +2,15 @@
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.export_file
+import lagerplaner.composeapp.generated.resources.export_png
+import lagerplaner.composeapp.generated.resources.import_file
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -32,14 +39,17 @@ private class JvmProjectStorage : ProjectStorage {
 
     override fun deleteProject(id: String) = camps.delete(id)
 
-    override fun exportProjectFile(project: PlannerProject) {
+    override fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    ) {
         // A cancelled dialog means "don't export", not "write to a default location".
-        val target = chooseSaveFile(title = "Projektdatei exportieren", defaultName = PROJECT_EXCHANGE_FILE) ?: return
-        SafeFiles.write(target, PlannerJson.json.encodeToString(project))
+        val target = chooseSaveFile(title = Res.string.export_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
+        runCatching { SafeFiles.write(target, PlannerJson.json.encodeToString(project)) }.onFailure { onFailed() }
     }
 
     override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
-        val file = chooseOpenFile(title = "Projektdatei importieren", defaultName = PROJECT_EXCHANGE_FILE) ?: return
+        val file = chooseOpenFile(title = Res.string.import_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
         // Import must not move the user's chosen file aside, so it doesn't go through SafeFiles.read.
         onImported(runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull())
     }
@@ -58,18 +68,21 @@ private class JvmProjectStorage : ProjectStorage {
     override fun loadSeenHints(): Set<String>? =
         SafeFiles.read(File(baseDir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
 
-    override fun exportProjectPng(image: ImageBitmap) {
-        val target = chooseSaveFile(title = "PNG exportieren", defaultName = PNG_FILE) ?: return
-        ImageIO.write(image.toAwtImage(), "png", target)
+    override fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) {
+        val target = chooseSaveFile(title = Res.string.export_png, defaultName = PNG_FILE) ?: return
+        runCatching { check(ImageIO.write(image.toAwtImage(), "png", target)) }.onFailure { onFailed() }
     }
 }
 
 private fun chooseSaveFile(
-    title: String,
+    title: StringResource,
     defaultName: String,
 ): File? {
     val dialog =
-        FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
+        FileDialog(null as Frame?, runBlocking { getString(title) }, FileDialog.SAVE).apply {
             directory = File(System.getProperty("user.home"), "Lagerplaner").absolutePath
             file = defaultName
             isVisible = true
@@ -79,11 +92,11 @@ private fun chooseSaveFile(
 }
 
 private fun chooseOpenFile(
-    title: String,
+    title: StringResource,
     defaultName: String,
 ): File? {
     val dialog =
-        FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
+        FileDialog(null as Frame?, runBlocking { getString(title) }, FileDialog.LOAD).apply {
             directory = File(System.getProperty("user.home"), "Lagerplaner").absolutePath
             file = defaultName
             isVisible = true

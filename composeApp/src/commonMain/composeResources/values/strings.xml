@@ -7,16 +7,13 @@
     <string name="tool_select">Auswahl</string>
     <string name="tool_measure">Messen</string>
     <string name="tool_block_zone">Sperrzone</string>
-    <string name="parcel_and_zoom">Parzelle &amp; Zoom</string>
     <string name="width_m">Breite (m)</string>
     <string name="height_m">Höhe (m)</string>
     <string name="apply_area">Fläche übernehmen</string>
-    <string name="zoom_percent">Zoom: %1$d %</string>
     <string name="reset">Zurücksetzen</string>
     <string name="drag_hint">Zeltvorlage per Drag&amp;Drop auf die Fläche ziehen.</string>
     <string name="clear_block_zones">Sperrzonen leeren</string>
     <string name="block_zone_hint">Sperrzone: Ecke 1 klicken, dann Ecke 2 klicken.</string>
-    <string name="presets_title">Zeltvorlagen &amp; Filter (%1$d)</string>
     <string name="cat_all">Alle</string>
     <string name="cat_sun_sail">Sonnensegel</string>
     <string name="cat_saxon">Sachsenzelt</string>
@@ -25,19 +22,17 @@
     <string name="cat_other">Andere</string>
     <string name="recently_used">Zuletzt verwendet</string>
     <string name="search_preset">Vorlage suchen</string>
-    <string name="tip_touch">Tipp: Scrollen mit Wisch. Zelt per Long-Press ziehen.</string>
     <string name="tip_desktop">Tipp: Doppelklick auf Zelt = Mehrfachauswahl umschalten</string>
-    <string name="project">Projekt</string>
     <string name="project_name">Projektname</string>
-    <string name="apply_project_name">Projektname übernehmen</string>
     <string name="undo">Rückgängig</string>
     <string name="redo">Wiederholen</string>
-    <string name="save">Speichern</string>
-    <string name="load">Laden</string>
     <string name="reset_project">Projekt zurücksetzen</string>
     <string name="export_file">Export Datei</string>
     <string name="import_file">Import Datei</string>
     <string name="import_failed">Die Datei konnte nicht gelesen werden. Ist es eine Lagerplaner-Projektdatei?</string>
+    <string name="import_missing_types">Die Datei enthält Zelttypen, die es hier nicht gibt; diese Zelte fehlen auf dem Plan. Exportiere sie auf dem anderen Gerät mit der aktuellen App-Version neu.</string>
+    <string name="export_failed">Der Export hat nicht geklappt, die Datei ist unvollständig. Ist genug Speicherplatz frei?</string>
+    <string name="save_failed">Das Projekt konnte nicht gespeichert werden. Ist genug Speicherplatz frei? Exportiere es zur Sicherheit als Datei.</string>
     <string name="export_png">Export PNG</string>
     <string name="selection_title">Auswahl (%1$d)</string>
     <string name="copy_suffix">(Kopie)</string>
@@ -49,13 +44,10 @@
     <string name="add_rope">Seil +</string>
     <string name="remove_rope">Seil -</string>
     <string name="restore_default_ropes">Standard-Seile wiederherstellen</string>
-    <string name="ropes_total">Seile gesamt: %1$d</string>
-    <string name="active_rope">Aktives Seil: #%1$d</string>
     <string name="rope_length">Länge: %1$s m</string>
     <string name="rope_angle">Winkel: %1$d°</string>
     <string name="anchor_x">Anker X: %1$s m</string>
     <string name="anchor_y">Anker Y: %1$s m</string>
-    <string name="no_selection">Kein Zelt ausgewählt.\nKlicke ein Zelt an oder wähle im Place-Modus eine Vorlage und setze sie auf die Fläche.</string>
     <string name="group">Gruppieren</string>
     <string name="ungroup">Ungruppieren</string>
     <string name="duplicate">Duplizieren</string>
@@ -66,7 +58,6 @@
     <string name="rotate_left">Links drehen</string>
     <string name="rotate_right">Rechts drehen</string>
     <string name="toggle_theme">Hell/Dunkel umschalten</string>
-    <string name="warnings">Warnungen</string>
     <string name="edit_selection">Auswahl bearbeiten</string>
     <string name="auto_setup">Lager automatisch aufbauen</string>
     <string name="auto_setup_tents">Zelte</string>
@@ -115,7 +106,6 @@
     <string name="warn_skipped">%1$d Zelte passen nicht: %2$s</string>
     <string name="all_fits">Alles passt.</string>
     <string name="more">Mehr</string>
-    <string name="file_menu">Datei</string>
     <string name="auto_setup_short">Aufbau</string>
     <string name="zoom_in">Vergrößern</string>
     <string name="zoom_out">Verkleinern</string>
@@ -218,14 +208,10 @@
     <string name="nothing_chosen">Noch nichts gewählt: mindestens ein Zelt oder Sonnensegel wählen.</string>
     <string name="invalid_number">Bitte eine Zahl größer 0 und höchstens 500 eingeben.</string>
     <string name="terrain">Gelände</string>
-    <string name="deselect">Auswahl aufheben</string>
     <string name="no_selection_title">Kein Zelt ausgewählt</string>
     <string name="no_selection_hint">Klicke ein Zelt an oder ziehe eine Vorlage aus der Zeltliste auf die Fläche.</string>
     <string name="no_tents_yet">Noch keine Zelte</string>
-    <string name="tools">Werkzeuge</string>
-    <string name="settings">Einstellungen</string>
     <string name="warning_hint_legend">Rot = Fehler, Gelb = Hinweis</string>
-    <string name="degrees">Grad</string>
     <string name="intro_title">Willkommen im Lagerplaner</string>
     <string name="intro_subtitle">Plane dein Lager, bevor du auf der Wiese stehst.</string>
     <string name="intro_tents">Zelte maßstabsgetreu stellen</string>
@@ -247,6 +233,7 @@
     <string name="camps_calendar">Kalender</string>
     <string name="camp_new">Neues Lager</string>
     <string name="camp_details">Lager bearbeiten</string>
+    <string name="save">Speichern</string>
     <string name="camp_create">Anlegen</string>
     <string name="camp_name">Name</string>
     <string name="camp_place">Ort</string>

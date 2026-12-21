@@ -119,6 +119,7 @@ class SpacingAndTentTypeUiTest {
             toLastStep()
             field(Res.string.spacing_tent_sail).performTextReplacement("0,5")
             click(Res.string.auto_setup_generate)
+            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.auto_setup_generate)).fetchSemanticsNodes().isEmpty() }
             assertEquals(0.5f, vm.spacing().tentToSail)
             assertEquals(
                 0.5f,
@@ -145,6 +146,7 @@ class SpacingAndTentTypeUiTest {
             }
             toLastStep()
             click(Res.string.auto_setup_generate)
+            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.auto_setup_generate)).fetchSemanticsNodes().isEmpty() }
             val project = vm.uiState.value.project
             assertTrue(project.parcel.widthMeters * project.parcel.heightMeters < 60f * 50f, "parcel ${project.parcel} did not shrink")
             assertEquals(4, project.assets.size, "every tent and the sail fit on ${project.parcel}")

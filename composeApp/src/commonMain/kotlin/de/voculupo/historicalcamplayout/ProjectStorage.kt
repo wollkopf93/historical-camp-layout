@@ -19,7 +19,11 @@ interface ProjectStorage {
 
     fun deleteProject(id: String)
 
-    fun exportProjectFile(project: PlannerProject)
+    /** Lets the user pick a target. [onFailed] is called when writing fails, not when the user cancels. */
+    fun exportProjectFile(
+        project: PlannerProject,
+        onFailed: () -> Unit,
+    )
 
     /**
      * Lets the user pick a project file. [onImported] gets the project, or null when the file can't be read;
@@ -36,8 +40,11 @@ interface ProjectStorage {
 
     fun loadSeenHints(): Set<String>?
 
-    /** Saves an image the planner canvas already rendered (see renderCampPng). */
-    fun exportProjectPng(image: ImageBitmap)
+    /** Saves an image the planner canvas already rendered (see renderCampPng); [onFailed] as for the project file. */
+    fun exportProjectPng(
+        image: ImageBitmap,
+        onFailed: () -> Unit,
+    )
 }
 
 expect object ProjectStorageProvider {

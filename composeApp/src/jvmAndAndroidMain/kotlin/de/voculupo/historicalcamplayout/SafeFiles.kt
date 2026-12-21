@@ -5,8 +5,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-// Same code as SafeFiles.jvm.kt: both platforms use java.io, but the default KMP hierarchy has no
-// shared android+jvm source set. Keep the two copies identical.
 internal object SafeFiles {
     /**
      * Writes [text] to a temp file and atomically moves it over [file], so a crash mid-write never
@@ -65,9 +63,14 @@ internal class CampFiles(
     fun load(): List<PlannerProject> {
         val marker = File(legacy.absoluteFile.parentFile, "${legacy.name}.migrated")
         if (!marker.exists()) {
-            SafeFiles.read(legacy) { PlannerJson.json.decodeFromString<PlannerProject>(it) }?.let {
-                save(it.copy(id = UUID.randomUUID().toString()))
-                marker.createNewFile()
+            // Always the same id: a copy that only half worked must not become a second camp on the next start.
+            val id = UUID.nameUUIDFromBytes(legacy.name.toByteArray()).toString()
+            SafeFiles.read(legacy) { PlannerJson.json.decodeFromString<PlannerProject>(it) }?.copy(id = id)?.let { camp ->
+                // A full disk must not keep the app from opening the plan; the next start tries again.
+                runCatching {
+                    if (!File(dir, "$id.json").exists()) save(camp)
+                    marker.createNewFile()
+                }.onFailure { return listOf(camp) }
             }
         }
         // A camp whose file was lost mid-write is still there as its backup.

@@ -31,6 +31,8 @@ data class CollisionIssue(
     val assetIds: List<String>,
     val walkwayMeters: Float = 0f,
     val gapMeters: Float = 0f,
+    /** Breaks the camp (red on the plan and in the list) instead of a hint (orange). */
+    val isError: Boolean = false,
 )
 
 data class CollisionReport(
@@ -95,7 +97,7 @@ object PlanChecker {
             gap: Float = 0f,
         ) {
             target += geos.map { it.asset.id }
-            issues += CollisionIssue(kind, geos.map { it.asset.id }, wanted, gap)
+            issues += CollisionIssue(kind, geos.map { it.asset.id }, wanted, gap, isError = target === hard)
         }
 
         geometries.forEach { geo ->
@@ -153,7 +155,11 @@ object PlanChecker {
         } else {
             if (heightOverlaps(a.asset.heightRange, b.asset.heightRange) && bodiesOverlap(a, b)) return Triple(IssueKind.COLLISION, 0f, 0f)
             if (ropeIntrudes(a, b, hiddenRopes) || ropeIntrudes(b, a, hiddenRopes)) return Triple(IssueKind.ROPE_COLLISION, 0f, 0f)
-            if (blocksEntry(a, b) || blocksEntry(b, a)) return Triple(IssueKind.ENTRY_BLOCKED, 0f, 0f)
+            if (GeometryEngine.blocksEntry(a.entryZone, b.preset, b.outline) ||
+                GeometryEngine.blocksEntry(b.entryZone, a.preset, a.outline)
+            ) {
+                return Triple(IssueKind.ENTRY_BLOCKED, 0f, 0f)
+            }
         }
         // A 0 m gap (cloth to cloth) never warns; otherwise overlapping margins count as the narrowest walkway.
         val need = rules.between(a.preset, b.preset)
@@ -191,12 +197,6 @@ object PlanChecker {
             }
         return heightOverlaps(ropeBand, other.asset.heightRange)
     }
-
-    /** True when [b]'s body stands in the free zone in front of [a]'s entry. */
-    private fun blocksEntry(
-        a: AssetGeometry,
-        b: AssetGeometry,
-    ): Boolean = !GeometryEngine.isSunSailPreset(b.preset) && a.entryZone != null && Polygons.polygonsIntersect(a.entryZone, b.outline)
 
     /**
      * Walkway left between [a] and [b] when it is under [walkwayMeters], else null. Touching or overlapping

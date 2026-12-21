@@ -1,0 +1,229 @@
+package de.voculupo.historicalcamplayout
+
+import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Import/export, failing storage, groups and ropes: what the ViewModel must get right for the user. */
+class EditingAndFilesTest {
+    private fun PlannerViewModel.assets() = uiState.value.project.assets
+
+    private fun PlannerViewModel.preset(id: String) = uiState.value.presets.first { it.id == id }
+
+    /** Storage whose exported file can be handed to another ViewModel, as a real file would be. */
+    private class FileStorage(
+        private val memory: InMemoryStorage = InMemoryStorage(),
+    ) : ProjectStorage by memory {
+        var exported = ""
+
+        override fun exportProjectFile(
+            project: PlannerProject,
+            onFailed: () -> Unit,
+        ) {
+            exported = PlannerJson.json.encodeToString(project)
+        }
+    }
+
+    private fun deviceImporting(file: String) =
+        PlannerViewModel(InMemoryStorage().apply { importResult = Result.success(PlannerJson.json.decodeFromString(file)) })
+
+    private fun exportWithOwnType(width: Float): String {
+        val storage = FileStorage()
+        val vm = PlannerViewModel(storage)
+        vm.savePreset(vm.preset("round_4").copy(id = "custom_x", name = "Mine", widthMeters = width))
+        vm.placePresetAt("custom_x", Vec2(5f, 5f))
+        vm.exportProjectFile()
+        return storage.exported
+    }
+
+    @Test
+    fun ownTentType_travelsWithTheExportedFile() {
+        val vm = deviceImporting(exportWithOwnType(width = 3.5f))
+        vm.importProjectFile()
+
+        assertEquals(3.5f, vm.preset(vm.assets().single().presetId).widthMeters)
+        assertTrue(
+            vm.uiState.value.project.customPresets
+                .isEmpty(),
+        )
+        assertNull(vm.uiState.value.notice)
+    }
+
+    @Test
+    fun importedType_neverOverwritesADifferentOneWithTheSameId() {
+        val vm = deviceImporting(exportWithOwnType(width = 3.5f))
+        vm.savePreset(vm.preset("round_4").copy(id = "custom_x", name = "Mine", widthMeters = 2f))
+        vm.importProjectFile()
+
+        assertEquals(2f, vm.preset("custom_x").widthMeters)
+        assertEquals(3.5f, vm.preset(vm.assets().single().presetId).widthMeters)
+        // Importing the same file again finds the type instead of adding it once more.
+        val types = vm.uiState.value.presets.size
+        val again = deviceImporting(exportWithOwnType(width = 3.5f))
+        again.importProjectFile()
+        val once = again.uiState.value.presets.size
+        again.importProjectFile()
+        assertEquals(once, again.uiState.value.presets.size)
+        assertEquals(once + 1, types)
+    }
+
+    @Test
+    fun fileWithUnknownType_tellsTheUser() {
+        val file = PlannerProject(assets = listOf(PlacedAsset(id = "a", presetId = "custom_gone", position = Vec2(2f, 2f))))
+        val vm = deviceImporting(PlannerJson.json.encodeToString(file))
+        vm.importProjectFile()
+
+        assertEquals(Notice.IMPORT_MISSING_TYPES, vm.uiState.value.notice)
+    }
+
+    @Test
+    fun import_keepsTheOpenCamp() {
+        val vm = deviceImporting(PlannerJson.json.encodeToString(PlannerProject()))
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        val before = vm.uiState.value.project
+        vm.importProjectFile()
+        assertTrue(vm.assets().isEmpty())
+        vm.openCamp(before.id)
+
+        assertEquals(before.assets, vm.assets())
+    }
+
+    @Test
+    fun autosave_goesOnAfterAFailedSave() {
+        val memory = InMemoryStorage()
+        var diskFull = true
+        val storage =
+            object : ProjectStorage by memory {
+                override fun saveProject(project: PlannerProject) =
+                    if (diskFull) throw IOException("disk full") else memory.saveProject(project)
+            }
+        val vm = PlannerViewModel(storage)
+
+        fun waitFor(condition: () -> Boolean) {
+            val end = System.currentTimeMillis() + 15_000
+            while (!condition() && System.currentTimeMillis() < end) Thread.sleep(20)
+            assertTrue(condition())
+        }
+        Thread.sleep(500) // the autosave job starts in the background and skips the state it starts with
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        waitFor { vm.uiState.value.notice == Notice.SAVE_FAILED }
+        assertFalse(vm.saveProject())
+        diskFull = false
+        vm.placePresetAt("round_4", Vec2(12f, 5f))
+        waitFor { memory.saved?.assets?.size == 2 }
+    }
+
+    @Test
+    fun failedSave_keepsTheEditsWhenSwitchingCamps() {
+        val memory = InMemoryStorage()
+        listOf("a", "b").forEach { memory.saveProject(PlannerProject(id = it, name = it)) }
+        val storage =
+            object : ProjectStorage by memory {
+                override fun saveProject(project: PlannerProject) = throw IOException("disk full")
+            }
+        val vm = PlannerViewModel(storage)
+        vm.openCamp("a")
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        vm.openCamp("b")
+        assertEquals(Notice.SAVE_FAILED, vm.uiState.value.notice)
+        vm.openCamp("a")
+
+        assertEquals(1, vm.assets().size)
+    }
+
+    @Test
+    fun duplicatedGroup_movesWithoutTheOriginal() {
+        val vm = PlannerViewModel(InMemoryStorage())
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        vm.placePresetAt("round_4", Vec2(12f, 5f))
+        vm.setSelection(vm.assets().map { it.id }.toSet())
+        vm.groupSelection()
+        val originals = vm.assets()
+        vm.duplicateSelection("(copy)")
+        vm.dragSelection(Vec2(0f, 4f))
+        vm.finishInteractionWithGridSnap()
+
+        assertEquals(originals, vm.assets().take(2))
+        val copies = vm.assets().drop(2)
+        assertEquals(1, copies.map { it.groupId }.toSet().size)
+        assertNotEquals(originals.first().groupId, copies.first().groupId)
+    }
+
+    @Test
+    fun removeRope_removesTheSelectedOne() {
+        val vm = PlannerViewModel(InMemoryStorage())
+        vm.placePresetAt("saxon_2x4", Vec2(8f, 8f))
+        val ropes = vm.assets().single().ropes
+        vm.selectRopeIndex(0)
+        vm.removeRopeFromSelected()
+
+        assertEquals(ropes.drop(1), vm.assets().single().ropes)
+    }
+
+    @Test
+    fun addedRope_pointsAwayFromTheTent_atAFreeSpot() {
+        defaultPresets().forEach { preset ->
+            val vm = PlannerViewModel(InMemoryStorage())
+            vm.placePresetAt(preset.id, Vec2(12f, 8f))
+            val before = vm.assets().single().ropes
+            vm.addRopeToSelected()
+            val asset = vm.assets().single()
+            val new = asset.ropes.last()
+            val rope = GeometryEngine.ropeSegments(asset).last()
+            val justOutside = Vec2(rope.start.x + (rope.end.x - rope.start.x) * 0.3f, rope.start.y + (rope.end.y - rope.start.y) * 0.3f)
+
+            assertEquals(before.size + 1, asset.ropes.size, preset.id)
+            assertFalse(GeometryEngine.isPointInAsset(justOutside, asset, preset), "${preset.id}: rope lies in its own tent")
+            assertTrue(before.none { it.localX == new.localX && it.localY == new.localY }, "${preset.id}: spot already has a rope")
+        }
+    }
+
+    @Test
+    fun redAndOrange_matchBetweenListAndPlan() {
+        val square = listOf(Vec2(9f, 9f), Vec2(11f, 9f), Vec2(11f, 11f), Vec2(9f, 11f))
+
+        fun check(zoneId: String) =
+            PlanChecker.evaluate(
+                PlannerProject(
+                    parcel = Parcel(30f, 30f),
+                    assets = listOf(PlacedAsset(id = "a", presetId = "round_3x3", position = Vec2(10f, 10f), showRopes = false)),
+                    blockZones = listOf(BlockZone(zoneId, square)),
+                ),
+                defaultPresets(),
+            )
+        assertTrue(check("user-1").issues.single().isError)
+        assertFalse(check("auto-1").issues.single().isError)
+    }
+
+    @Test
+    fun autoSetup_keepsExistingTentsWhereThePreviewShowsThem() {
+        val vm = PlannerViewModel(InMemoryStorage())
+        vm.updateParcel(60f, 50f)
+        vm.placePresetAt("round_4", Vec2(55f, 45f))
+        val request = AutoSetupRequest(Parcel(20f, 15f), listOf("round_3x3"), emptyList(), VisitorSide.TOP, replaceExisting = false)
+        val preview =
+            AutoLayout
+                .generate(
+                    request,
+                    vm.uiState.value.presets
+                        .associateBy { it.id },
+                    emptyList(),
+                    vm.assets(),
+                ) { it }
+        vm.autoSetup(request)
+
+        assertEquals(preview.kept.single().position, vm.assets().first().position)
+        assertTrue(
+            vm
+                .assets()
+                .first()
+                .position.x < 20f,
+        )
+    }
+}
