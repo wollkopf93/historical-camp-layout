@@ -72,16 +72,14 @@ Tests: `./gradlew :composeApp:jvmTest`.
 
 ## Screenshots
 
-The desktop screenshots are rendered by
-[ReadmeScreenshots.kt](./composeApp/src/jvmTest/kotlin/de/voculupo/historicalcamplayout/ReadmeScreenshots.kt),
+The screenshots are rendered by
+[ReadmeScreenshots.kt](./composeApp/src/jvmTest/kotlin/de/voculupo/historicalcamplayout/ReadmeScreenshots.kt)
+(the Android ones show the phone layout on the desktop test host, no emulator needed),
 which also writes the sample camp to `docs/screenshots/sample-project.json`:
 
 ```shell
 SCREENSHOT_DIR=docs/screenshots ./gradlew :composeApp:jvmTest --tests '*ReadmeScreenshots*'
 ```
-
-The Android screenshots come from an emulator, with that sample camp copied into the app's
-`files/historical_camp_project.json`.
 
 The website uses smaller WebP copies in `docs/screenshots/web/` (1600 px wide for desktop, 560 px for Android,
 quality 80). Recreate them when the PNGs change.

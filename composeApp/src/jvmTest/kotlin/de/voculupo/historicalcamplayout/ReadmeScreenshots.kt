@@ -1,25 +1,42 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.app.CompactLayout
+import de.voculupo.historicalcamplayout.app.FeldbuchDarkColorScheme
+import de.voculupo.historicalcamplayout.app.FeldbuchShapes
+import de.voculupo.historicalcamplayout.app.ShellActions
+import de.voculupo.historicalcamplayout.app.feldbuchTypography
+import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
+import java.io.File
+import java.util.Locale
+import javax.imageio.ImageIO
+import kotlin.test.Test
 import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import org.jetbrains.compose.resources.getString
 import org.junit.Assume.assumeTrue
-import java.io.File
-import java.util.Locale
-import javax.imageio.ImageIO
-import kotlin.test.Test
 
 /**
- * Renders the README screenshots of the desktop app and writes the sample camp as JSON for the Android shots.
+ * Renders the README screenshots and writes the sample camp as JSON.
+ * The "android" ones are the phone shell on the desktop test host, so they need no emulator.
  * Skipped unless SCREENSHOT_DIR is set: `SCREENSHOT_DIR=docs/screenshots ./gradlew :composeApp:jvmTest --tests '*ReadmeScreenshots*'`
  */
 @OptIn(ExperimentalTestApi::class)
@@ -80,6 +97,59 @@ class ReadmeScreenshots {
             onNodeWithText(runBlocking { getString(Res.string.auto_setup_short) }).performClick()
         }
 
+    private fun shootPhone(
+        name: String,
+        autoSetup: Boolean = false,
+        select: Boolean = false,
+    ) {
+        assumeTrue("SCREENSHOT_DIR not set", outDir != null)
+        outDir!!.mkdirs()
+        val systemLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            // A 411 x 915 dp phone.
+            runDesktopComposeUiTest(width = 1080, height = 2404) {
+                val vm = sampleCamp()
+                if (select) {
+                    vm.setSelection(
+                        setOf(
+                            vm.uiState.value.project.assets
+                                .first()
+                                .id,
+                        ),
+                    )
+                }
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(PHONE_DENSITY)) {
+                        MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = feldbuchTypography()) {
+                            val state by vm.uiState.collectAsState()
+                            var showAutoSetup by remember { mutableStateOf(autoSetup) }
+                            CompactLayout(state, vm, remember { PresetDrag() }, ShellActions({}, {}, {}, {}, {}))
+                            if (showAutoSetup) {
+                                AutoSetupDialog(state.presets, state.project, onConfirm = {}, onDismiss = { showAutoSetup = false })
+                            }
+                        }
+                    }
+                }
+                waitForIdle()
+                // After the first layout, which fits the camp with desktop margins.
+                vm.setZoomLive(PHONE_ZOOM)
+                // The auto setup preview is computed off the main thread.
+                Thread.sleep(3000)
+                mainClock.advanceTimeBy(1000)
+                save(name)
+            }
+        } finally {
+            Locale.setDefault(systemLocale)
+        }
+    }
+
+    @Test
+    fun androidSelection() = shootPhone("android-selection", select = true)
+
+    @Test
+    fun androidAutoSetup() = shootPhone("android-auto-setup", autoSetup = true)
+
     @Test
     fun sampleProjectJson() {
         assumeTrue("SCREENSHOT_DIR not set", outDir != null)
@@ -91,6 +161,8 @@ class ReadmeScreenshots {
     private companion object {
         // Pixels per meter that fit the whole sample parcel into the desktop canvas.
         const val ZOOM = 30f
+        const val PHONE_ZOOM = 32f
+        const val PHONE_DENSITY = 2.625f
 
         val SAMPLE_REQUEST =
             AutoSetupRequest(
