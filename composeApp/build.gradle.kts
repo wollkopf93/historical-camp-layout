@@ -137,4 +137,7 @@ compose.desktop {
 // software renderer that takes about a minute here, the coroutine test default, and longer on CI runners.
 tasks.withType<Test>().configureEach {
     systemProperty("kotlinx.coroutines.test.default_timeout", "10m")
+    // The UI tests look for German texts; without this they depend on the machine's language (CI runners are English).
+    systemProperty("user.language", "de")
+    systemProperty("user.country", "DE")
 }

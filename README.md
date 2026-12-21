@@ -39,6 +39,11 @@ or let the auto setup draft the whole camp for you. Runs on **Android** and **de
 
 ![Desktop: auto setup with live preview](docs/screenshots/desktop-auto-setup.png)
 
+**All your camps**
+- An overview of every camp as a list or a calendar, with place, dates and notes. The next camp is counted down.
+- Camps stay drafts until date and attendance are settled. Each camp is a file of its own, and importing a file adds a camp.
+- A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
+
 **Share it**
 - Export the layout as PNG, or as a project file to open on another device.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
