@@ -126,3 +126,9 @@ compose.desktop {
         }
     }
 }
+
+// The monkey UI test runs 150 random steps per seed over a UI with floating, shadowed panels; in the
+// software renderer that takes about a minute, the coroutine test default.
+tasks.withType<Test>().configureEach {
+    systemProperty("kotlinx.coroutines.test.default_timeout", "3m")
+}

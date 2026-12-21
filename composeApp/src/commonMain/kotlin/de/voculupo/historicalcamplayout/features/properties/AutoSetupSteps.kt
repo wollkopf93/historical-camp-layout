@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.FreeArea
@@ -32,6 +35,7 @@ import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
@@ -51,10 +55,12 @@ import lagerplaner.composeapp.generated.resources.diameter_m
 import lagerplaner.composeapp.generated.resources.drag_preview_hint
 import lagerplaner.composeapp.generated.resources.free_areas
 import lagerplaner.composeapp.generated.resources.height_m
+import lagerplaner.composeapp.generated.resources.invalid_number
 import lagerplaner.composeapp.generated.resources.move_down
 import lagerplaner.composeapp.generated.resources.move_up
 import lagerplaner.composeapp.generated.resources.next
 import lagerplaner.composeapp.generated.resources.optimize_layout
+import lagerplaner.composeapp.generated.resources.replace_hint
 import lagerplaner.composeapp.generated.resources.required_area_hint
 import lagerplaner.composeapp.generated.resources.reset_positions
 import lagerplaner.composeapp.generated.resources.ring_auto
@@ -137,6 +143,7 @@ internal fun StepPlace(
                 onValueChange = { onParcel(it, heightInput) },
                 singleLine = true,
                 isError = parsePositive(widthInput) == null,
+                supportingText = if (parsePositive(widthInput) == null) ({ Text(stringResource(Res.string.invalid_number)) }) else null,
                 label = { Text(stringResource(Res.string.width_m)) },
                 modifier = Modifier.weight(1f),
             )
@@ -145,6 +152,7 @@ internal fun StepPlace(
                 onValueChange = { onParcel(widthInput, it) },
                 singleLine = true,
                 isError = parsePositive(heightInput) == null,
+                supportingText = if (parsePositive(heightInput) == null) ({ Text(stringResource(Res.string.invalid_number)) }) else null,
                 label = { Text(stringResource(Res.string.height_m)) },
                 modifier = Modifier.weight(1f),
             )
@@ -184,7 +192,7 @@ internal fun StepSailsAndAreas(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             areaLabels.forEach { (kind, res) ->
                 val label = stringResource(res)
-                OutlinedButton(onClick = { onChange(req.copy(freeAreas = req.freeAreas + newArea(kind, label))) }) { Text("+ $label") }
+                FilledTonalButton(onClick = { onChange(req.copy(freeAreas = req.freeAreas + newArea(kind, label))) }) { Text("+ $label") }
             }
         }
     }
@@ -340,8 +348,13 @@ internal fun StepArrange(
         SpacingEditor(req.spacing, { onChange(req.copy(spacing = it)) }, withTentToTent = false)
         SwitchRow(stringResource(Res.string.optimize_layout), req.optimize) { onChange(req.copy(optimize = it)) }
         SwitchRow(stringResource(Res.string.auto_setup_replace), req.replaceExisting) { onChange(req.copy(replaceExisting = it)) }
+        Text(
+            stringResource(Res.string.replace_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(stringResource(Res.string.drag_preview_hint), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(
+        FilledTonalButton(
             onClick = { onChange(req.copy(clusterPins = emptyList(), freeAreas = req.freeAreas.map { it.copy(position = null) })) },
         ) {
             Text(stringResource(Res.string.reset_positions))
@@ -374,7 +387,7 @@ private fun SwitchRow(
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, colors = appSwitchColors())
     }
 }
 
@@ -387,9 +400,9 @@ private fun CountRow(
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { onStep(false) }, enabled = count > 0) { Text("−") }
-        Text("$count", modifier = Modifier.width(24.dp))
-        TextButton(onClick = { onStep(true) }) { Text("+") }
+        FilledTonalIconButton(onClick = { onStep(false) }, enabled = count > 0, modifier = Modifier.size(44.dp)) { Text("−") }
+        Text("$count", modifier = Modifier.width(32.dp), textAlign = TextAlign.Center)
+        FilledTonalIconButton(onClick = { onStep(true) }, modifier = Modifier.size(44.dp)) { Text("+") }
     }
 }
 

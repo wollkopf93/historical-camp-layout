@@ -1,28 +1,32 @@
 ﻿package de.voculupo.historicalcamplayout.features.inventory
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,15 +34,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -48,6 +55,7 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.add_to_plan
 import lagerplaner.composeapp.generated.resources.cat_all
 import lagerplaner.composeapp.generated.resources.cat_other
 import lagerplaner.composeapp.generated.resources.cat_round
@@ -55,13 +63,14 @@ import lagerplaner.composeapp.generated.resources.cat_saxon
 import lagerplaner.composeapp.generated.resources.cat_sun_sail
 import lagerplaner.composeapp.generated.resources.cat_wedge
 import lagerplaner.composeapp.generated.resources.drag_hint
+import lagerplaner.composeapp.generated.resources.ic_add
+import lagerplaner.composeapp.generated.resources.ic_search
 import lagerplaner.composeapp.generated.resources.inventory
-import lagerplaner.composeapp.generated.resources.presets_title
 import lagerplaner.composeapp.generated.resources.recently_used
 import lagerplaner.composeapp.generated.resources.search_preset
 import lagerplaner.composeapp.generated.resources.tip_desktop
-import lagerplaner.composeapp.generated.resources.tip_touch
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Inventory filter; [ALL] shows everything. Built-in names are German, so the match is on those. */
@@ -69,10 +78,10 @@ private enum class PresetCategory(
     val label: StringResource,
 ) {
     ALL(Res.string.cat_all),
-    SUN_SAIL(Res.string.cat_sun_sail),
     SAXON(Res.string.cat_saxon),
     ROUND(Res.string.cat_round),
     WEDGE(Res.string.cat_wedge),
+    SUN_SAIL(Res.string.cat_sun_sail),
     OTHER(Res.string.cat_other),
     ;
 
@@ -90,9 +99,11 @@ private enum class PresetCategory(
     }
 }
 
-/** Left pane (desktop) or bottom sheet (phone): tent types to tap or drag onto the plan. */
+/**
+ * The tent list: search, category chips, recently used, then every type. A tap or [onPresetAdd] (the "+" on phones)
+ * places one, a drag carries it onto the plan (on touch after a long press, so a plain swipe scrolls the list).
+ */
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 internal fun InventoryPane(
     state: PlannerUiState,
     onPresetSelect: (String) -> Unit,
@@ -101,12 +112,13 @@ internal fun InventoryPane(
     onPresetDragEnd: (presetId: String, rootPosition: Offset) -> Unit,
     onPresetDragCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onPresetAdd: ((String) -> Unit)? = null,
+    showHeader: Boolean = true,
+    bottomPadding: Dp = 12.dp,
 ) {
-    // On touch a plain drag must scroll the list; dragging a preset starts with a long press there.
     val useLongPressDrag = remember { getPlatform().name.startsWith("Android") }
     var presetFilter by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(PresetCategory.ALL) }
-    var showPresetsSection by remember { mutableStateOf(true) }
     val presetNames = rememberPresetNames(state.presets)
     val visiblePresets =
         remember(state.presets, presetNames, presetFilter, category) {
@@ -128,74 +140,66 @@ internal fun InventoryPane(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    .padding(12.dp)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, top = if (showHeader) 16.dp else 0.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(Res.string.inventory), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(Res.string.drag_hint),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            CollapsibleHeader(
-                title = stringResource(Res.string.presets_title, visiblePresets.size),
-                expanded = showPresetsSection,
-                onToggle = { showPresetsSection = !showPresetsSection },
-            )
-            if (!showPresetsSection) return@Column
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PresetCategory.entries.forEach { c ->
-                    val label = stringResource(c.label)
-                    AssistChip(onClick = { category = c }, label = { Text(if (c == category) "• $label" else label) })
-                }
-            }
-            if (recentPresets.isNotEmpty()) {
-                HorizontalDivider()
-                Text(stringResource(Res.string.recently_used), style = MaterialTheme.typography.titleSmall)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    recentPresets.take(4).forEach { preset ->
-                        Card(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .pointerInput(preset.id) { detectTapGestures { onPresetSelect(preset.id) } },
-                        ) {
-                            Text(
-                                presetNames.getValue(preset.id),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+            if (showHeader) {
+                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(stringResource(Res.string.inventory), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(Res.string.drag_hint) + "\n" + stringResource(Res.string.tip_desktop),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             OutlinedTextField(
                 value = presetFilter,
                 onValueChange = { presetFilter = it },
                 singleLine = true,
-                label = { Text(stringResource(Res.string.search_preset)) },
+                placeholder = { Text(stringResource(Res.string.search_preset)) },
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                stringResource(if (useLongPressDrag) Res.string.tip_touch else Res.string.tip_desktop),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PresetCategory.entries.forEach { c ->
+                    FilterChip(
+                        selected = c == category,
+                        onClick = { category = c },
+                        label = { Text(stringResource(c.label)) },
+                        shape = CircleShape,
+                    )
+                }
+            }
+            if (recentPresets.isNotEmpty() && presetFilter.isBlank() && category == PresetCategory.ALL) {
+                Text(
+                    stringResource(Res.string.recently_used),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    recentPresets.take(4).forEach { preset ->
+                        AssistChip(
+                            onClick = { onPresetSelect(preset.id) },
+                            label = { Text(presetNames.getValue(preset.id)) },
+                            shape = CircleShape,
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 visiblePresets.forEach { preset ->
                     val name = presetNames.getValue(preset.id)
-                    PresetCard(
+                    PresetRow(
                         preset = preset,
                         name = name,
                         active = preset.id == state.activePresetId,
                         longPressDrag = useLongPressDrag,
                         onSelect = { onPresetSelect(preset.id) },
+                        onAdd = onPresetAdd?.let { add -> { add(preset.id) } },
                         onDragStart = { onPresetDragStart(preset.id, name, it) },
                         onDrag = onPresetDrag,
                         onDragEnd = { onPresetDragEnd(preset.id, it) },
@@ -203,37 +207,39 @@ internal fun InventoryPane(
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
 
 /** One tent type: tap selects it for placing, a drag carries it onto the plan (positions in root coordinates). */
 @Composable
-private fun PresetCard(
+private fun PresetRow(
     preset: TentPreset,
     name: String,
     active: Boolean,
     longPressDrag: Boolean,
     onSelect: () -> Unit,
+    onAdd: (() -> Unit)?,
     onDragStart: (Offset) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: (Offset) -> Unit,
     onDragCancel: () -> Unit,
 ) {
-    var cardRootOrigin by remember(preset.id) { mutableStateOf(Offset.Zero) }
+    var rowRootOrigin by remember(preset.id) { mutableStateOf(Offset.Zero) }
     var dragCurrent by remember(preset.id) { mutableStateOf(Offset.Zero) }
-    Card(
+    Surface(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { cardRootOrigin = it.positionInRoot() }
-                .border(width = if (active) 2.dp else 0.dp, color = MaterialTheme.colorScheme.primary)
+                .onGloballyPositioned { rowRootOrigin = it.positionInRoot() }
+                .clip(MaterialTheme.shapes.small)
                 .pointerInput(preset.id) { detectTapGestures { onSelect() } }
                 .pointerInput(preset.id) {
                     detectPresetDrag(
                         longPress = longPressDrag,
                         onDragStart = { localStart ->
-                            dragCurrent = cardRootOrigin + localStart
+                            dragCurrent = rowRootOrigin + localStart
                             onDragStart(dragCurrent)
                         },
                         onDragEnd = { onDragEnd(dragCurrent) },
@@ -245,12 +251,27 @@ private fun PresetCard(
                         },
                     )
                 },
+        shape = MaterialTheme.shapes.small,
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
     ) {
-        Row(modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.heightIn(min = 64.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             PresetPreviewIcon(preset = preset)
-            Column {
-                Text(name, style = MaterialTheme.typography.titleSmall)
-                Text("${preset.widthMeters}m x ${preset.heightMeters}m", style = MaterialTheme.typography.bodySmall)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onAdd != null) {
+                FilledIconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
+                    Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.add_to_plan))
+                }
             }
         }
     }
@@ -270,35 +291,17 @@ private suspend fun PointerInputScope.detectPresetDrag(
     }
 }
 
-@Composable
-fun CollapsibleHeader(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AssistChip(
-        onClick = onToggle,
-        label = { Text(if (expanded) "▼ $title" else "▶ $title") },
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
+/** The tent drawn as on the plan, on a small round grass tile. */
 @Composable
 private fun PresetPreviewIcon(preset: TentPreset) {
-    Canvas(
-        modifier =
-            Modifier
-                .size(width = 56.dp, height = 42.dp)
-                .border(1.dp, Color(0x22000000)),
-    ) {
-        drawRect(Color(0xFF7E9A52))
+    Canvas(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))) {
+        drawRect(Color(0xFF4E6B3A))
         val points = GeometryEngine.localOutlinePoints(preset)
         val minX = points.minOf { it.x }
         val minY = points.minOf { it.y }
         val shapeW = (points.maxOf { it.x } - minX).coerceAtLeast(0.001f)
         val shapeH = (points.maxOf { it.y } - minY).coerceAtLeast(0.001f)
-        val pad = 5f
+        val pad = 7f
         val scale = minOf((size.width - pad * 2f) / shapeW, (size.height - pad * 2f) / shapeH)
         val offsetX = (size.width - shapeW * scale) / 2f
         val offsetY = (size.height - shapeH * scale) / 2f
@@ -311,6 +314,5 @@ private fun PresetPreviewIcon(preset: TentPreset) {
             heightMeters = 0f,
             tint = null,
         )
-        drawRect(Color(0xFF3E3E3E), style = Stroke(1f))
     }
 }

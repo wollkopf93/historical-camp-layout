@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -21,8 +22,11 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
@@ -38,12 +42,16 @@ internal fun PlannerCanvas(
     presetDrag: PresetDrag,
     shiftPressed: Boolean,
     modifier: Modifier = Modifier,
+    /** Horizontal shift of the plan's resting centre, for panels floating over one side. */
+    centerShift: Dp = 0.dp,
 ) {
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
     val textMeasurer = rememberTextMeasurer()
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
+    val centerShiftPx = with(LocalDensity.current) { centerShift.toPx() }
+    SideEffect { view.centerShiftPx = Offset(centerShiftPx, 0f) }
     // Gesture coroutines outlive recompositions; they read everything through these so hit tests use the current plan and zoom.
     val currentState by rememberUpdatedState(state)
     val currentShiftPressed by rememberUpdatedState(shiftPressed)
@@ -51,6 +59,14 @@ internal fun PlannerCanvas(
 
     // New parcel (auto setup, import, reset): re-centre instead of keeping a pan that may point at empty grass.
     LaunchedEffect(state.project.parcel) { view.panPx = Offset.Zero }
+    // A site wider or taller than the screen (phones, auto setup) zooms out once so all of it is in view.
+    LaunchedEffect(state.project.parcel, view.rootRect.isEmpty) {
+        if (view.rootRect.isEmpty) return@LaunchedEffect
+        val parcel = parcelSizePx(state.project)
+        val freeWidth = view.rootRect.width - 2f * view.centerShiftPx.x
+        val fit = minOf(freeWidth / parcel.width, view.rootRect.height / parcel.height) * FIT_MARGIN
+        if (fit < 1f) viewModel.setZoomLive(state.project.pixelsPerMeter * fit)
+    }
     // Zoom changed elsewhere (buttons, wheel): the pinch continues from there.
     LaunchedEffect(state.project.pixelsPerMeter) {
         if (abs(view.pinchZoomPpm - state.project.pixelsPerMeter) > 1f) {
@@ -97,6 +113,7 @@ internal fun PlannerCanvas(
                 selectedRopeIndex = state.selectedRopeIndex,
                 hardCollisionAssetIds = state.hardCollisionAssetIds,
                 warningAssetIds = state.warningAssetIds,
+                showNames = state.showNames,
             )
             drawMeasurement(state.project.pixelsPerMeter, state.measurementStart, state.measurementEnd, origin, textMeasurer)
             state.pendingBlockZoneStart?.let { start ->
@@ -105,3 +122,6 @@ internal fun PlannerCanvas(
         }
     }
 }
+
+/** Share of the screen a zoomed-to-fit site takes, leaving room for the dimension labels. */
+private const val FIT_MARGIN = 0.88f

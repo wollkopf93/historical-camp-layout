@@ -124,7 +124,7 @@ private class MemoryStorage : ProjectStorage {
 
     override fun exportProjectFile(project: PlannerProject) = Unit
 
-    override fun importProjectFile(): PlannerProject? = null
+    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) = Unit
 
     override fun saveInventory(presets: List<TentPreset>) = Unit
 

@@ -1,23 +1,30 @@
 package de.voculupo.historicalcamplayout.features.properties
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,15 +67,20 @@ import lagerplaner.composeapp.generated.resources.auto_setup_generate
 import lagerplaner.composeapp.generated.resources.auto_setup_tents
 import lagerplaner.composeapp.generated.resources.back
 import lagerplaner.composeapp.generated.resources.cancel
+import lagerplaner.composeapp.generated.resources.ic_check
+import lagerplaner.composeapp.generated.resources.ic_close
 import lagerplaner.composeapp.generated.resources.next
+import lagerplaner.composeapp.generated.resources.nothing_chosen
 import lagerplaner.composeapp.generated.resources.required_area
 import lagerplaner.composeapp.generated.resources.required_area_busy
 import lagerplaner.composeapp.generated.resources.required_area_none
 import lagerplaner.composeapp.generated.resources.step_arrange
+import lagerplaner.composeapp.generated.resources.step_of
 import lagerplaner.composeapp.generated.resources.step_place
 import lagerplaner.composeapp.generated.resources.step_sails
 import lagerplaner.composeapp.generated.resources.warn_compressed
 import lagerplaner.composeapp.generated.resources.warn_skipped
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -154,32 +168,78 @@ internal fun AutoSetupDialog(
         RequiredAreaButton(areaSearch, enabled = req.tentPresetIds.isNotEmpty() || req.sailPresetIds.isNotEmpty(), onClick = findArea)
     }
 
+    val canGenerate = req.tentPresetIds.isNotEmpty() || req.sailPresetIds.isNotEmpty()
+    val parcelValid = parsePositive(widthInput) != null && parsePositive(heightInput) != null
+    val steps = listOf(Res.string.step_place, Res.string.step_sails, Res.string.auto_setup_tents, Res.string.step_arrange)
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.92f),
-        ) {
-            BoxWithConstraints {
-                val wide = maxWidth > 700.dp
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(Res.string.auto_setup), style = MaterialTheme.typography.titleLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(Res.string.step_place, Res.string.step_sails, Res.string.auto_setup_tents, Res.string.step_arrange)
-                            .forEachIndexed { i, label ->
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // Phones get the whole screen: a dialog with a sheet of fields on top of a preview is too cramped.
+            val wide = maxWidth > 700.dp
+            Surface(
+                shape = if (wide) MaterialTheme.shapes.extraLarge else RectangleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = if (wide) Modifier.align(Alignment.Center).fillMaxWidth(0.95f).fillMaxHeight(0.92f) else Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = if (wide) 28.dp else 16.dp, vertical = if (wide) 24.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (wide) {
+                        Text(stringResource(Res.string.auto_setup), style = MaterialTheme.typography.headlineSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            steps.forEachIndexed { i, label ->
                                 FilterChip(
                                     selected = step == i,
-                                    onClick = { step = i },
+                                    // Steps already passed can be reopened; later ones only through Next.
+                                    onClick = { if (i <= step || parcelValid) step = i },
+                                    leadingIcon = {
+                                        if (i < step) Icon(painterResource(Res.drawable.ic_check), null, modifier = Modifier.size(18.dp))
+                                    },
                                     label = { Text("${i + 1} · ${stringResource(label)}") },
+                                    shape = CircleShape,
                                 )
                             }
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onDismiss,
+                            ) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.cancel)) }
+                            Column(modifier = Modifier.padding(start = 4.dp)) {
+                                Text(stringResource(Res.string.auto_setup), style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    stringResource(Res.string.step_of, step + 1, steps.size) + " · " + stringResource(steps[step]),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            steps.indices.forEach { i ->
+                                val color =
+                                    when {
+                                        i < step -> MaterialTheme.colorScheme.secondary
+                                        i == step -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                Box(Modifier.weight(1f).height(4.dp).background(color, CircleShape))
+                            }
+                        }
                     }
-                    HorizontalDivider()
                     val content: @Composable () -> Unit = {
                         when (step) {
                             0 -> StepPlace(widthInput, heightInput, req, ::setParcel, areaButton) { req = it }
                             1 -> StepSailsAndAreas(req, presets) { req = it }
                             2 -> StepTents(req, presets, presetsById) { req = it }
                             else -> StepArrange(req, areaButton) { req = it }
+                        }
+                        if (step >= 2 && !canGenerate) {
+                            Text(
+                                stringResource(Res.string.nothing_chosen),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     val preview: @Composable (Modifier) -> Unit = { canvasModifier ->
@@ -192,15 +252,15 @@ internal fun AutoSetupDialog(
                         }
                     }
                     if (wide) {
-                        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             Column(
                                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) { content() }
                             // No scroll here: a swipe on the preview would fight its block drag.
                             Column(modifier = Modifier.weight(1f)) {
                                 preview(
-                                    Modifier.fillMaxWidth().aspectRatio(
+                                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).aspectRatio(
                                         (req.parcel.widthMeters / req.parcel.heightMeters).coerceIn(0.6f, 2.2f),
                                     ),
                                 )
@@ -208,22 +268,30 @@ internal fun AutoSetupDialog(
                         }
                     } else {
                         // Phones: preview fixed on top so + taps show their effect and dragging in it doesn't scroll.
-                        preview(Modifier.fillMaxWidth().height(220.dp))
+                        preview(Modifier.fillMaxWidth().height(200.dp).clip(MaterialTheme.shapes.medium))
                         Column(
                             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) { content() }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
-                        if (step > 0) OutlinedButton(onClick = { step-- }) { Text(stringResource(Res.string.back)) }
-                        if (step < 3) {
-                            Button(onClick = { step++ }) { Text(stringResource(Res.string.next)) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (wide) TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+                        val buttonModifier = if (wide) Modifier.height(48.dp) else Modifier.weight(1f).height(56.dp)
+                        if (step > 0) {
+                            FilledTonalButton(onClick = { step-- }, modifier = buttonModifier) { Text(stringResource(Res.string.back)) }
+                        }
+                        if (step < steps.lastIndex) {
+                            Button(onClick = { step++ }, enabled = step != 0 || parcelValid, modifier = buttonModifier) {
+                                Text(stringResource(Res.string.next))
+                            }
                         } else {
-                            Button(
-                                enabled = req.tentPresetIds.isNotEmpty() || req.sailPresetIds.isNotEmpty(),
-                                onClick = { onConfirm(req) },
-                            ) { Text(stringResource(Res.string.auto_setup_generate)) }
+                            Button(enabled = canGenerate, onClick = { onConfirm(req) }, modifier = buttonModifier) {
+                                Text(stringResource(Res.string.auto_setup_generate))
+                            }
                         }
                     }
                 }
@@ -238,25 +306,36 @@ private fun Warnings(
     req: AutoSetupRequest,
     namesByStored: Map<String, String>,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val warn = MaterialTheme.colorScheme.error
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val colors = MaterialTheme.colorScheme
         if (result.walkwayMeters < req.spacing.tentToTent) {
-            Text(
+            ResultBanner(
                 stringResource(Res.string.warn_compressed, fmt(result.walkwayMeters)),
-                color = warn,
-                style = MaterialTheme.typography.bodySmall,
+                colors.primaryContainer,
+                colors.onPrimaryContainer,
             )
         }
         if (result.skipped.isNotEmpty()) {
-            Text(
+            ResultBanner(
                 stringResource(Res.string.warn_skipped, result.skipped.size, result.skipped.joinToString { namesByStored[it] ?: it }),
-                color = warn,
-                style = MaterialTheme.typography.bodySmall,
+                colors.errorContainer,
+                colors.onErrorContainer,
             )
         }
         if (result.skipped.isEmpty() && result.walkwayMeters >= req.spacing.tentToTent && result.assets.isNotEmpty()) {
-            Text(stringResource(Res.string.all_fits), style = MaterialTheme.typography.bodySmall)
+            ResultBanner(stringResource(Res.string.all_fits), colors.secondaryContainer, colors.onSecondaryContainer)
         }
+    }
+}
+
+@Composable
+private fun ResultBanner(
+    text: String,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color,
+) {
+    Surface(shape = MaterialTheme.shapes.small, color = container, contentColor = content, modifier = Modifier.fillMaxWidth()) {
+        Text(text, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -270,7 +349,7 @@ private fun RequiredAreaButton(
     onClick: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = onClick, enabled = enabled && search != AreaSearch.Running) {
+        FilledTonalButton(onClick = onClick, enabled = enabled && search != AreaSearch.Running) {
             Text(stringResource(if (search == AreaSearch.Running) Res.string.required_area_busy else Res.string.required_area))
         }
         if (search == AreaSearch.NotFound) {

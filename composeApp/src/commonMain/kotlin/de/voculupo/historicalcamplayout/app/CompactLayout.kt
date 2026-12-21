@@ -1,45 +1,60 @@
 package de.voculupo.historicalcamplayout.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.voculupo.historicalcamplayout.PlannerToolMode
@@ -51,31 +66,57 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import de.voculupo.historicalcamplayout.rememberWarningTexts
+import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.close
+import lagerplaner.composeapp.generated.resources.deleted_snack
+import lagerplaner.composeapp.generated.resources.export_file
+import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
+import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_close
+import lagerplaner.composeapp.generated.resources.ic_dark_mode
+import lagerplaner.composeapp.generated.resources.ic_download
+import lagerplaner.composeapp.generated.resources.ic_fit
+import lagerplaner.composeapp.generated.resources.ic_image
+import lagerplaner.composeapp.generated.resources.ic_map
+import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_more
-import lagerplaner.composeapp.generated.resources.ic_select
-import lagerplaner.composeapp.generated.resources.ic_settings
+import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_tent
+import lagerplaner.composeapp.generated.resources.ic_tune
+import lagerplaner.composeapp.generated.resources.ic_upload
+import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.inventory
+import lagerplaner.composeapp.generated.resources.labels_title
 import lagerplaner.composeapp.generated.resources.more
+import lagerplaner.composeapp.generated.resources.nav_plan
 import lagerplaner.composeapp.generated.resources.properties
+import lagerplaner.composeapp.generated.resources.reset_project
+import lagerplaner.composeapp.generated.resources.section_file
+import lagerplaner.composeapp.generated.resources.section_plan
+import lagerplaner.composeapp.generated.resources.sheet_tip
 import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.tool_measure
-import lagerplaner.composeapp.generated.resources.tool_select
+import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
-private enum class CompactSheet { Inventory, Properties }
+private enum class CompactSheet { Properties, More }
 
-/** Phones: full-screen canvas, a bottom navigation, and inventory/properties as bottom sheets. */
+/** Space the bottom navigation takes above the system bar; sheets keep their last rows clear of it. */
+private val NavClearance = 96.dp
+
+/**
+ * Phones: the plan fills the screen. Below it a navigation (Plan · Tents · Auto setup · More); the tent list is a
+ * sheet that stays open while the plan above it remains usable, properties and the more menu are modal sheets.
+ */
 @Composable
 internal fun CompactLayout(
     state: PlannerUiState,
@@ -85,71 +126,125 @@ internal fun CompactLayout(
 ) {
     var sheet by remember { mutableStateOf<CompactSheet?>(null) }
     // Keeps the sheet's content visible while it slides out.
-    var lastSheet by remember { mutableStateOf(CompactSheet.Inventory) }
+    var lastSheet by remember { mutableStateOf(CompactSheet.Properties) }
     LaunchedEffect(sheet) { sheet?.let { lastSheet = it } }
-    // While a preset is dragged out of the sheet, hide it (without disposing the gesture) so the whole plan is a drop target.
-    var presetDragging by remember { mutableStateOf(false) }
-    var showWarningsPanel by remember { mutableStateOf(false) }
+    var tentsOpen by remember { mutableStateOf(false) }
+    var showWarnings by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var canvasCenter by remember { mutableStateOf(Offset.Zero) }
     val hasSelection = state.selectedAssetIds.isNotEmpty()
 
-    PlatformBackHandler(enabled = sheet != null || showWarningsPanel || hasSelection) {
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val deletedText = stringResource(Res.string.deleted_snack)
+    val undoText = stringResource(Res.string.undo)
+    val deleteWithUndo: () -> Unit = {
+        viewModel.deleteSelection()
+        sheet = null
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                viewModel.undo()
+            }
+        }
+    }
+
+    PlatformBackHandler(enabled = sheet != null || tentsOpen || showWarnings || hasSelection) {
         when {
             sheet != null -> sheet = null
-            showWarningsPanel -> showWarningsPanel = false
+            showWarnings -> showWarnings = false
+            tentsOpen -> tentsOpen = false
             else -> viewModel.setSelection(emptySet())
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val maxHeightPx = constraints.maxHeight.toFloat()
+        val anchors =
+            with(density) { listOf(200.dp.toPx(), maxHeightPx * 0.5f, maxHeightPx * 0.85f) }
+        var sheetPx by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(tentsOpen) {
+            animate(sheetPx, if (tentsOpen) anchors[1] else 0f) { value, _ -> sheetPx = value }
+        }
+
+        // The plan shrinks above the tent sheet, so it stays centred in what is still visible.
         PlannerCanvas(
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(bottom = with(density) { sheetPx.toDp() })
+                    .onGloballyPositioned {
+                        canvasCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
+                    },
             state = state,
             viewModel = viewModel,
             presetDrag = presetDrag,
             shiftPressed = false,
         )
 
-        Row(
+        Column(
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FloatingBar { UndoRedoButtons(state, viewModel) }
-            FloatingBar {
-                if (state.warnings.isNotEmpty()) {
-                    WarningsButton(count = state.warnings.size, onClick = { showWarningsPanel = !showWarningsPanel })
-                }
-                IconButton(onClick = { sheet = if (sheet == CompactSheet.Properties) null else CompactSheet.Properties }) {
-                    Icon(painterResource(Res.drawable.ic_settings), stringResource(Res.string.properties))
-                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
+                StatusPill(warningCount = state.warnings.size, onClick = { showWarnings = !showWarnings })
+            }
+            if (sheet == null) ToolHint(state, viewModel)
+            AnimatedVisibility(
+                visible = state.warnings.isNotEmpty() && showWarnings && sheet == null,
+                enter = fadeIn() + slideInVertically { -it / 4 },
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.End).widthIn(max = 380.dp).zIndex(1f),
+            ) {
+                WarningsCard(
+                    warnings = state.warnings,
+                    texts = rememberWarningTexts(state),
+                    maxShown = 6,
+                    onClick = { showWarnings = false },
+                )
             }
         }
 
-        if (state.currentTool == PlannerToolMode.BlockZone && sheet == null) {
-            BlockZoneHint(
-                state = state,
-                onClearZones = viewModel::clearBlockZones,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 68.dp, start = 12.dp, end = 12.dp),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = state.warnings.isNotEmpty() && showWarningsPanel && sheet == null,
-            enter = fadeIn() + slideInVertically { -it / 4 },
-            exit = fadeOut(),
-            modifier =
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 68.dp, start = 12.dp, end = 12.dp)
-                    .widthIn(max = 360.dp)
-                    .zIndex(1f),
-        ) {
-            WarningsCard(warnings = rememberWarningTexts(state), maxShown = 6, onClick = { showWarningsPanel = false })
+        // Tent list: stays open beside the plan, snaps between peek, half and almost full height.
+        if (sheetPx > 0f) {
+            TentsSheet(
+                heightPx = sheetPx,
+                onDrag = { sheetPx = (sheetPx - it).coerceIn(0f, anchors.last()) },
+                onDragStop = { velocity ->
+                    scope.launch {
+                        val projected = sheetPx - velocity * 0.15f
+                        if (projected < anchors.first() * 0.6f) {
+                            tentsOpen = false
+                            animate(sheetPx, 0f) { v, _ -> sheetPx = v }
+                        } else {
+                            val target = anchors.minBy { abs(it - projected) }
+                            animate(sheetPx, target) { v, _ -> sheetPx = v }
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                InventoryPane(
+                    modifier = Modifier.weight(1f),
+                    state = state,
+                    showHeader = false,
+                    bottomPadding = NavClearance,
+                    onPresetSelect = { presetDrag.end(it, canvasCenter) },
+                    onPresetAdd = { presetDrag.end(it, canvasCenter) },
+                    onPresetDragStart = presetDrag::start,
+                    onPresetDrag = presetDrag::move,
+                    onPresetDragEnd = presetDrag::end,
+                    onPresetDragCancel = presetDrag::cancel,
+                )
+            }
         }
 
         Column(
@@ -162,34 +257,39 @@ internal fun CompactLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            SnackbarHost(snackbar)
             AnimatedVisibility(
-                visible = hasSelection && sheet == null,
+                visible = hasSelection && sheet == null && !tentsOpen,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
             ) {
-                SelectionActionBar(state, viewModel, onEdit = { sheet = CompactSheet.Properties })
+                SelectionCard(state, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
             }
             BottomNavigation(
-                state = state,
-                viewModel = viewModel,
-                actions = actions,
-                inventoryOpen = sheet == CompactSheet.Inventory,
-                onToggleInventory = { sheet = if (sheet == CompactSheet.Inventory) null else CompactSheet.Inventory },
+                planActive = sheet == null && !tentsOpen,
+                tentsOpen = tentsOpen,
+                moreOpen = sheet == CompactSheet.More,
+                onPlan = {
+                    sheet = null
+                    tentsOpen = false
+                    viewModel.setTool(PlannerToolMode.Select)
+                },
+                onTents = {
+                    sheet = null
+                    tentsOpen = !tentsOpen
+                },
+                onAutoSetup = actions.onOpenAutoSetup,
+                onMore = { sheet = if (sheet == CompactSheet.More) null else CompactSheet.More },
             )
         }
 
-        // Scrim behind the sheet; a tap on it closes the sheet.
-        AnimatedVisibility(
-            visible = sheet != null && !presetDragging,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.zIndex(2f),
-        ) {
+        // Scrim behind the modal sheets; a tap on it closes them.
+        AnimatedVisibility(visible = sheet != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.zIndex(2f)) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
+                        .background(Color.Black.copy(alpha = 0.4f))
                         .pointerInput(Unit) { detectTapGestures { sheet = null } },
             )
         }
@@ -200,154 +300,160 @@ internal fun CompactLayout(
             exit = slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(3f),
         ) {
-            val shownSheet = sheet ?: lastSheet
-            BottomSheet(
-                title = if (shownSheet == CompactSheet.Inventory) Res.string.inventory else Res.string.properties,
-                hidden = presetDragging,
+            val shown = sheet ?: lastSheet
+            ModalSheet(
+                title = if (shown == CompactSheet.Properties) Res.string.properties else Res.string.more,
                 onClose = { sheet = null },
             ) {
-                if (shownSheet == CompactSheet.Inventory) {
-                    InventoryPane(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        state = state,
-                        onPresetSelect = { id ->
-                            viewModel.selectPreset(id)
-                            viewModel.setTool(PlannerToolMode.PlaceTent)
-                            sheet = null
-                        },
-                        onPresetDragStart = { id, label, rootPosition ->
-                            presetDragging = true
-                            presetDrag.start(id, label, rootPosition)
-                        },
-                        onPresetDrag = presetDrag::move,
-                        onPresetDragEnd = { id, rootPosition ->
-                            presetDragging = false
-                            sheet = null
-                            presetDrag.end(id, rootPosition)
-                        },
-                        onPresetDragCancel = {
-                            presetDragging = false
-                            presetDrag.cancel()
-                        },
-                    )
-                } else {
+                if (shown == CompactSheet.Properties) {
                     PropertiesPane(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         state = state,
                         viewModel = viewModel,
                         onEditPreset = actions.onEditPreset,
-                        onExportPng = actions.onExportPng,
+                        onDelete = deleteWithUndo,
                         fillWidth = true,
+                    )
+                } else {
+                    MoreSheetContent(
+                        state = state,
+                        viewModel = viewModel,
+                        actions = actions,
+                        onDone = { sheet = null },
+                        onReset = { confirmReset = true },
                     )
                 }
             }
         }
+    }
+
+    if (confirmReset) {
+        ResetProjectDialog(
+            onConfirm = {
+                confirmReset = false
+                sheet = null
+                viewModel.resetProject()
+            },
+            onDismiss = { confirmReset = false },
+        )
     }
 }
 
 @Composable
 private fun BottomNavigation(
-    state: PlannerUiState,
-    viewModel: PlannerViewModel,
-    actions: ShellActions,
-    inventoryOpen: Boolean,
-    onToggleInventory: () -> Unit,
+    planActive: Boolean,
+    tentsOpen: Boolean,
+    moreOpen: Boolean,
+    onPlan: () -> Unit,
+    onTents: () -> Unit,
+    onAutoSetup: () -> Unit,
+    onMore: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 8.dp,
     ) {
-        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-            val toolActive = { tool: PlannerToolMode -> state.currentTool == tool && !inventoryOpen }
-            NavigationBarItem(
-                selected = toolActive(PlannerToolMode.Select),
-                onClick = { viewModel.setTool(PlannerToolMode.Select) },
-                icon = { Icon(painterResource(Res.drawable.ic_select), null) },
-                label = { Text(stringResource(Res.string.tool_select)) },
-            )
-            NavigationBarItem(
-                selected = inventoryOpen || toolActive(PlannerToolMode.PlaceTent),
-                onClick = onToggleInventory,
-                icon = { Icon(painterResource(Res.drawable.ic_tent), null) },
-                label = { Text(stringResource(Res.string.inventory)) },
-            )
-            NavigationBarItem(
-                selected = false,
-                onClick = actions.onOpenAutoSetup,
-                icon = { Icon(painterResource(Res.drawable.ic_auto_setup), null) },
-                label = { Text(stringResource(Res.string.auto_setup_short)) },
-            )
-            MoreMenuItem(selected = toolActive(PlannerToolMode.Measure) || toolActive(PlannerToolMode.BlockZone), viewModel, actions)
+        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp, modifier = Modifier.height(72.dp)) {
+            NavItem(planActive, Res.drawable.ic_map, Res.string.nav_plan, onPlan)
+            NavItem(tentsOpen, Res.drawable.ic_tent, Res.string.inventory, onTents)
+            NavItem(false, Res.drawable.ic_auto_setup, Res.string.auto_setup_short, onAutoSetup)
+            NavItem(moreOpen, Res.drawable.ic_more, Res.string.more, onMore)
         }
     }
 }
 
-/** Last navigation item: the tools and settings that don't fit in the bar. */
 @Composable
-private fun RowScope.MoreMenuItem(
+private fun androidx.compose.foundation.layout.RowScope.NavItem(
     selected: Boolean,
-    viewModel: PlannerViewModel,
-    actions: ShellActions,
+    icon: org.jetbrains.compose.resources.DrawableResource,
+    label: StringResource,
+    onClick: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
     NavigationBarItem(
         selected = selected,
-        onClick = { open = true },
-        icon = {
-            Box {
-                Icon(painterResource(Res.drawable.ic_more), null)
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    listOf(
-                        Res.string.tool_measure to { viewModel.setTool(PlannerToolMode.Measure) },
-                        Res.string.tool_block_zone to { viewModel.setTool(PlannerToolMode.BlockZone) },
-                        Res.string.spacing_title to actions.onOpenSpacing,
-                        Res.string.zoom_reset to viewModel::resetZoom,
-                        Res.string.toggle_theme to actions.onToggleTheme,
-                    ).forEach { (label, action) ->
-                        MenuItem(label) {
-                            open = false
-                            action()
-                        }
-                    }
-                }
-            }
-        },
-        label = { Text(stringResource(Res.string.more)) },
+        onClick = onClick,
+        icon = { Icon(painterResource(icon), null) },
+        label = { Text(stringResource(label), maxLines = 1) },
     )
 }
 
+/** The tent list as a non-modal sheet: only its header drags it, the list below scrolls. */
 @Composable
-private fun BottomSheet(
+private fun TentsSheet(
+    heightPx: Float,
+    onDrag: (Float) -> Unit,
+    onDragStop: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    Surface(
+        modifier = modifier.widthIn(max = 640.dp).fillMaxWidth().height(with(density) { heightPx.toDp() }),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 12.dp,
+    ) {
+        Column {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .draggable(
+                            state = rememberDraggableState(onDrag),
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { onDragStop(it) },
+                        ).padding(bottom = 8.dp),
+            ) {
+                DragHandle()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(Res.string.inventory), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(Res.string.sheet_tip),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DragHandle() {
+    Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier =
+                Modifier
+                    .size(width = 40.dp, height = 4.dp)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
+        )
+    }
+}
+
+@Composable
+private fun ModalSheet(
     title: StringResource,
-    hidden: Boolean,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Surface(
-        modifier =
-            Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .fillMaxHeight(0.78f)
-                .graphicsLayer { alpha = if (hidden) 0f else 1f },
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.82f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 12.dp,
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
-            // Drag handle look; the sheet closes via the scrim, the close button or back.
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 10.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
-            )
+            DragHandle()
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -358,5 +464,37 @@ private fun BottomSheet(
             }
             content()
         }
+    }
+}
+
+/** Phone "More": project, file actions, the less frequent tools and settings. */
+@Composable
+private fun MoreSheetContent(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    actions: ShellActions,
+    onDone: () -> Unit,
+    onReset: () -> Unit,
+) {
+    fun run(action: () -> Unit): () -> Unit =
+        {
+            onDone()
+            action()
+        }
+    Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp))
+        MenuHeading(Res.string.labels_title)
+        LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+        MenuHeading(Res.string.section_file)
+        MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
+        MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
+        MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
+        MenuHeading(Res.string.section_plan)
+        MenuRow(Res.drawable.ic_measure, Res.string.tool_measure, run { viewModel.setTool(PlannerToolMode.Measure) })
+        MenuRow(Res.drawable.ic_block, Res.string.tool_block_zone, run { viewModel.setTool(PlannerToolMode.BlockZone) })
+        MenuRow(Res.drawable.ic_tune, Res.string.spacing_title, run(actions.onOpenSpacing))
+        MenuRow(Res.drawable.ic_fit, Res.string.zoom_reset, run(viewModel::resetZoom))
+        MenuRow(Res.drawable.ic_dark_mode, Res.string.toggle_theme, run(actions.onToggleTheme))
+        MenuRow(Res.drawable.ic_restart, Res.string.reset_project, onReset, tint = MaterialTheme.colorScheme.error)
     }
 }

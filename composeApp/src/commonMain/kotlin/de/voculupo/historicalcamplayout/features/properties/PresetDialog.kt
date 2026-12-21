@@ -8,9 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
@@ -114,7 +115,11 @@ internal fun PresetDialog(
                 if (!builtInSail) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(Res.string.type_is_sail), modifier = Modifier.weight(1f))
-                        Switch(checked = draft.isSunSail, onCheckedChange = { draft = draft.copy(isSunSail = it) })
+                        Switch(
+                            checked = draft.isSunSail,
+                            onCheckedChange = { draft = draft.copy(isSunSail = it) },
+                            colors = appSwitchColors(),
+                        )
                     }
                 }
 
@@ -174,7 +179,7 @@ internal fun PresetDialog(
                             stringResource(Res.string.rope_slope_result, formatMeters(round2(distance))),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 draft = draft.copy(ropeAnchors = draft.ropeAnchors.map { it.copy(lengthMeters = round2(distance)) })
                                 ropeRevision++
@@ -188,7 +193,7 @@ internal fun PresetDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                FilledTonalButton(
                     enabled = valid,
                     onClick = {
                         val name = if (draft.name == shownName) "$shownName $copySuffix" else draft.name

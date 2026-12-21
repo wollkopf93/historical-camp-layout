@@ -1,34 +1,50 @@
 package de.voculupo.historicalcamplayout.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -38,23 +54,47 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.rememberWarningTexts
+import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
+import lagerplaner.composeapp.generated.resources.deleted_snack
+import lagerplaner.composeapp.generated.resources.export_file
+import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_block
+import lagerplaner.composeapp.generated.resources.ic_download
+import lagerplaner.composeapp.generated.resources.ic_fit
+import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_measure
+import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_select
+import lagerplaner.composeapp.generated.resources.ic_tent
+import lagerplaner.composeapp.generated.resources.ic_upload
+import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.inventory
+import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.tool_select
+import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.zoom_in
 import lagerplaner.composeapp.generated.resources.zoom_out
+import lagerplaner.composeapp.generated.resources.zoom_reset
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-/** Desktop and tablets: inventory, canvas and properties side by side, tools in a floating top bar. */
+/** Half the width of the rail (and of the tent list beside it), so the left panels don't cover the site. */
+internal val CENTER_SHIFT_TENTS_OPEN = 190.dp
+private val CENTER_SHIFT_TENTS_CLOSED = 40.dp
+
+/**
+ * Desktop and tablets: the plan fills the window, everything else floats over it. A tool rail on the left opens the
+ * tent list beside it, the selection's properties appear on the right only while something is selected.
+ */
 @Composable
 internal fun ExpandedLayout(
     state: PlannerUiState,
@@ -64,110 +104,252 @@ internal fun ExpandedLayout(
     shiftPressed: Boolean,
     darkThemeEnabled: Boolean,
 ) {
-    var leftPaneWidthDp by remember { mutableFloatStateOf(340f) }
-    var showWarningsPanel by remember { mutableStateOf(true) }
-    val density = LocalDensity.current
-    Box(modifier = Modifier.fillMaxSize()) {
-        Row(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-            InventoryPane(
-                modifier = Modifier.width(leftPaneWidthDp.dp),
-                state = state,
-                onPresetSelect = viewModel::selectPreset,
-                onPresetDragStart = presetDrag::start,
-                onPresetDrag = presetDrag::move,
-                onPresetDragEnd = presetDrag::end,
-                onPresetDragCancel = presetDrag::cancel,
-            )
-            // Drag handle that resizes the inventory.
-            Box(
-                modifier =
-                    Modifier
-                        .width(8.dp)
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures { _, dragAmount ->
-                                val dragDp = with(density) { dragAmount.toDp().value }
-                                leftPaneWidthDp = (leftPaneWidthDp + dragDp).coerceIn(280f, 520f)
-                            }
-                        },
-            )
-            PlannerCanvas(
-                modifier = Modifier.weight(1f),
-                state = state,
-                viewModel = viewModel,
-                presetDrag = presetDrag,
-                shiftPressed = shiftPressed,
-            )
-            PropertiesPane(
-                state = state,
-                viewModel = viewModel,
-                onEditPreset = actions.onEditPreset,
-                onExportPng = actions.onExportPng,
-                showFileActions = false,
-            )
-        }
-
-        Box(
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            FloatingBar {
-                UndoRedoButtons(state, viewModel)
-                BarDivider()
-                ToolButton(Res.drawable.ic_select, Res.string.tool_select, state.currentTool == PlannerToolMode.Select) {
-                    viewModel.setTool(PlannerToolMode.Select)
-                }
-                ToolButton(Res.drawable.ic_measure, Res.string.tool_measure, state.currentTool == PlannerToolMode.Measure) {
-                    viewModel.setTool(PlannerToolMode.Measure)
-                }
-                ToolButton(Res.drawable.ic_block, Res.string.tool_block_zone, state.currentTool == PlannerToolMode.BlockZone) {
-                    viewModel.setTool(PlannerToolMode.BlockZone)
-                }
-                BarDivider()
-                val zoomOut = stringResource(Res.string.zoom_out)
-                val zoomIn = stringResource(Res.string.zoom_in)
-                IconButton(onClick = viewModel::zoomOut, modifier = Modifier.semantics { contentDescription = zoomOut }) { Text("−") }
-                TextButton(onClick = viewModel::resetZoom) { Text("${(state.project.pixelsPerMeter / 50f * 100f).roundToInt()} %") }
-                IconButton(onClick = viewModel::zoomIn, modifier = Modifier.semantics { contentDescription = zoomIn }) { Text("+") }
-                BarDivider()
-                FilledTonalButton(onClick = actions.onOpenAutoSetup, modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(Res.string.auto_setup_short))
-                }
-                TextButton(onClick = actions.onOpenSpacing) { Text(stringResource(Res.string.spacing_title)) }
-                FileMenu(viewModel, actions.onExportPng)
-                if (state.warnings.isNotEmpty()) {
-                    WarningsButton(count = state.warnings.size, onClick = { showWarningsPanel = !showWarningsPanel })
-                }
-                ThemeToggleButton(darkThemeEnabled = darkThemeEnabled, onToggleTheme = actions.onToggleTheme)
+    var tentsOpen by remember { mutableStateOf(true) }
+    var showWarnings by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val deletedText = stringResource(Res.string.deleted_snack)
+    val undoText = stringResource(Res.string.undo)
+    val deleteWithUndo: () -> Unit = {
+        viewModel.deleteSelection()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                viewModel.undo()
             }
         }
+    }
 
-        if (state.currentTool == PlannerToolMode.BlockZone) {
-            BlockZoneHint(
-                state = state,
-                onClearZones = viewModel::clearBlockZones,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+        PlannerCanvas(
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            viewModel = viewModel,
+            presetDrag = presetDrag,
+            shiftPressed = shiftPressed,
+            centerShift = if (tentsOpen) CENTER_SHIFT_TENTS_OPEN else CENTER_SHIFT_TENTS_CLOSED,
+        )
+
+        Box(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+            // Top left: project menu, undo and redo.
+            FloatingSurface(modifier = Modifier.align(Alignment.TopStart)) {
+                Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(Res.drawable.ic_tent),
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 10.dp, end = 2.dp).size(22.dp),
+                    )
+                    ProjectMenu(state, viewModel, actions, onReset = { confirmReset = true })
+                    UndoRedoButtons(state, viewModel)
+                }
+            }
+
+            // Top right: spacing, theme and the one main action.
+            FloatingSurface(modifier = Modifier.align(Alignment.TopEnd)) {
+                Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = actions.onOpenSpacing) { Text(stringResource(Res.string.spacing_title)) }
+                    ThemeToggleButton(darkThemeEnabled = darkThemeEnabled, onToggleTheme = actions.onToggleTheme)
+                    Button(onClick = actions.onOpenAutoSetup, modifier = Modifier.padding(start = 4.dp)) {
+                        Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(Res.string.auto_setup_short))
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(64.dp))
+                ToolHint(state, viewModel)
+            }
+
+            // Left: tool rail and the tent list beside it.
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(top = 68.dp).fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FloatingSurface(shape = MaterialTheme.shapes.large) {
+                    Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RailButton(Res.drawable.ic_select, Res.string.tool_select, state.currentTool == PlannerToolMode.Select) {
+                            viewModel.setTool(PlannerToolMode.Select)
+                        }
+                        RailButton(Res.drawable.ic_measure, Res.string.tool_measure, state.currentTool == PlannerToolMode.Measure) {
+                            viewModel.setTool(PlannerToolMode.Measure)
+                        }
+                        RailButton(Res.drawable.ic_block, Res.string.tool_block_zone, state.currentTool == PlannerToolMode.BlockZone) {
+                            viewModel.setTool(PlannerToolMode.BlockZone)
+                        }
+                        HorizontalDivider(modifier = Modifier.width(40.dp).padding(vertical = 4.dp).align(Alignment.CenterHorizontally))
+                        RailButton(Res.drawable.ic_tent, Res.string.inventory, tentsOpen, panel = true) { tentsOpen = !tentsOpen }
+                    }
+                }
+                AnimatedVisibility(
+                    visible = tentsOpen,
+                    enter = fadeIn() + slideInHorizontally { -it / 4 },
+                    exit = fadeOut() + slideOutHorizontally { -it / 4 },
+                ) {
+                    FloatingSurface(
+                        modifier = Modifier.width(288.dp).fillMaxHeight().padding(bottom = 60.dp),
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        InventoryPane(
+                            state = state,
+                            // A click picks the template and the next click on the plan places it; dragging still works.
+                            onPresetSelect = {
+                                viewModel.selectPreset(it)
+                                viewModel.setTool(PlannerToolMode.PlaceTent)
+                            },
+                            onPresetDragStart = presetDrag::start,
+                            onPresetDrag = presetDrag::move,
+                            onPresetDragEnd = presetDrag::end,
+                            onPresetDragCancel = presetDrag::cancel,
+                        )
+                    }
+                }
+            }
+
+            // Right: the selection, only while there is one.
+            AnimatedVisibility(
+                visible = state.selectedAssetIds.isNotEmpty(),
+                enter = fadeIn() + slideInHorizontally { it / 4 },
+                exit = fadeOut() + slideOutHorizontally { it / 4 },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, bottom = 60.dp),
+            ) {
+                FloatingSurface(shape = MaterialTheme.shapes.large) {
+                    PropertiesPane(
+                        modifier = Modifier.padding(16.dp),
+                        state = state,
+                        viewModel = viewModel,
+                        onEditPreset = actions.onEditPreset,
+                        onDelete = deleteWithUndo,
+                    )
+                }
+            }
+
+            // Bottom: warnings, labels, zoom.
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AnimatedVisibility(visible = showWarnings && state.warnings.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                    WarningsCard(
+                        warnings = state.warnings,
+                        texts = rememberWarningTexts(state),
+                        maxShown = 8,
+                        onClick = { showWarnings = false },
+                        onIssueClick = { viewModel.setSelection(it.assetIds.toSet()) },
+                        modifier = Modifier.widthIn(max = 520.dp),
+                    )
+                }
+                SnackbarHost(snackbar)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(warningCount = state.warnings.size, onClick = { showWarnings = !showWarnings })
+                    FloatingSurface {
+                        LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(4.dp))
+                    }
+                }
+            }
+            FloatingSurface(modifier = Modifier.align(Alignment.BottomEnd)) {
+                Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val zoomOut = stringResource(Res.string.zoom_out)
+                    val zoomIn = stringResource(Res.string.zoom_in)
+                    IconButton(onClick = viewModel::zoomOut, modifier = Modifier.semantics { contentDescription = zoomOut }) { Text("−") }
+                    Text("${(state.project.pixelsPerMeter / 50f * 100f).roundToInt()} %", style = MaterialTheme.typography.labelLarge)
+                    IconButton(onClick = viewModel::zoomIn, modifier = Modifier.semantics { contentDescription = zoomIn }) { Text("+") }
+                    IconButton(
+                        onClick = viewModel::resetZoom,
+                    ) { Icon(painterResource(Res.drawable.ic_fit), stringResource(Res.string.zoom_reset)) }
+                }
+            }
+        }
+    }
+
+    if (confirmReset) {
+        ResetProjectDialog(
+            onConfirm = {
+                confirmReset = false
+                viewModel.resetProject()
+            },
+            onDismiss = { confirmReset = false },
+        )
+    }
+}
+
+/** Project name ▾: name, site size and the file actions in one menu. */
+@Composable
+private fun ProjectMenu(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    actions: ShellActions,
+    onReset: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(
+                state.project.name + " ▾",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 220.dp),
             )
         }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
+            Column(modifier = Modifier.width(340.dp).padding(vertical = 8.dp)) {
+                ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 
-        if (state.warnings.isNotEmpty() && showWarningsPanel) {
-            WarningsCard(
-                warnings = rememberWarningTexts(state),
-                maxShown = 8,
-                onClick = { showWarningsPanel = false },
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 56.dp)
-                        .width(560.dp),
-            )
+                fun run(action: () -> Unit): () -> Unit =
+                    {
+                        open = false
+                        action()
+                    }
+                MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
+                MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
+                MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
+                MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** Rail entry: icon over a short label; a tool turns light when active, the tent panel tonal. */
+@Composable
+private fun RailButton(
+    icon: DrawableResource,
+    label: StringResource,
+    selected: Boolean,
+    panel: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val container =
+        when {
+            !selected -> Color.Transparent
+            panel -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.inverseSurface
+        }
+    val content =
+        when {
+            !selected -> MaterialTheme.colorScheme.onSurfaceVariant
+            panel -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.inverseOnSurface
+        }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(width = 60.dp, height = 58.dp).semantics { this.selected = selected },
+        shape = MaterialTheme.shapes.small,
+        color = container,
+        contentColor = content,
+    ) {
+        Column(
+            modifier = Modifier.heightIn(min = 58.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(painterResource(icon), null, modifier = Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }

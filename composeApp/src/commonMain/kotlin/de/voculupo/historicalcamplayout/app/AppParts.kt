@@ -1,0 +1,422 @@
+package de.voculupo.historicalcamplayout.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.PlannerToolMode
+import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.assetDisplayLabel
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.presetDisplayName
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.apply_area
+import lagerplaner.composeapp.generated.resources.block_zone_hint
+import lagerplaner.composeapp.generated.resources.cancel
+import lagerplaner.composeapp.generated.resources.clear_block_zones
+import lagerplaner.composeapp.generated.resources.copy_suffix
+import lagerplaner.composeapp.generated.resources.delete
+import lagerplaner.composeapp.generated.resources.duplicate
+import lagerplaner.composeapp.generated.resources.edit_selection
+import lagerplaner.composeapp.generated.resources.finish_tool
+import lagerplaner.composeapp.generated.resources.height_m
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
+import lagerplaner.composeapp.generated.resources.ic_copy
+import lagerplaner.composeapp.generated.resources.ic_delete
+import lagerplaner.composeapp.generated.resources.ic_edit
+import lagerplaner.composeapp.generated.resources.ic_lock
+import lagerplaner.composeapp.generated.resources.ic_lock_open
+import lagerplaner.composeapp.generated.resources.ic_rotate_left
+import lagerplaner.composeapp.generated.resources.ic_rotate_right
+import lagerplaner.composeapp.generated.resources.label_names
+import lagerplaner.composeapp.generated.resources.label_numbers
+import lagerplaner.composeapp.generated.resources.lock
+import lagerplaner.composeapp.generated.resources.measure_hint
+import lagerplaner.composeapp.generated.resources.measurement
+import lagerplaner.composeapp.generated.resources.project_name
+import lagerplaner.composeapp.generated.resources.reset
+import lagerplaner.composeapp.generated.resources.reset_confirm_text
+import lagerplaner.composeapp.generated.resources.reset_confirm_title
+import lagerplaner.composeapp.generated.resources.rotate_left
+import lagerplaner.composeapp.generated.resources.rotate_right
+import lagerplaner.composeapp.generated.resources.selection_title
+import lagerplaner.composeapp.generated.resources.status_ok
+import lagerplaner.composeapp.generated.resources.status_warnings
+import lagerplaner.composeapp.generated.resources.terrain
+import lagerplaner.composeapp.generated.resources.unlock
+import lagerplaner.composeapp.generated.resources.width_m
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Floating surface for bars and pills over the plan: tonal, no border, soft shadow. */
+@Composable
+internal fun FloatingSurface(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 6.dp,
+        content = content,
+    )
+}
+
+/** "All good" or the warning count; opens the warning list. */
+@Composable
+internal fun StatusPill(
+    warningCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val dot = if (warningCount == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
+            Text(
+                if (warningCount == 0) stringResource(Res.string.status_ok) else stringResource(Res.string.status_warnings, warningCount),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Icon(
+                painterResource(Res.drawable.ic_chevron_right),
+                null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** While measuring or drawing a no-go zone: what to do next, the result, and a way out. */
+@Composable
+internal fun ToolHint(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val tool = state.currentTool
+    if (tool != PlannerToolMode.Measure && tool != PlannerToolMode.BlockZone) return
+    FloatingSurface(modifier = modifier.widthIn(max = 560.dp), shape = MaterialTheme.shapes.large) {
+        Row(
+            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val text =
+                if (tool == PlannerToolMode.Measure) {
+                    val start = state.measurementStart
+                    val end = state.measurementEnd
+                    if (start != null && end != null) {
+                        stringResource(Res.string.measurement, "%.2f".format(GeometryEngine.distance(start, end)))
+                    } else {
+                        stringResource(Res.string.measure_hint)
+                    }
+                } else {
+                    stringResource(Res.string.block_zone_hint)
+                }
+            Text(text, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
+            if (tool == PlannerToolMode.BlockZone && state.project.blockZones.isNotEmpty()) {
+                TextButton(onClick = viewModel::clearBlockZones) { Text(stringResource(Res.string.clear_block_zones)) }
+            }
+            FilledTonalButton(onClick = { viewModel.setTool(PlannerToolMode.Select) }) { Text(stringResource(Res.string.finish_tool)) }
+        }
+    }
+}
+
+/** Reset drops the undo history too, so it asks first. */
+@Composable
+internal fun ResetProjectDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.reset_confirm_title)) },
+        text = { Text(stringResource(Res.string.reset_confirm_text)) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+            ) { Text(stringResource(Res.string.reset)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+/** Project name and site size; the name is applied on Enter or when the field loses focus. */
+@Composable
+internal fun ProjectFields(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    var nameInput by remember(state.project.name) { mutableStateOf(state.project.name) }
+    var widthInput by remember(state.project.parcel.widthMeters) {
+        mutableStateOf(
+            state.project.parcel.widthMeters
+                .toString(),
+        )
+    }
+    var heightInput by remember(state.project.parcel.heightMeters) {
+        mutableStateOf(
+            state.project.parcel.heightMeters
+                .toString(),
+        )
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = nameInput,
+            onValueChange = { nameInput = it },
+            singleLine = true,
+            label = { Text(stringResource(Res.string.project_name)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { viewModel.setProjectName(nameInput) }),
+            modifier =
+                Modifier.fillMaxWidth().onFocusChanged {
+                    if (!it.isFocused && nameInput != state.project.name) viewModel.setProjectName(nameInput)
+                },
+        )
+        Text(stringResource(Res.string.terrain), style = MaterialTheme.typography.titleMedium)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = widthInput,
+                onValueChange = { widthInput = it },
+                singleLine = true,
+                label = { Text(stringResource(Res.string.width_m)) },
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = heightInput,
+                onValueChange = { heightInput = it },
+                singleLine = true,
+                label = { Text(stringResource(Res.string.height_m)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        FilledTonalButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                val w = widthInput.replace(',', '.').toFloatOrNull()
+                val h = heightInput.replace(',', '.').toFloatOrNull()
+                if (w != null && h != null) viewModel.updateParcel(w, h)
+            },
+        ) { Text(stringResource(Res.string.apply_area)) }
+    }
+}
+
+/** A full-width menu row with an icon, 52 dp high. */
+@Composable
+internal fun MenuRow(
+    icon: DrawableResource,
+    label: StringResource,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().height(52.dp),
+        shape = MaterialTheme.shapes.small,
+        color = Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val color = if (tint == Color.Unspecified) LocalContentColor.current else tint
+            Icon(
+                painterResource(icon),
+                null,
+                tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint,
+            )
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = color)
+        }
+    }
+}
+
+/** Small caps heading inside a menu. */
+@Composable
+internal fun MenuHeading(label: StringResource) {
+    Text(
+        stringResource(label).uppercase(),
+        modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Rotate, duplicate, lock, edit and delete for the selection; icon buttons of 48 dp. */
+@Composable
+internal fun SelectionActions(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+) {
+    val copySuffix = stringResource(Res.string.copy_suffix)
+    val allLocked = state.selectionAllLocked
+
+    fun rotate(degrees: Float) {
+        viewModel.rotateSelected(degrees)
+        viewModel.commitHistory()
+    }
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ActionButton(Res.drawable.ic_rotate_left, Res.string.rotate_left) { rotate(-ROTATE_STEP_DEG) }
+        ActionButton(Res.drawable.ic_rotate_right, Res.string.rotate_right) { rotate(ROTATE_STEP_DEG) }
+        ActionButton(Res.drawable.ic_copy, Res.string.duplicate) { viewModel.duplicateSelection(copySuffix) }
+        ActionButton(
+            if (allLocked) Res.drawable.ic_lock else Res.drawable.ic_lock_open,
+            if (allLocked) Res.string.unlock else Res.string.lock,
+            highlighted = allLocked,
+            onClick = viewModel::toggleLockSelected,
+        )
+        if (onEdit != null) ActionButton(Res.drawable.ic_edit, Res.string.edit_selection, onClick = onEdit)
+        ActionButton(Res.drawable.ic_delete, Res.string.delete, danger = true, onClick = onDelete)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ActionButton(
+    icon: DrawableResource,
+    label: StringResource,
+    highlighted: Boolean = false,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.weight(1f).height(48.dp),
+        colors =
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor =
+                    if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
+        Icon(painterResource(icon), stringResource(label))
+    }
+}
+
+/** Phone card above the navigation while something is selected: what it is, and the quick actions. */
+@Composable
+internal fun SelectionCard(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selected = state.selectedAssets
+    val first = selected.firstOrNull() ?: return
+    val preset = state.presets.firstOrNull { it.id == first.presetId }
+    FloatingSurface(modifier = modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(onClick = onEdit, color = Color.Transparent, shape = MaterialTheme.shapes.small) {
+                Row(modifier = Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val title =
+                            if (selected.size > 1) {
+                                stringResource(Res.string.selection_title, selected.size)
+                            } else {
+                                preset?.let { assetDisplayLabel(first, presetDisplayName(it)) } ?: first.label
+                            }
+                        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (selected.size == 1 && preset != null) {
+                            Text(
+                                "${"%.1f".format(
+                                    preset.widthMeters,
+                                )} × ${"%.1f".format(preset.heightMeters)} m · ${first.rotationDeg.toInt()}°",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SelectionActions(state, viewModel, onDelete = onDelete)
+        }
+    }
+}
+
+/** Numbers or names on the plan. */
+@Composable
+internal fun LabelModeToggle(
+    showNames: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
+        listOf(false to Res.string.label_numbers, true to Res.string.label_names).forEachIndexed { i, (names, label) ->
+            SegmentedButton(
+                selected = showNames == names,
+                onClick = { onChange(names) },
+                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                icon = {},
+                label = { Text(stringResource(label), maxLines = 1) },
+                modifier = Modifier.heightIn(min = 40.dp),
+            )
+        }
+    }
+}
