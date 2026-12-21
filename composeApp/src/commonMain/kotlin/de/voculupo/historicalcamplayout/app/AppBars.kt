@@ -1,9 +1,5 @@
 package de.voculupo.historicalcamplayout.app
 
-import lagerplaner.composeapp.generated.resources.warning_hint_legend
-import lagerplaner.composeapp.generated.resources.got_it
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,11 +11,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +28,9 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.isError
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.camps_back
+import lagerplaner.composeapp.generated.resources.got_it
+import lagerplaner.composeapp.generated.resources.ic_arrow_back
 import lagerplaner.composeapp.generated.resources.ic_dark_mode
 import lagerplaner.composeapp.generated.resources.ic_error
 import lagerplaner.composeapp.generated.resources.ic_light_mode
@@ -40,6 +41,7 @@ import lagerplaner.composeapp.generated.resources.more_count
 import lagerplaner.composeapp.generated.resources.redo
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.undo
+import lagerplaner.composeapp.generated.resources.warning_hint_legend
 import lagerplaner.composeapp.generated.resources.warnings_title
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -57,6 +59,14 @@ internal fun RowScope.UndoRedoButtons(
     }
     IconButton(onClick = viewModel::redo, enabled = state.canRedo) {
         Icon(painterResource(Res.drawable.ic_redo), stringResource(Res.string.redo))
+    }
+}
+
+/** Leaves the plan for the overview of all camps. */
+@Composable
+internal fun CampsButton(viewModel: PlannerViewModel) {
+    IconButton(onClick = viewModel::showCamps) {
+        Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.camps_back))
     }
 }
 

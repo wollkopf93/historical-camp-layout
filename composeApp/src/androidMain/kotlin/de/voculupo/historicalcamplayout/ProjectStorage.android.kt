@@ -13,7 +13,9 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.OutputStream
 
+/** The one project of versions before the camp overview; see [CampFiles]. */
 private const val PROJECT_FILE = "historical_camp_project.json"
+private const val CAMPS_DIR = "camps"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val INVENTORY_FILE = "historical_camp_inventory.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
@@ -75,14 +77,16 @@ actual object ProjectStorageProvider {
 private class AndroidProjectStorage : ProjectStorage {
     private fun baseDir(): File? = AndroidContextHolder.appContext?.filesDir
 
+    private fun camps(): CampFiles? = baseDir()?.let { CampFiles(File(it, CAMPS_DIR), File(it, PROJECT_FILE)) }
+
     override fun saveProject(project: PlannerProject) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, PROJECT_FILE), PlannerJson.json.encodeToString(project))
+        camps()?.save(project)
     }
 
-    override fun loadProject(): PlannerProject? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, PROJECT_FILE)) { PlannerJson.json.decodeFromString<PlannerProject>(it) }
+    override fun loadProjects(): List<PlannerProject> = camps()?.load().orEmpty()
+
+    override fun deleteProject(id: String) {
+        camps()?.delete(id)
     }
 
     override fun exportProjectFile(project: PlannerProject) {

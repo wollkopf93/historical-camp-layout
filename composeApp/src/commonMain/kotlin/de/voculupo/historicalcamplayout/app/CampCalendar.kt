@@ -1,0 +1,322 @@
+package de.voculupo.historicalcamplayout.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CalendarBar
+import de.voculupo.historicalcamplayout.CalendarWeek
+import de.voculupo.historicalcamplayout.CampSchedule
+import de.voculupo.historicalcamplayout.PlannerProject
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.camp_draft
+import lagerplaner.composeapp.generated.resources.camp_settled
+import lagerplaner.composeapp.generated.resources.camps_month_empty
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
+import lagerplaner.composeapp.generated.resources.months
+import lagerplaner.composeapp.generated.resources.weekdays
+import lagerplaner.composeapp.generated.resources.year_next
+import lagerplaner.composeapp.generated.resources.year_previous
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
+
+private val BarHeight = 28.dp
+
+/** Drafts are dashed everywhere, settled camps are filled. */
+internal fun Modifier.dashedBorder(color: Color): Modifier =
+    drawBehind {
+        val stroke = 1.5.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(size.height / 2),
+            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+        )
+    }
+
+/** A year at a glance, and the camps of one month as bars; [listMonth] repeats them below as larger targets. */
+@Composable
+internal fun CampCalendar(
+    camps: List<PlannerProject>,
+    today: LocalDate,
+    onOpen: (id: String) -> Unit,
+    listMonth: Boolean,
+) {
+    // Opens where the next camp is, not on an empty month.
+    val start = remember { CampSchedule.overview(camps, today).next?.startDate ?: today }
+    var year by rememberSaveable { mutableStateOf(start.year) }
+    var month by rememberSaveable { mutableStateOf(start.month.ordinal + 1) }
+    val firstOfMonth = LocalDate(year, month, 1)
+    val monthNames = stringArrayResource(Res.array.months)
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { year-- }) {
+                Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.year_previous), Modifier.rotate(180f))
+            }
+            Text(
+                year.toString(),
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { year++ }) {
+                Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.year_next))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (row in (1..12).chunked(if (listMonth) 6 else 12)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { m ->
+                        val first = LocalDate(year, m, 1)
+                        MonthButton(
+                            name = monthNames.name(first),
+                            camps = CampSchedule.inMonth(camps, first),
+                            selected = m == month,
+                            onClick = { month = m },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
+                Text(
+                    "${monthNames.name(firstOfMonth)} $year",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
+                )
+                Row(modifier = Modifier.padding(bottom = 4.dp)) {
+                    stringArrayResource(Res.array.weekdays).forEach {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Week(week, month, today, onOpen, minHeight = if (listMonth) 60.dp else 92.dp)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Legend()
+            }
+        }
+        if (listMonth) MonthList(CampSchedule.inMonth(camps, firstOfMonth), onOpen)
+    }
+}
+
+@Composable
+private fun MonthButton(
+    name: String,
+    camps: List<PlannerProject>,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier =
+            modifier.height(48.dp).semantics {
+                this.selected = selected
+                contentDescription = name
+            },
+        shape = MaterialTheme.shapes.extraSmall,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(name.take(3), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Row(modifier = Modifier.height(9.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Four dots are "many"; more don't fit a phone.
+                camps.take(4).forEach { Dot(it.isDraft) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dot(draft: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(7.dp).then(if (draft) Modifier.border(1.5.dp, color, CircleShape) else Modifier.background(color, CircleShape)))
+}
+
+@Composable
+private fun Week(
+    week: CalendarWeek,
+    month: Int,
+    today: LocalDate,
+    onOpen: (id: String) -> Unit,
+    minHeight: androidx.compose.ui.unit.Dp,
+) {
+    Column(modifier = Modifier.heightIn(min = minHeight).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row {
+            for (i in 0..6) {
+                val day = week.monday.plus(i, DateTimeUnit.DAY)
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        day.day.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            when {
+                                day == today -> MaterialTheme.colorScheme.onSecondaryContainer
+                                day.month.ordinal + 1 == month -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.outline
+                            },
+                        modifier =
+                            Modifier
+                                .background(
+                                    if (day ==
+                                        today
+                                    ) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    CircleShape,
+                                ).padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+        week.bars.groupBy { it.lane }.toList().sortedBy { it.first }.forEach { (_, bars) ->
+            Row(modifier = Modifier.height(BarHeight)) {
+                var column = 0
+                bars.forEach { bar ->
+                    if (bar.firstColumn > column) Spacer(Modifier.weight((bar.firstColumn - column).toFloat()))
+                    Bar(bar, { onOpen(bar.camp.id) }, Modifier.weight((bar.lastColumn - bar.firstColumn + 1).toFloat()))
+                    column = bar.lastColumn + 1
+                }
+                if (column < 7) Spacer(Modifier.weight((7 - column).toFloat()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Bar(
+    bar: CalendarBar,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val left = if (bar.begins) BarHeight / 2 else 0.dp
+    val right = if (bar.ends) BarHeight / 2 else 0.dp
+    val shape = RoundedCornerShape(topStart = left, bottomStart = left, topEnd = right, bottomEnd = right)
+    val color = MaterialTheme.colorScheme.primary
+    Box(
+        modifier =
+            modifier
+                .padding(horizontal = 1.dp)
+                .height(BarHeight)
+                .clip(shape)
+                .clickable(onClick = onClick)
+                .then(if (bar.camp.isDraft) Modifier.dashedBorder(color) else Modifier.background(color))
+                .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            bar.camp.name,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (bar.camp.isDraft) color else MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Legend() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(modifier = Modifier.padding(start = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(
+            Res.string.camp_settled to Modifier.background(color, CircleShape),
+            Res.string.camp_draft to Modifier.dashedBorder(color),
+        ).forEach { (label, look) ->
+            Box(Modifier.size(width = 20.dp, height = 11.dp).then(look))
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, end = 18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthList(
+    camps: List<PlannerProject>,
+    onOpen: (id: String) -> Unit,
+) {
+    if (camps.isEmpty()) {
+        Text(
+            stringResource(Res.string.camps_month_empty),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+    }
+    camps.forEach { camp ->
+        Surface(
+            onClick = { onOpen(camp.id) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Text(camp.name, style = MaterialTheme.typography.titleSmall)
+                Text(campDates(camp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

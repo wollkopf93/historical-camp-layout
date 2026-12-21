@@ -47,12 +47,15 @@ import lagerplaner.composeapp.generated.resources.auto_setup
 import lagerplaner.composeapp.generated.resources.depth_m
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
+import lagerplaner.composeapp.generated.resources.ic_calendar
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.ic_warning
 import lagerplaner.composeapp.generated.resources.intro_auto
 import lagerplaner.composeapp.generated.resources.intro_auto_text
+import lagerplaner.composeapp.generated.resources.intro_camps
+import lagerplaner.composeapp.generated.resources.intro_camps_text
 import lagerplaner.composeapp.generated.resources.intro_check
 import lagerplaner.composeapp.generated.resources.intro_check_text
 import lagerplaner.composeapp.generated.resources.intro_measure
@@ -65,7 +68,7 @@ import lagerplaner.composeapp.generated.resources.intro_tents
 import lagerplaner.composeapp.generated.resources.intro_tents_text
 import lagerplaner.composeapp.generated.resources.intro_title
 import lagerplaner.composeapp.generated.resources.invalid_number
-import lagerplaner.composeapp.generated.resources.no_camp_yet
+import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.start_text
 import lagerplaner.composeapp.generated.resources.width_m
@@ -80,6 +83,7 @@ private val features: List<Triple<DrawableResource, StringResource, StringResour
         Triple(Res.drawable.ic_auto_setup, Res.string.intro_auto, Res.string.intro_auto_text),
         Triple(Res.drawable.ic_warning, Res.string.intro_check, Res.string.intro_check_text),
         Triple(Res.drawable.ic_measure, Res.string.intro_measure, Res.string.intro_measure_text),
+        Triple(Res.drawable.ic_calendar, Res.string.intro_camps, Res.string.intro_camps_text),
         Triple(Res.drawable.ic_upload, Res.string.intro_share, Res.string.intro_share_text),
     )
 
@@ -156,13 +160,15 @@ internal fun StartCard(
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(Res.string.no_camp_yet), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
             Text(
                 stringResource(Res.string.start_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             var name by remember { mutableStateOf(state.project.name) }
+            // Follows a rename in the camp's details, but not the trimming of what is being typed.
+            LaunchedEffect(state.project.name) { if (name.trim().take(80) != state.project.name) name = state.project.name }
             OutlinedTextField(
                 value = name,
                 onValueChange = {

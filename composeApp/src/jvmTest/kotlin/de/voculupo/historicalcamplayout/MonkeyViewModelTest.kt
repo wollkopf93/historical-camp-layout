@@ -280,6 +280,8 @@ class MonkeyViewModelTest {
     // Zoom is a view setting; positions are rounded to 1 mm so float noise from re-clamping doesn't count.
     private fun PlannerProject.withoutZoom() =
         copy(
+            // An untouched new camp isn't saved, so a restart gives it another id.
+            id = "",
             pixelsPerMeter = 0f,
             assets =
                 assets.map {
@@ -296,7 +298,7 @@ class MonkeyViewModelTest {
         val run = Run(seed)
         val storage = InMemoryStorage()
         val vm = PlannerViewModel(storage)
-        val start = vm.uiState.value.project
+        var start = vm.uiState.value.project
         val problems = mutableListOf<String>()
         repeat(steps) { i ->
             val what =
@@ -307,6 +309,8 @@ class MonkeyViewModelTest {
                     return problems.map { "seed $seed: $it\n    steps: ${run.log.takeLast(8)}" }
                 }
             run.log += what
+            // Reset starts a new history and keeps the camp's name.
+            if (what == "reset") start = vm.uiState.value.project
             saneStateProblems(vm.uiState.value).forEach { problems += "after step $i ($what): $it" }
             if (problems.isNotEmpty()) return problems.map { "seed $seed: $it\n    steps: ${run.log.takeLast(8)}" }
         }

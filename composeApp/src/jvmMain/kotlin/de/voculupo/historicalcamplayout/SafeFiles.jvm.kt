@@ -3,6 +3,7 @@ package de.voculupo.historicalcamplayout
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 // Same code as SafeFiles.android.kt: both platforms use java.io, but the default KMP hierarchy has no
 // shared android+jvm source set. Keep the two copies identical.
@@ -44,5 +45,47 @@ internal object SafeFiles {
         return runCatching { parse(backup.readText()) }.getOrNull()
     }
 
+    @Synchronized
+    fun delete(file: File) {
+        file.delete()
+        backupOf(file).delete()
+    }
+
     private fun backupOf(file: File) = File(file.absoluteFile.parentFile, "${file.name}.bak")
+}
+
+/**
+ * One file per camp in [dir]. [legacy] is the single project of earlier versions: it is copied in once and left
+ * where it is; the marker file keeps it from coming back after the user deletes that camp.
+ */
+internal class CampFiles(
+    private val dir: File,
+    private val legacy: File,
+) {
+    fun load(): List<PlannerProject> {
+        val marker = File(legacy.absoluteFile.parentFile, "${legacy.name}.migrated")
+        if (!marker.exists()) {
+            SafeFiles.read(legacy) { PlannerJson.json.decodeFromString<PlannerProject>(it) }?.let {
+                save(it.copy(id = UUID.randomUUID().toString()))
+                marker.createNewFile()
+            }
+        }
+        // A camp whose file was lost mid-write is still there as its backup.
+        val names =
+            dir
+                .list()
+                .orEmpty()
+                .map { it.removeSuffix(".bak") }
+                .filter { it.endsWith(".json") }
+                .distinct()
+        return names.mapNotNull { name ->
+            SafeFiles
+                .read(File(dir, name)) { PlannerJson.json.decodeFromString<PlannerProject>(it) }
+                ?.copy(id = name.removeSuffix(".json"))
+        }
+    }
+
+    fun save(project: PlannerProject) = SafeFiles.write(File(dir, "${project.id}.json"), PlannerJson.json.encodeToString(project))
+
+    fun delete(id: String) = SafeFiles.delete(File(dir, "$id.json"))
 }

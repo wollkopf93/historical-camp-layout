@@ -58,12 +58,14 @@ import de.voculupo.historicalcamplayout.rememberWarningTexts
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
+import lagerplaner.composeapp.generated.resources.camp_edit
 import lagerplaner.composeapp.generated.resources.deleted_snack
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_download
+import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_measure
@@ -154,12 +156,7 @@ internal fun ExpandedLayout(
             // Top left: project menu, undo and redo.
             FloatingSurface(modifier = Modifier.align(Alignment.TopStart)) {
                 Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painterResource(Res.drawable.ic_tent),
-                        null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 10.dp, end = 2.dp).size(22.dp),
-                    )
+                    CampsButton(viewModel)
                     ProjectMenu(state, viewModel, actions, onReset = { confirmReset = true })
                     UndoRedoButtons(state, viewModel)
                 }
@@ -271,6 +268,13 @@ internal fun ExpandedLayout(
                     }
                 }
             }
+            if (state.project.notes.isNotBlank() && state.selectedAssetIds.isEmpty()) {
+                NotesCard(
+                    state.project.notes,
+                    actions.onEditCamp,
+                    Modifier.align(Alignment.BottomEnd).padding(bottom = 60.dp).widthIn(max = 300.dp),
+                )
+            }
             FloatingSurface(modifier = Modifier.align(Alignment.BottomEnd)) {
                 Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val zoomOut = stringResource(Res.string.zoom_out)
@@ -326,6 +330,7 @@ private fun ProjectMenu(
                         open = false
                         action()
                     }
+                MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
                 MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))

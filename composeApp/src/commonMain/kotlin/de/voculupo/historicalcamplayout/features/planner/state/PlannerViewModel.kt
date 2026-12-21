@@ -7,13 +7,13 @@ import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.OnboardingHint
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
-import de.voculupo.historicalcamplayout.OnboardingHint
 import de.voculupo.historicalcamplayout.ProjectStorage
 import de.voculupo.historicalcamplayout.ProjectStorageProvider
 import de.voculupo.historicalcamplayout.SpacingRules
@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -51,6 +52,8 @@ class PlannerViewModel(
     private val storage: ProjectStorage = ProjectStorageProvider.create(),
 ) : ViewModel() {
     private val history = UndoHistory()
+
+    @Volatile private var lastDeletedId: String? = null
     private val _uiState = MutableStateFlow(PlannerUiState())
     val uiState: StateFlow<PlannerUiState> = _uiState.asStateFlow()
 
@@ -58,14 +61,18 @@ class PlannerViewModel(
 
     init {
         val presets = PlannerDomainOps.mergePresets(storage.loadInventory(), defaultPresets())
-        val project = storage.loadProject()?.let { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) } ?: PlannerProject()
+        val camps = storage.loadProjects().map { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) }
+        // One camp opens right away; with several the user picks.
+        val project = camps.singleOrNull() ?: PlannerProject(id = newId())
         val seen = storage.loadSeenHints().orEmpty()
         _uiState.update {
             it.copy(
                 presets = presets,
                 project = project,
+                camps = camps,
+                showCamps = camps.size > 1,
                 // Someone who already has tents on the plan needs no welcome.
-                showIntro = OnboardingHint.INTRO !in seen && project.assets.isEmpty(),
+                showIntro = OnboardingHint.INTRO !in seen && camps.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
             )
         }
@@ -78,7 +85,7 @@ class PlannerViewModel(
                 .distinctUntilChanged { old, new -> sameIgnoringZoom(old, new) }
                 .drop(1)
                 .debounce(AUTO_SAVE_DELAY_MS)
-                .collect { storage.saveProject(it) }
+                .collect { saveProject() }
         }
     }
 
@@ -261,10 +268,16 @@ class PlannerViewModel(
     /** Spacing rules for the warnings; the stored auto setup follows so reopening it shows the same gaps. */
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
 
+    /** Empties the plan; the camp keeps its name, date and notes. */
     fun resetProject() {
+        val camp = _uiState.value.project
+        show(PlannerProject(id = camp.id).withDetails(camp))
+    }
+
+    private fun show(project: PlannerProject) {
         _uiState.update {
             it.copy(
-                project = PlannerProject(),
+                project = project,
                 startCardDismissed = false,
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
@@ -279,21 +292,106 @@ class PlannerViewModel(
         resetHistory(_uiState.value.project)
     }
 
+    /** Saves the open camp; a new one only once there is something in it. */
     fun saveProject() {
-        storage.saveProject(_uiState.value.project)
+        val state = _uiState.value
+        val untouched = state.project.copy(id = "", pixelsPerMeter = DEFAULT_PIXELS_PER_METER) == PlannerProject()
+        if (untouched && state.camps.none { it.id == state.project.id }) return
+        store(state.project)
     }
+
+    private fun store(camp: PlannerProject) {
+        storage.saveProject(camp)
+        // An autosave that was already running must not bring a deleted camp back.
+        if (camp.id == lastDeletedId) return storage.deleteProject(camp.id)
+        _uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == camp.id } + camp) }
+    }
+
+    // --- Camps
+
+    fun showCamps() {
+        saveProject()
+        _uiState.update { it.copy(showCamps = true, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+    }
+
+    fun openCamp(id: String) {
+        saveProject()
+        val state = _uiState.value
+        // The open camp keeps its undo steps.
+        if (id != state.project.id) show(state.camps.firstOrNull { it.id == id } ?: return)
+        _uiState.update { it.copy(showCamps = false) }
+    }
+
+    /** Name, place, dates, draft and notes of [details]; an empty id creates a camp and opens it. */
+    fun saveCampDetails(details: PlannerProject) {
+        val state = _uiState.value
+        val clean =
+            details.copy(
+                name =
+                    details.name.trim().take(80).ifBlank {
+                        PlannerProject().name
+                    },
+                place = details.place.trim(),
+                notes = details.notes.trim(),
+            )
+        when (clean.id) {
+            "" -> {
+                saveProject()
+                val camp = PlannerProject(id = newId()).withDetails(clean)
+                store(camp)
+                openCamp(camp.id)
+            }
+
+            state.project.id -> {
+                mutateProject { withDetails(clean) }
+                store(_uiState.value.project)
+            }
+
+            else -> {
+                state.camps.firstOrNull { it.id == clean.id }?.let { store(it.withDetails(clean)) }
+            }
+        }
+    }
+
+    /** The copy is next year's camp: same plan and notes, no date yet. */
+    fun duplicateCamp(
+        id: String,
+        copySuffix: String,
+    ) {
+        val camp = _uiState.value.camps.firstOrNull { it.id == id } ?: return
+        store(camp.copy(id = newId(), name = "${camp.name} $copySuffix", startDate = null, endDate = null, draft = true))
+    }
+
+    fun deleteCamp(id: String) {
+        lastDeletedId = id
+        _uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == id }) }
+        if (id == _uiState.value.project.id) show(PlannerProject(id = newId()))
+        storage.deleteProject(id)
+    }
+
+    private fun PlannerProject.withDetails(from: PlannerProject) =
+        copy(
+            name = from.name,
+            place = from.place,
+            startDate = from.startDate,
+            endDate = from.endDate,
+            draft = from.draft,
+            notes = from.notes,
+        )
 
     fun exportProjectFile() {
         storage.exportProjectFile(_uiState.value.project)
     }
 
-    /** Opens the platform's file picker; an unreadable file sets [PlannerUiState.importFailed]. */
+    /** Adds the camp in a file the user picks and opens it; an unreadable file sets [PlannerUiState.importFailed]. */
     fun importProjectFile() {
         storage.importProjectFile { imported ->
             if (imported == null) return@importProjectFile _uiState.update { it.copy(importFailed = true) }
-            val project = PlannerDomainOps.sanitized(imported, presetsById)
-            _uiState.update { it.copy(project = project, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
-            resetHistory(project)
+            saveProject()
+            // A new id: the file may be an export of a camp that is still here.
+            val camp = PlannerDomainOps.sanitized(imported, presetsById).copy(id = newId())
+            store(camp)
+            openCamp(camp.id)
         }
     }
 

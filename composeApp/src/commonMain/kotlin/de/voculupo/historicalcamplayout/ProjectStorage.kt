@@ -11,9 +11,13 @@ object OnboardingHint {
 }
 
 interface ProjectStorage {
+    /** Creates or replaces the camp with this [PlannerProject.id]. */
     fun saveProject(project: PlannerProject)
 
-    fun loadProject(): PlannerProject?
+    /** Every saved camp, in no particular order. */
+    fun loadProjects(): List<PlannerProject>
+
+    fun deleteProject(id: String)
 
     fun exportProjectFile(project: PlannerProject)
 

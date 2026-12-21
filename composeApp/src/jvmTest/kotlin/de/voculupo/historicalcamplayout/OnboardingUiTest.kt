@@ -2,8 +2,12 @@ package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.App
@@ -28,15 +32,35 @@ class OnboardingUiTest {
             setContent { App(viewModel = vm) }
             onNodeWithText("Welcome to Lagerplaner").assertIsDisplayed()
             onNodeWithText("Get started").performClick()
-            onNodeWithText("No camp yet?").assertIsDisplayed()
+            onNodeWithText("No tents yet").assertIsDisplayed()
             onNodeWithText("Width (m)").performTextReplacement("40")
             onNodeWithText("Depth (m)").performTextReplacement("")
             waitForIdle()
             assertEquals(Parcel(40f, 15f), vm.uiState.value.project.parcel)
             onNodeWithText("Add a tent").performClick()
-            onNodeWithText("No camp yet?").assertDoesNotExist()
+            onNodeWithText("No tents yet").assertDoesNotExist()
         }
         assertFalse(PlannerViewModel(storage).uiState.value.showIntro, "the intro shows once")
+    }
+
+    @Test
+    fun emptyOverview_leadsToANamedCampWithTheStartCard() {
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val vm = PlannerViewModel(InMemoryStorage())
+            setContent { App(viewModel = vm) }
+            onNodeWithContentDescription("Back to my camps").performClick()
+            onNodeWithText("No camp yet").assertIsDisplayed()
+            onNodeWithText("New camp").performClick()
+            onNode(hasSetTextAction() and hasText("Name")).performTextInput("Autumn")
+            onNodeWithText("Create").performClick()
+            onNodeWithText("No tents yet").assertIsDisplayed()
+            // The details dialog renames the camp; the start card must not write the old name back.
+            vm.saveCampDetails(
+                vm.uiState.value.project
+                    .copy(name = "Winter"),
+            )
+            onNode(hasSetTextAction() and hasText("Winter")).assertIsDisplayed()
+        }
     }
 
     @Test

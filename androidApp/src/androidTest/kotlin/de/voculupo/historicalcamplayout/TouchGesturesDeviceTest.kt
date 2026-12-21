@@ -120,7 +120,9 @@ private class MemoryStorage : ProjectStorage {
         saved = project
     }
 
-    override fun loadProject(): PlannerProject? = saved
+    override fun loadProjects(): List<PlannerProject> = listOfNotNull(saved)
+
+    override fun deleteProject(id: String) = Unit
 
     override fun exportProjectFile(project: PlannerProject) = Unit
 

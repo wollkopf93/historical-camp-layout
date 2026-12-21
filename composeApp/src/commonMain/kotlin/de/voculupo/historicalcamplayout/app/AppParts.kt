@@ -4,13 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,9 +28,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,8 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -187,11 +190,27 @@ internal val PlannerUiState.showStartCard: Boolean
 internal fun ResetProjectDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+) = DangerDialog(
+    title = stringResource(Res.string.reset_confirm_title),
+    text = stringResource(Res.string.reset_confirm_text),
+    confirm = stringResource(Res.string.reset),
+    onConfirm = onConfirm,
+    onDismiss = onDismiss,
+)
+
+/** Asks before something that can't be undone; the confirm button is red. */
+@Composable
+internal fun DangerDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.reset_confirm_title)) },
-        text = { Text(stringResource(Res.string.reset_confirm_text)) },
+        title = { Text(title) },
+        text = { Text(text) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
@@ -200,7 +219,7 @@ internal fun ResetProjectDialog(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-            ) { Text(stringResource(Res.string.reset)) }
+            ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
@@ -411,16 +430,40 @@ internal fun LabelModeToggle(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier) {
-        listOf(false to Res.string.label_numbers, true to Res.string.label_names).forEachIndexed { i, (names, label) ->
-            SegmentedButton(
-                selected = showNames == names,
-                onClick = { onChange(names) },
-                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                icon = {},
-                label = { Text(stringResource(label), maxLines = 1) },
-                modifier = Modifier.heightIn(min = 40.dp),
-            )
+    PillToggle(Res.string.label_numbers, Res.string.label_names, showNames, onChange, modifier)
+}
+
+/** One of two; only the chosen side is filled, so it sits in a floating bar without an outline of its own. */
+@Composable
+internal fun PillToggle(
+    first: StringResource,
+    second: StringResource,
+    secondSelected: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.width(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        listOf(false to first, true to second).forEach { (value, label) ->
+            val selected = secondSelected == value
+            val colors = MaterialTheme.colorScheme
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                        .selectable(selected, role = Role.RadioButton, onClick = { onChange(value) })
+                        .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

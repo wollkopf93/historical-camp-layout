@@ -1,0 +1,496 @@
+package de.voculupo.historicalcamplayout.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CampSchedule
+import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.features.planner.canvas.drawAsset
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.camp_delete_text
+import lagerplaner.composeapp.generated.resources.camp_delete_title
+import lagerplaner.composeapp.generated.resources.camp_draft
+import lagerplaner.composeapp.generated.resources.camp_edit
+import lagerplaner.composeapp.generated.resources.camp_has_notes
+import lagerplaner.composeapp.generated.resources.camp_more
+import lagerplaner.composeapp.generated.resources.camp_new
+import lagerplaner.composeapp.generated.resources.camp_next_days
+import lagerplaner.composeapp.generated.resources.camp_next_today
+import lagerplaner.composeapp.generated.resources.camp_next_tomorrow
+import lagerplaner.composeapp.generated.resources.camp_no_date
+import lagerplaner.composeapp.generated.resources.camp_settle
+import lagerplaner.composeapp.generated.resources.camp_tents
+import lagerplaner.composeapp.generated.resources.camp_tents_one
+import lagerplaner.composeapp.generated.resources.camp_to_draft
+import lagerplaner.composeapp.generated.resources.camps_calendar
+import lagerplaner.composeapp.generated.resources.camps_empty
+import lagerplaner.composeapp.generated.resources.camps_empty_title
+import lagerplaner.composeapp.generated.resources.camps_list
+import lagerplaner.composeapp.generated.resources.camps_past
+import lagerplaner.composeapp.generated.resources.camps_title
+import lagerplaner.composeapp.generated.resources.camps_undated
+import lagerplaner.composeapp.generated.resources.copy_suffix
+import lagerplaner.composeapp.generated.resources.date_day
+import lagerplaner.composeapp.generated.resources.date_in_month
+import lagerplaner.composeapp.generated.resources.date_in_year
+import lagerplaner.composeapp.generated.resources.date_short
+import lagerplaner.composeapp.generated.resources.date_short_day
+import lagerplaner.composeapp.generated.resources.date_short_days
+import lagerplaner.composeapp.generated.resources.delete
+import lagerplaner.composeapp.generated.resources.duplicate
+import lagerplaner.composeapp.generated.resources.ic_add
+import lagerplaner.composeapp.generated.resources.ic_check
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
+import lagerplaner.composeapp.generated.resources.ic_copy
+import lagerplaner.composeapp.generated.resources.ic_delete
+import lagerplaner.composeapp.generated.resources.ic_download
+import lagerplaner.composeapp.generated.resources.ic_edit
+import lagerplaner.composeapp.generated.resources.ic_more
+import lagerplaner.composeapp.generated.resources.ic_tent
+import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.months
+import lagerplaner.composeapp.generated.resources.no_tents_yet
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
+
+private val WideCampsWidth = 840.dp
+
+/** All camps: list and calendar side by side, or one at a time on phones. */
+@Composable
+internal fun CampsScreen(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    today: LocalDate,
+    onEditCamp: (id: String) -> Unit,
+) {
+    val newCamp = { onEditCamp("") }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        BoxWithConstraints(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+            if (state.camps.isEmpty()) {
+                NoCamps(onNew = newCamp, onImport = viewModel::importProjectFile, modifier = Modifier.align(Alignment.Center))
+            } else if (maxWidth >= WideCampsWidth) {
+                Column(modifier = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            stringResource(Res.string.camps_title),
+                            style = MaterialTheme.typography.headlineLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::importProjectFile) { Text(stringResource(Res.string.import_file)) }
+                        Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
+                    }
+                    Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                        Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                            CampList(state, viewModel, today, onEditCamp)
+                        }
+                        Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                            CampCalendar(state.camps, today, viewModel::openCamp, listMonth = false)
+                        }
+                    }
+                }
+            } else {
+                PhoneCamps(state, viewModel, today, onEditCamp)
+                ExtendedFloatingActionButton(
+                    onClick = newCamp,
+                    icon = { Icon(painterResource(Res.drawable.ic_add), null) },
+                    text = { Text(stringResource(Res.string.camp_new)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Before the first camp there is nothing to list or to put in a calendar, only the two ways to get one. */
+@Composable
+private fun NoCamps(
+    onNew: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.widthIn(max = 400.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(painterResource(Res.drawable.ic_tent), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(stringResource(Res.string.camps_empty_title), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            stringResource(Res.string.camps_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onNew, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(stringResource(Res.string.camp_new))
+        }
+        TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(Res.string.import_file))
+        }
+    }
+}
+
+@Composable
+private fun PhoneCamps(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    today: LocalDate,
+    onEditCamp: (id: String) -> Unit,
+) {
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(modifier = Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.camps_title),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            IconButton(onClick = viewModel::importProjectFile) {
+                Icon(painterResource(Res.drawable.ic_download), stringResource(Res.string.import_file))
+            }
+        }
+        Surface(modifier = Modifier.padding(vertical = 10.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+            PillToggle(
+                Res.string.camps_list,
+                Res.string.camps_calendar,
+                secondSelected = calendar,
+                onChange = { calendar = it },
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
+            )
+        }
+        // The space at the end keeps the last row clear of the floating button.
+        Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+            if (calendar) {
+                CampCalendar(state.camps, today, viewModel::openCamp, listMonth = true)
+            } else {
+                CampList(state, viewModel, today, onEditCamp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampList(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    today: LocalDate,
+    onEditCamp: (id: String) -> Unit,
+) {
+    val overview = remember(state.camps, today) { CampSchedule.overview(state.camps, today) }
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<PlannerProject?>(null) }
+    val group: @Composable (List<PlannerProject>, Boolean) -> Unit = { camps, withYear ->
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column {
+                camps.forEachIndexed { i, camp ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    CampRow(camp, withYear, viewModel, onEdit = { onEditCamp(camp.id) }, onDelete = { deleting = camp })
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        overview.next?.let { NextCampCard(it, state.presets, today) { viewModel.openCamp(it.id) } }
+        overview.years.forEach { (year, camps) ->
+            GroupHeading(year.toString(), camps.size)
+            group(camps, false)
+        }
+        if (overview.undated.isNotEmpty()) {
+            GroupHeading(stringResource(Res.string.camps_undated), overview.undated.size)
+            group(overview.undated, false)
+        }
+        if (overview.past.isNotEmpty()) {
+            GroupHeading(stringResource(Res.string.camps_past), overview.past.size, open = showPast) { showPast = !showPast }
+            if (showPast) group(overview.past, true)
+        }
+    }
+    deleting?.let { camp ->
+        DangerDialog(
+            title = stringResource(Res.string.camp_delete_title, camp.name),
+            text = stringResource(Res.string.camp_delete_text),
+            confirm = stringResource(Res.string.delete),
+            onConfirm = {
+                deleting = null
+                viewModel.deleteCamp(camp.id)
+            },
+            onDismiss = { deleting = null },
+        )
+    }
+}
+
+/** With [onToggle] the heading folds its group. */
+@Composable
+private fun GroupHeading(
+    title: String,
+    count: Int,
+    open: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onToggle != null) {
+            Icon(
+                painterResource(Res.drawable.ic_chevron_right),
+                null,
+                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(if (open) 270f else 90f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextCampCard(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+    today: LocalDate,
+    onOpen: () -> Unit,
+) {
+    val days = today.daysUntil(camp.startDate!!)
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlanPreview(camp, presets, Modifier.size(width = 112.dp, height = 96.dp))
+            Column(modifier = Modifier.padding(start = 16.dp)) {
+                Text(
+                    when {
+                        days <= 0 -> stringResource(Res.string.camp_next_today)
+                        days == 1 -> stringResource(Res.string.camp_next_tomorrow)
+                        else -> stringResource(Res.string.camp_next_days, days)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(camp.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(campDates(camp), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    campFacts(camp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampRow(
+    camp: PlannerProject,
+    withYear: Boolean,
+    viewModel: PlannerViewModel,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.clickable { viewModel.openCamp(camp.id) }.heightIn(min = 60.dp).padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShortDates(camp, Modifier.width(76.dp))
+        Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(camp.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(camp.startDate?.year?.takeIf { withYear }, campFacts(camp)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (camp.isDraft) {
+            Text(
+                stringResource(Res.string.camp_draft),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.dashedBorder(MaterialTheme.colorScheme.primary).padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+        }
+        Box {
+            var menu by remember { mutableStateOf(false) }
+            val copySuffix = stringResource(Res.string.copy_suffix)
+
+            fun run(action: () -> Unit): () -> Unit =
+                {
+                    menu = false
+                    action()
+                }
+            IconButton(onClick = { menu = true }) {
+                Icon(
+                    painterResource(Res.drawable.ic_more),
+                    stringResource(Res.string.camp_more, camp.name),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
+                Column(modifier = Modifier.width(260.dp)) {
+                    MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
+                    MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
+                    if (camp.startDate != null) {
+                        MenuRow(
+                            Res.drawable.ic_check,
+                            if (camp.draft) Res.string.camp_settle else Res.string.camp_to_draft,
+                            run { viewModel.saveCampDetails(camp.copy(draft = !camp.draft)) },
+                        )
+                    }
+                    MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+/** Days over the month; a camp across two months shows its first and last day. */
+@Composable
+private fun ShortDates(
+    camp: PlannerProject,
+    modifier: Modifier = Modifier,
+) {
+    val months = stringArrayResource(Res.array.months)
+    val start = camp.startDate
+    val end = camp.lastDay
+
+    @Composable
+    fun short(date: LocalDate) = stringResource(Res.string.date_short, date.day, months.name(date).take(3))
+    val (top, bottom) =
+        when {
+            start == null || end == null -> "–" to ""
+            start == end -> stringResource(Res.string.date_short_day, start.day) to months.name(start)
+            start.month == end.month -> stringResource(Res.string.date_short_days, start.day, end.day) to months.name(start)
+            else -> short(start) to "– " + short(end)
+        }
+    Column(modifier = modifier) {
+        Text(top, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        if (bottom.isNotEmpty()) {
+            Text(bottom, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+/** Empty while the resource is still loading (first frame). */
+internal fun List<String>.name(date: LocalDate) = getOrElse(date.month.ordinal) { "" }
+
+/** "6.–9. Mai 2027", or that there is no date yet. */
+@Composable
+internal fun campDates(camp: PlannerProject): String = campDates(camp.startDate, camp.lastDay)
+
+@Composable
+internal fun campDates(
+    start: LocalDate?,
+    end: LocalDate?,
+): String {
+    val months = stringArrayResource(Res.array.months)
+    if (start == null || end == null) return stringResource(Res.string.camp_no_date)
+
+    @Composable
+    fun day(date: LocalDate) = stringResource(Res.string.date_day, date.day, months.name(date), date.year)
+    return when {
+        start == end -> day(start)
+        start.year != end.year -> day(start) + " – " + day(end)
+        start.month == end.month -> stringResource(Res.string.date_in_month, start.day, end.day, months.name(start), start.year)
+        else -> stringResource(Res.string.date_in_year, start.day, months.name(start), end.day, months.name(end), end.year)
+    }
+}
+
+@Composable
+private fun campFacts(camp: PlannerProject): String {
+    val count = camp.assets.size
+    return listOfNotNull(
+        camp.place.ifBlank { null },
+        when (count) {
+            0 -> stringResource(Res.string.no_tents_yet)
+            1 -> stringResource(Res.string.camp_tents_one)
+            else -> stringResource(Res.string.camp_tents, count)
+        },
+        if (camp.notes.isBlank()) null else stringResource(Res.string.camp_has_notes),
+    ).joinToString(" · ")
+}
+
+/** The site with its tents, too small for labels. */
+@Composable
+private fun PlanPreview(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+    modifier: Modifier = Modifier,
+) {
+    val presetsById = remember(presets) { presets.associateBy { it.id } }
+    Canvas(modifier = modifier.clip(MaterialTheme.shapes.small).background(Color(0xFF4E6B3A))) {
+        val pad = 8.dp.toPx()
+        val ppm = minOf((size.width - 2 * pad) / camp.parcel.widthMeters, (size.height - 2 * pad) / camp.parcel.heightMeters)
+        val site = Size(camp.parcel.widthMeters * ppm, camp.parcel.heightMeters * ppm)
+        val origin = Offset((size.width - site.width) / 2, (size.height - site.height) / 2)
+        drawRect(Color(0xCCF4EBD0), origin, site, style = Stroke(1.dp.toPx()))
+        camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
+            val preset = presetsById[asset.presetId] ?: return@forEach
+            drawAsset(asset.copy(showRopes = false), preset, ppm, false, false, false, origin, null, emptySet())
+        }
+    }
+}

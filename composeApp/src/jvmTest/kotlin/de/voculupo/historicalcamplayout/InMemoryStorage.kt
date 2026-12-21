@@ -1,18 +1,28 @@
 package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.graphics.ImageBitmap
+import java.util.concurrent.ConcurrentHashMap
 
 /** Test double for [ProjectStorage]: keeps the "saved" project in memory so a second ViewModel can reload it. */
 class InMemoryStorage : ProjectStorage {
+    val camps = ConcurrentHashMap<String, PlannerProject>()
+
+    /** The camp saved last. */
     @Volatile var saved: PlannerProject? = null
-    var saveCount = 0
+        set(value) {
+            field = value
+            if (value != null) camps[value.id] = value
+        }
 
     override fun saveProject(project: PlannerProject) {
         saved = project
-        saveCount++
     }
 
-    override fun loadProject(): PlannerProject? = saved
+    override fun loadProjects(): List<PlannerProject> = camps.values.toList()
+
+    override fun deleteProject(id: String) {
+        camps.remove(id)
+    }
 
     override fun exportProjectFile(project: PlannerProject) = Unit
 

@@ -9,7 +9,9 @@ import java.awt.Frame
 import java.io.File
 import javax.imageio.ImageIO
 
+/** The one project of versions before the camp overview; see [CampFiles]. */
 private const val PROJECT_FILE = "historical_camp_project.json"
+private const val CAMPS_DIR = "camps"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val INVENTORY_FILE = "historical_camp_inventory.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
@@ -22,12 +24,13 @@ actual object ProjectStorageProvider {
 private class JvmProjectStorage : ProjectStorage {
     private val baseDir: File = File(System.getProperty("user.home"), "Lagerplaner").also { it.mkdirs() }
 
-    override fun saveProject(project: PlannerProject) {
-        SafeFiles.write(File(baseDir, PROJECT_FILE), PlannerJson.json.encodeToString(project))
-    }
+    private val camps = CampFiles(File(baseDir, CAMPS_DIR), File(baseDir, PROJECT_FILE))
 
-    override fun loadProject(): PlannerProject? =
-        SafeFiles.read(File(baseDir, PROJECT_FILE)) { PlannerJson.json.decodeFromString<PlannerProject>(it) }
+    override fun saveProject(project: PlannerProject) = camps.save(project)
+
+    override fun loadProjects(): List<PlannerProject> = camps.load()
+
+    override fun deleteProject(id: String) = camps.delete(id)
 
     override fun exportProjectFile(project: PlannerProject) {
         // A cancelled dialog means "don't export", not "write to a default location".
