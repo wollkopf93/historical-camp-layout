@@ -114,6 +114,19 @@ class CoreFlowsUiTest {
         }
 
     @Test
+    fun clickPresetThenClickPlan_placesTentThere() =
+        runApp { vm, _ ->
+            onAllNodesWithText("Sachsenzelt 2x4").onFirst().performMouseInput { click() }
+            settle()
+            onNodeWithTag(PLANNER_CANVAS_TAG).performMouseInput { click(canvasPx(vm, Vec2(8f, 6f))) }
+            settle()
+
+            val placed = vm.assets().single()
+            assertEquals("saxon_2x4", placed.presetId)
+            assertNear(Vec2(8f, 6f), placed.position)
+        }
+
+    @Test
     fun clickTent_selectsIt_dragMovesIt_undoButtonPutsItBack() =
         runApp(setup = {
             placePresetAt("round_4", Vec2(5f, 5f))

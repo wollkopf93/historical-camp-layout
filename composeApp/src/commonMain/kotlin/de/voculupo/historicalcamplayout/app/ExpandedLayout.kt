@@ -195,7 +195,11 @@ internal fun ExpandedLayout(
                     ) {
                         InventoryPane(
                             state = state,
-                            onPresetSelect = viewModel::selectPreset,
+                            // A click picks the template and the next click on the plan places it; dragging still works.
+                            onPresetSelect = {
+                                viewModel.selectPreset(it)
+                                viewModel.setTool(PlannerToolMode.PlaceTent)
+                            },
                             onPresetDragStart = presetDrag::start,
                             onPresetDrag = presetDrag::move,
                             onPresetDragEnd = presetDrag::end,

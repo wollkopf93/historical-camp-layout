@@ -59,6 +59,14 @@ internal fun PlannerCanvas(
 
     // New parcel (auto setup, import, reset): re-centre instead of keeping a pan that may point at empty grass.
     LaunchedEffect(state.project.parcel) { view.panPx = Offset.Zero }
+    // A site wider or taller than the screen (phones, auto setup) zooms out once so all of it is in view.
+    LaunchedEffect(state.project.parcel, view.rootRect.isEmpty) {
+        if (view.rootRect.isEmpty) return@LaunchedEffect
+        val parcel = parcelSizePx(state.project)
+        val freeWidth = view.rootRect.width - 2f * view.centerShiftPx.x
+        val fit = minOf(freeWidth / parcel.width, view.rootRect.height / parcel.height) * FIT_MARGIN
+        if (fit < 1f) viewModel.setZoomLive(state.project.pixelsPerMeter * fit)
+    }
     // Zoom changed elsewhere (buttons, wheel): the pinch continues from there.
     LaunchedEffect(state.project.pixelsPerMeter) {
         if (abs(view.pinchZoomPpm - state.project.pixelsPerMeter) > 1f) {
@@ -114,3 +122,6 @@ internal fun PlannerCanvas(
         }
     }
 }
+
+/** Share of the screen a zoomed-to-fit site takes, leaving room for the dimension labels. */
+private const val FIT_MARGIN = 0.88f

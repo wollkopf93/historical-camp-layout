@@ -148,7 +148,7 @@ internal fun InventoryPane(
                 Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                     Text(stringResource(Res.string.inventory), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        stringResource(if (useLongPressDrag) Res.string.drag_hint else Res.string.tip_desktop),
+                        stringResource(Res.string.drag_hint) + "\n" + stringResource(Res.string.tip_desktop),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
