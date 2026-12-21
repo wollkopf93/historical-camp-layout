@@ -112,7 +112,7 @@ fun App(
     MaterialTheme(
         colorScheme = if (darkThemeEnabled) FeldbuchDarkColorScheme else FeldbuchLightColorScheme,
         shapes = FeldbuchShapes,
-        typography = FeldbuchTypography,
+        typography = feldbuchTypography(),
     ) {
         BoxWithConstraints(
             modifier =

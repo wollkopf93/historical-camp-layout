@@ -13,8 +13,8 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.CompactLayout
 import de.voculupo.historicalcamplayout.app.FeldbuchDarkColorScheme
 import de.voculupo.historicalcamplayout.app.FeldbuchShapes
-import de.voculupo.historicalcamplayout.app.FeldbuchTypography
 import de.voculupo.historicalcamplayout.app.ShellActions
+import de.voculupo.historicalcamplayout.app.feldbuchTypography
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlinx.coroutines.runBlocking
@@ -55,7 +55,7 @@ class PhoneScreenshots {
                     setZoomLive(12f)
                 }
             setContent {
-                MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = FeldbuchTypography) {
+                MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = feldbuchTypography()) {
                     val drag = remember { PresetDrag() }
                     val state by vm.uiState.collectAsState()
                     CompactLayout(state, vm, drag, ShellActions({}, {}, {}, {}, {}))

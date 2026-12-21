@@ -12,9 +12,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.fraunces_semibold
+import lagerplaner.composeapp.generated.resources.inter_medium
+import lagerplaner.composeapp.generated.resources.inter_regular
+import lagerplaner.composeapp.generated.resources.inter_semibold
+import org.jetbrains.compose.resources.Font
 
 // "Feldbuch": moss-charcoal surfaces told apart by tone instead of borders. Ochre is kept for the
 // main action and the selection, sage for toggles and sliders, teal for the visitor edge.
@@ -99,21 +106,39 @@ internal val FeldbuchShapes =
         extraLarge = RoundedCornerShape(32.dp),
     )
 
-/** Serif display face for headings; body text stays in the platform sans. */
-internal val DisplayFontFamily: FontFamily = FontFamily.Serif
-
-internal val FeldbuchTypography: Typography =
-    Typography().let { base ->
-        fun display(style: androidx.compose.ui.text.TextStyle) =
-            style.copy(fontFamily = DisplayFontFamily, fontWeight = FontWeight.SemiBold)
-        base.copy(
-            headlineLarge = display(base.headlineLarge),
-            headlineMedium = display(base.headlineMedium),
-            headlineSmall = display(base.headlineSmall),
-            titleLarge = display(base.titleLarge),
-            titleMedium = display(base.titleMedium),
+/** Fraunces for headings, Inter for everything else (both SIL OFL, licences in files/licenses). */
+@Composable
+internal fun feldbuchTypography(): Typography {
+    val display = FontFamily(Font(Res.font.fraunces_semibold, FontWeight.SemiBold))
+    val body =
+        FontFamily(
+            Font(Res.font.inter_regular, FontWeight.Normal),
+            Font(Res.font.inter_medium, FontWeight.Medium),
+            Font(Res.font.inter_semibold, FontWeight.SemiBold),
         )
-    }
+    val base = Typography()
+
+    fun TextStyle.body() = copy(fontFamily = body)
+
+    fun TextStyle.display() = copy(fontFamily = display, fontWeight = FontWeight.SemiBold)
+    return base.copy(
+        displayLarge = base.displayLarge.display(),
+        displayMedium = base.displayMedium.display(),
+        displaySmall = base.displaySmall.display(),
+        headlineLarge = base.headlineLarge.display(),
+        headlineMedium = base.headlineMedium.display(),
+        headlineSmall = base.headlineSmall.display(),
+        titleLarge = base.titleLarge.display(),
+        titleMedium = base.titleMedium.display(),
+        titleSmall = base.titleSmall.body(),
+        bodyLarge = base.bodyLarge.body(),
+        bodyMedium = base.bodyMedium.body(),
+        bodySmall = base.bodySmall.body(),
+        labelLarge = base.labelLarge.body(),
+        labelMedium = base.labelMedium.body(),
+        labelSmall = base.labelSmall.body(),
+    )
+}
 
 /** Sliders and switches in sage: ochre is reserved for main actions and the selection. */
 @Composable
