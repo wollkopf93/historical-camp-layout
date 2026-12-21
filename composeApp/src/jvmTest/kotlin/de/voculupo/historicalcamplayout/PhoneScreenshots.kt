@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,7 +44,7 @@ class PhoneScreenshots {
     ) {
         assumeTrue("SCREENSHOT_DIR not set", outDir != null)
         outDir!!.mkdirs()
-        runDesktopComposeUiTest(width = 412, height = 892) {
+        runDesktopComposeUiTest(width = 1080, height = 1920) {
             val vm =
                 PlannerViewModel(InMemoryStorage()).apply {
                     autoSetup(
@@ -55,10 +58,12 @@ class PhoneScreenshots {
                     setZoomLive(12f)
                 }
             setContent {
+                CompositionLocalProvider(LocalDensity provides Density(3f)) {
                 MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = feldbuchTypography()) {
                     val drag = remember { PresetDrag() }
                     val state by vm.uiState.collectAsState()
                     CompactLayout(state, vm, drag, ShellActions({}, {}, {}, {}, {}))
+                }
                 }
             }
             waitForIdle()
