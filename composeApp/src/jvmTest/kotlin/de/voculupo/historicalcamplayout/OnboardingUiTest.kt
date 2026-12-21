@@ -13,6 +13,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import java.util.Locale
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,8 +22,14 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class OnboardingUiTest {
+    private val locale = Locale.getDefault()
+
     @BeforeTest
     fun english() = Locale.setDefault(Locale.ENGLISH)
+
+    // The default locale is JVM-wide; later test classes resolve strings with it.
+    @AfterTest
+    fun restoreLocale() = Locale.setDefault(locale)
 
     @Test
     fun firstStart_introThenStartCard_andSizeIsTaken() {
