@@ -40,6 +40,8 @@ jobs:
           # The AAB is what Google Play takes; the APK is for direct installs.
           cp androidApp/build/outputs/bundle/release/androidApp-release.aab "Lagerplaner-$APP_VERSION.aab"
           gh release create "$GITHUB_REF_NAME" --title "Lagerplaner $APP_VERSION" --generate-notes \
+            "Lagerplaner-$APP_VERSION.apk" "Lagerplaner-$APP_VERSION.aab" composeApp/build/compose/binaries/main/msi/*.msi \
+            || gh release upload "$GITHUB_REF_NAME" --clobber \
             "Lagerplaner-$APP_VERSION.apk" "Lagerplaner-$APP_VERSION.aab" composeApp/build/compose/binaries/main/msi/*.msi
       # Needs the first AAB uploaded by hand in the Play Console; until then this step fails (the GitHub release is already out).
       - name: Upload to Google Play (internal testing)
