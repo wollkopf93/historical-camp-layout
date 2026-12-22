@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
@@ -106,13 +107,20 @@ internal fun IntroScreen(onDone: () -> Unit) {
 /** Phone and narrow window: one column, the button at the bottom edge. */
 @Composable
 private fun BoxScope.CompactIntro(onDone: () -> Unit) {
-    Column(modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().padding(24.dp)) {
+    Column(
+        modifier =
+            Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 480.dp)
+                .fillMaxSize()
+                .padding(24.dp),
+    ) {
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Spacer(Modifier.height(8.dp))
-            IntroHeader()
+            IntroHeader(gap = 20.dp)
             features.forEach { (icon, title, text) -> Feature(icon, title, text) }
         }
         Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
@@ -130,7 +138,7 @@ private fun BoxScope.WideIntro(onDone: () -> Unit) {
             modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { IntroHeader() }
+            IntroHeader(gap = 8.dp)
             features.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                     pair.forEach { (icon, title, text) -> Feature(icon, title, text, Modifier.weight(1f)) }
@@ -144,13 +152,15 @@ private fun BoxScope.WideIntro(onDone: () -> Unit) {
 }
 
 @Composable
-private fun IntroHeader() {
-    Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
-    Text(
-        stringResource(Res.string.intro_subtitle),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun IntroHeader(gap: Dp) {
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            stringResource(Res.string.intro_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
