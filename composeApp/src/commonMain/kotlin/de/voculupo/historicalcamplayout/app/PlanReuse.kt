@@ -46,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.voculupo.historicalcamplayout.CampPlans
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.application
+import lagerplaner.composeapp.generated.resources.application_applied
 import lagerplaner.composeapp.generated.resources.application_copied
 import lagerplaner.composeapp.generated.resources.application_copy
 import lagerplaner.composeapp.generated.resources.application_png
@@ -58,6 +60,7 @@ import lagerplaner.composeapp.generated.resources.application_size
 import lagerplaner.composeapp.generated.resources.application_summary
 import lagerplaner.composeapp.generated.resources.application_tents
 import lagerplaner.composeapp.generated.resources.application_text
+import lagerplaner.composeapp.generated.resources.camp_mark_applied
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.close
@@ -257,6 +260,7 @@ internal fun ApplicationDialog(
     presets: List<TentPreset>,
     onExportPng: () -> Unit,
     onDismiss: () -> Unit,
+    onApply: () -> Unit = {},
 ) {
     val needs = remember(project, presets) { CampPlans.needs(project, presets) }
     val sketch = remember(project, presets) { CampPlans.sketch(project, presets) }
@@ -292,6 +296,18 @@ internal fun ApplicationDialog(
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) { Text(stringResource(if (copied) Res.string.application_copied else Res.string.application_copy)) }
+        if (!project.template && project.status == CampStatus.DRAFT) {
+            TextButton(onClick = onApply, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(stringResource(Res.string.camp_mark_applied))
+            }
+        } else if (project.status == CampStatus.APPLIED) {
+            Text(
+                stringResource(Res.string.application_applied),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
     }
 }
 

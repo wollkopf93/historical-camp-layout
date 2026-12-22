@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,10 +41,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.CampPlans
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
 import de.voculupo.historicalcamplayout.features.properties.PresetDialog
@@ -62,6 +65,11 @@ import lagerplaner.composeapp.generated.resources.export_failed
 import lagerplaner.composeapp.generated.resources.import_failed
 import lagerplaner.composeapp.generated.resources.import_missing_types
 import lagerplaner.composeapp.generated.resources.save_failed
+import lagerplaner.composeapp.generated.resources.site_tight_keep
+import lagerplaner.composeapp.generated.resources.site_tight_rearrange
+import lagerplaner.composeapp.generated.resources.site_tight_text
+import lagerplaner.composeapp.generated.resources.site_tight_title
+import lagerplaner.composeapp.generated.resources.undo
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -95,6 +103,8 @@ fun App(
     // Lives here, not in the properties pane: on phones that pane is a bottom sheet that closes when
     // the dialog takes focus, which would take the dialog down with it.
     var showAutoSetup by rememberSaveable { mutableStateOf(false) }
+    // The auto setup opens with the tents of the plan instead of the last setup.
+    var rearrange by rememberSaveable { mutableStateOf(false) }
     var showSpacing by rememberSaveable { mutableStateOf(false) }
     var editingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
     // Empty for a new camp.
@@ -125,7 +135,10 @@ fun App(
             onExportPng = {
                 viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver))
             },
-            onOpenAutoSetup = { showAutoSetup = true },
+            onOpenAutoSetup = {
+                rearrange = false
+                showAutoSetup = true
+            },
             onOpenSpacing = { showSpacing = true },
             onEditPreset = { editingPresetId = it },
             onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
@@ -177,7 +190,13 @@ fun App(
         if (showAutoSetup) {
             AutoSetupDialog(
                 presets = state.presets,
-                project = state.project,
+                project =
+                    if (rearrange) {
+                        val request = PlannerDomainOps.rearrangeRequest(state.project, state.presets.associateBy { it.id })
+                        state.project.copy(autoSetup = request)
+                    } else {
+                        state.project
+                    },
                 onConfirm = {
                     // The dialog stays open (and blocks edits) while the draft is made; closing it cancels.
                     val draft = withContext(Dispatchers.Default) { viewModel.autoSetupDraft(it) }
@@ -232,6 +251,21 @@ fun App(
                     viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
                 },
                 onDismiss = { showApplication = false },
+                onApply = { viewModel.saveCampDetails(state.project.withStatus(CampStatus.APPLIED)) },
+            )
+        }
+        if (state.siteTooTight) {
+            SiteTooTightDialog(
+                onRearrange = {
+                    viewModel.dismissSiteTooTight()
+                    rearrange = true
+                    showAutoSetup = true
+                },
+                onUndo = {
+                    viewModel.dismissSiteTooTight()
+                    viewModel.undo()
+                },
+                onDismiss = viewModel::dismissSiteTooTight,
             )
         }
         state.notice?.let { notice ->
@@ -252,6 +286,25 @@ fun App(
             )
         }
     }
+}
+
+/** A smaller site pushed tents into each other: arrange them anew, take the size back, or leave it. */
+@Composable
+private fun SiteTooTightDialog(
+    onRearrange: () -> Unit,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.site_tight_title)) },
+        text = { Text(stringResource(Res.string.site_tight_text)) },
+        confirmButton = { Button(onClick = onRearrange) { Text(stringResource(Res.string.site_tight_rearrange)) } },
+        dismissButton = {
+            TextButton(onClick = onUndo) { Text(stringResource(Res.string.undo)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.site_tight_keep)) }
+        },
+    )
 }
 
 private val Notice.text: StringResource

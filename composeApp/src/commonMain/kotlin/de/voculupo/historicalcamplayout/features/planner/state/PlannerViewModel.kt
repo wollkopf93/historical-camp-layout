@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.CampPlans
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OnboardingHint
@@ -238,8 +239,16 @@ class PlannerViewModel(
     ) {
         if (widthMeters <= 0.5f || heightMeters <= 0.5f || widthMeters > Parcel.MAX_METERS || heightMeters > Parcel.MAX_METERS) return
         val presets = presetsById
+        val before = _uiState.value
         mutateProject { clampAssetsToParcel(copy(parcel = Parcel(widthMeters, heightMeters)), presets) }
+        val after = _uiState.value
+        val pushed = after.project.assets != before.project.assets
+        if (pushed && after.warnings.count { it.isError } > before.warnings.count { it.isError }) {
+            _uiState.update { it.copy(siteTooTight = true) }
+        }
     }
+
+    fun dismissSiteTooTight() = _uiState.update { it.copy(siteTooTight = false) }
 
     fun setProjectName(name: String) {
         val sanitized = name.trim().take(80)
@@ -279,17 +288,15 @@ class PlannerViewModel(
     /** Spacing rules for the warnings; the stored auto setup follows so reopening it shows the same gaps. */
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
 
-    /** Empties the plan; the camp keeps its name, date and notes. */
-    fun resetProject() {
-        val camp = _uiState.value.project
-        show(PlannerProject(id = camp.id).withDetails(camp))
-    }
+    /** Takes tents and zones off the plan; the camp keeps its details, site size and gaps, a template stays one. */
+    fun resetProject() = show(_uiState.value.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))
 
     private fun show(project: PlannerProject) {
         _uiState.update {
             it.copy(
                 project = project,
                 startCardDismissed = false,
+                siteTooTight = false,
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
                 currentTool = PlannerToolMode.Select,
@@ -346,7 +353,7 @@ class PlannerViewModel(
         _uiState.update { it.copy(showCamps = false) }
     }
 
-    /** Name, place, dates, draft and notes of [details]; an empty id creates a camp, with the plan of [planFromId], and opens it. */
+    /** Name, place, dates, status and notes of [details]; an empty id creates a camp, with the plan of [planFromId], and opens it. */
     fun saveCampDetails(
         details: PlannerProject,
         planFromId: String? = null,
@@ -406,7 +413,11 @@ class PlannerViewModel(
         copySuffix: String,
     ) {
         val camp = _uiState.value.camps.firstOrNull { it.id == id } ?: return
-        store(camp.copy(id = newId(), name = "${camp.name} $copySuffix", startDate = null, endDate = null, draft = true))
+        store(
+            camp
+                .copy(id = newId(), name = "${camp.name} $copySuffix", startDate = null, endDate = null)
+                .withStatus(CampStatus.DRAFT),
+        )
     }
 
     fun deleteCamp(id: String) {
@@ -423,6 +434,7 @@ class PlannerViewModel(
             startDate = from.startDate,
             endDate = from.endDate,
             draft = from.draft,
+            application = from.application,
             notes = from.notes,
         )
 

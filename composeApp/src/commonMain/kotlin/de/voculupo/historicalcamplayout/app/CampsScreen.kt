@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampSchedule
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -61,9 +62,10 @@ import kotlinx.datetime.daysUntil
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camp_delete_text
 import lagerplaner.composeapp.generated.resources.camp_delete_title
-import lagerplaner.composeapp.generated.resources.camp_draft
 import lagerplaner.composeapp.generated.resources.camp_edit
 import lagerplaner.composeapp.generated.resources.camp_has_notes
+import lagerplaner.composeapp.generated.resources.camp_mark_applied
+import lagerplaner.composeapp.generated.resources.camp_mark_declined
 import lagerplaner.composeapp.generated.resources.camp_more
 import lagerplaner.composeapp.generated.resources.camp_new
 import lagerplaner.composeapp.generated.resources.camp_next_days
@@ -93,20 +95,27 @@ import lagerplaner.composeapp.generated.resources.date_short_days
 import lagerplaner.composeapp.generated.resources.delete
 import lagerplaner.composeapp.generated.resources.duplicate
 import lagerplaner.composeapp.generated.resources.ic_add
+import lagerplaner.composeapp.generated.resources.ic_application
+import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_check
 import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.ic_copy
 import lagerplaner.composeapp.generated.resources.ic_delete
 import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_edit
+import lagerplaner.composeapp.generated.resources.ic_map
 import lagerplaner.composeapp.generated.resources.ic_more
+import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_template
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.no_tents_yet
+import lagerplaner.composeapp.generated.resources.template_open
 import lagerplaner.composeapp.generated.resources.template_save
 import lagerplaner.composeapp.generated.resources.templates
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
@@ -243,6 +252,8 @@ private fun CampList(
     var showPast by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlannerProject?>(null) }
     var templateFromId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Settling needs a date; a camp without one is asked for it first.
+    var datingId by rememberSaveable { mutableStateOf<String?>(null) }
     val menu: @Composable (PlannerProject) -> Unit = { camp ->
         CampMenu(
             camp,
@@ -250,6 +261,13 @@ private fun CampList(
             onEdit = { onEditCamp(camp.id) },
             onNewWithPlan = { onNewWithPlan(camp.id) },
             onSaveTemplate = { templateFromId = camp.id },
+            onStatus = {
+                if (it == CampStatus.SETTLED && camp.startDate == null) {
+                    datingId = camp.id
+                } else {
+                    viewModel.saveCampDetails(camp.withStatus(it))
+                }
+            },
             onDelete = { deleting = camp },
         )
     }
@@ -258,7 +276,9 @@ private fun CampList(
             Column {
                 camps.forEachIndexed { i, camp ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CampRow(camp, state.presets, withYear, onOpen = { viewModel.openCamp(camp.id) }, menu = { menu(camp) })
+                    // A template is there to start camps from; its own plan is edited through the menu, not by accident.
+                    val open = { if (camp.template && camp.assets.isNotEmpty()) onNewWithPlan(camp.id) else viewModel.openCamp(camp.id) }
+                    CampRow(camp, state.presets, withYear, onOpen = open, menu = { menu(camp) })
                 }
             }
         }
@@ -289,6 +309,21 @@ private fun CampList(
                 viewModel.saveAsTemplate(id, it)
             },
             onDismiss = { templateFromId = null },
+        )
+    }
+    state.camps.firstOrNull { it.id == datingId }?.let { camp ->
+        DatesDialog(
+            start = null,
+            end = null,
+            onConfirm = { from, to ->
+                datingId = null
+                viewModel.saveCampDetails(
+                    camp
+                        .copy(startDate = LocalDate.fromEpochDays(from), endDate = LocalDate.fromEpochDays(to).takeIf { to != from })
+                        .withStatus(CampStatus.SETTLED),
+                )
+            },
+            onDismiss = { datingId = null },
         )
     }
     deleting?.let { camp ->
@@ -407,16 +442,32 @@ private fun CampRow(
             )
         }
         if (camp.isDraft) {
+            val color = camp.status.color
             Text(
-                stringResource(Res.string.camp_draft),
+                stringResource(camp.status.label),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.dashedBorder(MaterialTheme.colorScheme.primary).padding(horizontal = 9.dp, vertical = 3.dp),
+                color = color,
+                modifier = Modifier.dashedBorder(color).padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
         menu()
     }
 }
+
+/** Where a camp can go from here, the likeliest first. */
+private val CampStatus.next: List<Triple<CampStatus, DrawableResource, StringResource>>
+    get() {
+        val apply = Triple(CampStatus.APPLIED, Res.drawable.ic_application, Res.string.camp_mark_applied)
+        val settle = Triple(CampStatus.SETTLED, Res.drawable.ic_check, Res.string.camp_settle)
+        val decline = Triple(CampStatus.DECLINED, Res.drawable.ic_block, Res.string.camp_mark_declined)
+        val redraft = Triple(CampStatus.DRAFT, Res.drawable.ic_restart, Res.string.camp_to_draft)
+        return when (this) {
+            CampStatus.DRAFT -> listOf(apply, settle)
+            CampStatus.APPLIED -> listOf(settle, decline, redraft)
+            CampStatus.SETTLED -> listOf(decline, redraft)
+            CampStatus.DECLINED -> listOf(settle, redraft)
+        }
+    }
 
 /** What can be done with a camp from the overview. */
 @Composable
@@ -426,6 +477,7 @@ private fun CampMenu(
     onEdit: () -> Unit,
     onNewWithPlan: () -> Unit,
     onSaveTemplate: () -> Unit,
+    onStatus: (CampStatus) -> Unit,
     onDelete: () -> Unit,
 ) {
     Box {
@@ -450,14 +502,11 @@ private fun CampMenu(
                     MenuRow(Res.drawable.ic_add, Res.string.camp_with_plan, run(onNewWithPlan))
                     if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
                 }
+                if (camp.template) MenuRow(Res.drawable.ic_map, Res.string.template_open, run { viewModel.openCamp(camp.id) })
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
                 MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
-                if (camp.startDate != null) {
-                    MenuRow(
-                        Res.drawable.ic_check,
-                        if (camp.draft) Res.string.camp_settle else Res.string.camp_to_draft,
-                        run { viewModel.saveCampDetails(camp.copy(draft = !camp.draft)) },
-                    )
+                if (!camp.template) {
+                    camp.status.next.forEach { (status, icon, label) -> MenuRow(icon, label, run { onStatus(status) }) }
                 }
                 MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
             }

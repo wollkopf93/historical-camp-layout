@@ -130,6 +130,7 @@ internal fun ExpandedLayout(
                     viewModel,
                     onAutoSetup = actions.onOpenAutoSetup,
                     onTakePlan = actions.onTakePlan,
+                    onEditCamp = actions.onEditCamp,
                     onAddTent = {
                         viewModel.dismissStartCard()
                         tentsOpen = true

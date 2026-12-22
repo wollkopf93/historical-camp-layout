@@ -1,14 +1,17 @@
 ﻿package de.voculupo.historicalcamplayout.features.planner.state
 
 import de.voculupo.historicalcamplayout.AssetRope
+import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.Polygons
+import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
+import de.voculupo.historicalcamplayout.VisitorSide
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.tan
@@ -177,6 +180,29 @@ internal object PlannerDomainOps {
     const val MIN_PARCEL_METERS = 0.5f
     const val MIN_PIXELS_PER_METER = 20f
     const val MAX_PIXELS_PER_METER = 180f
+
+    /** An auto setup of what stands on the plan now, for the site as it is now. */
+    fun rearrangeRequest(
+        project: PlannerProject,
+        presetsById: Map<String, TentPreset>,
+    ): AutoSetupRequest {
+        val (sails, tents) =
+            project.assets
+                .mapNotNull { presetsById[it.presetId] }
+                .partition(GeometryEngine::isSunSailPreset)
+        val last = project.autoSetup ?: AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, RingShape.U_SHAPE)
+        return last.copy(
+            parcel = project.parcel,
+            tentPresetIds = tents.map { it.id },
+            sailPresetIds = sails.map { it.id },
+            replaceExisting = true,
+            // Spots picked for the old site and the old list of tents.
+            clusterPins = emptyList(),
+            tentRings = emptyList(),
+            freeAreas = last.freeAreas.map { it.copy(position = null) },
+            spacing = project.spacing,
+        )
+    }
 
     fun clampAssetsToParcel(
         project: PlannerProject,

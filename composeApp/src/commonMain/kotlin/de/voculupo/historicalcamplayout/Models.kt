@@ -199,6 +199,13 @@ data class AutoSetupRequest(
     val optimize: Boolean = true,
 )
 
+/** How far a camp is on its way from an idea to a settled date. */
+enum class CampStatus { DRAFT, APPLIED, SETTLED, DECLINED }
+
+/** What became of applying for a camp that is not settled. */
+@Serializable
+enum class CampApplication { SENT, DECLINED }
+
 @Serializable
 data class PlannerProject(
     /** Names the camp's file; empty in files from before there were several camps. */
@@ -222,11 +229,33 @@ data class PlannerProject(
     val notes: String = "",
     /** A plan kept to start new camps from; it has no place and no dates. */
     val template: Boolean = false,
+    /** Beside [draft], not instead of it: older versions of the app read the file as a draft. */
+    val application: CampApplication? = null,
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
     /** Without a date nothing is settled yet. */
     val isDraft: Boolean get() = !template && (draft || startDate == null)
+
+    val status: CampStatus
+        get() =
+            when {
+                !isDraft -> CampStatus.SETTLED
+                application == CampApplication.SENT -> CampStatus.APPLIED
+                application == CampApplication.DECLINED -> CampStatus.DECLINED
+                else -> CampStatus.DRAFT
+            }
+
+    fun withStatus(status: CampStatus) =
+        copy(
+            draft = status != CampStatus.SETTLED,
+            application =
+                when (status) {
+                    CampStatus.APPLIED -> CampApplication.SENT
+                    CampStatus.DECLINED -> CampApplication.DECLINED
+                    CampStatus.DRAFT, CampStatus.SETTLED -> null
+                },
+        )
 }
 
 /** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
@@ -260,6 +289,8 @@ data class PlannerUiState(
     val showIntro: Boolean = false,
     val showWarningLegend: Boolean = false,
     val startCardDismissed: Boolean = false,
+    /** The site got smaller and pushed tents into each other: the app offers to arrange them anew. */
+    val siteTooTight: Boolean = false,
 ) {
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }

@@ -1,0 +1,188 @@
+package de.voculupo.historicalcamplayout
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import kotlinx.datetime.LocalDate
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** From draft to applied to settled, starting from templates, and a site that turns out smaller. */
+@OptIn(ExperimentalTestApi::class)
+class CampStatusTest {
+    private val systemLocale = Locale.getDefault()
+    private val may = LocalDate(2027, 5, 1)
+
+    @BeforeTest
+    fun english() = Locale.setDefault(Locale.ENGLISH)
+
+    @AfterTest
+    fun restoreLocale() = Locale.setDefault(systemLocale)
+
+    private fun storage(vararg camps: PlannerProject) = InMemoryStorage().apply { camps.forEach(::saveProject) }
+
+    private val PlannerViewModel.state get() = uiState.value
+
+    /** Three round tents in a row on 40 x 30 m. */
+    private fun row(id: String) =
+        PlannerProject(
+            id = id,
+            name = id,
+            parcel = Parcel(40f, 30f),
+            assets = listOf(8f, 20f, 32f).mapIndexed { i, x -> PlacedAsset(id = "t$i", presetId = "round_4", position = Vec2(x, 15f)) },
+        )
+
+    @Test
+    fun statusSurvivesTheFile_andOldFilesKeepTheirs() {
+        val json = PlannerJson.json
+        CampStatus.entries.forEach {
+            val camp = PlannerProject(id = "a", startDate = may).withStatus(it)
+            assertEquals(it, json.decodeFromString<PlannerProject>(json.encodeToString(camp)).status)
+            assertEquals(it != CampStatus.SETTLED, camp.draft, "older versions read $it")
+        }
+        assertEquals(CampStatus.SETTLED, json.decodeFromString<PlannerProject>("""{"startDate":"2027-05-01"}""").status)
+        assertEquals(CampStatus.DRAFT, json.decodeFromString<PlannerProject>("""{"startDate":"2027-05-01","draft":true}""").status)
+    }
+
+    @Test
+    fun onlySettledCampsAreNext_andACopyStartsAsADraft() {
+        val applied = PlannerProject(id = "a", startDate = may).withStatus(CampStatus.APPLIED)
+        assertNull(CampSchedule.overview(listOf(applied), LocalDate(2027, 1, 1)).next)
+        val storage = storage(applied)
+        PlannerViewModel(storage).duplicateCamp("a", "(copy)")
+        assertEquals(
+            CampStatus.DRAFT,
+            storage.camps.values
+                .single { it.id != "a" }
+                .status,
+        )
+    }
+
+    @Test
+    fun resetKeepsATemplateATemplate_andTheSite() {
+        val vm = PlannerViewModel(storage(row("typical").copy(template = true)))
+        vm.openCamp("typical")
+        vm.resetProject()
+        assertTrue(vm.state.project.template)
+        assertEquals(Parcel(40f, 30f), vm.state.project.parcel)
+        assertTrue(
+            vm.state.project.assets
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun aSmallerSiteOffersToArrangeAnew_onlyWhenTentsCollide() {
+        val vm = PlannerViewModel(storage(row("a")))
+        vm.updateParcel(38f, 30f)
+        assertFalse(vm.state.siteTooTight)
+        vm.updateParcel(12f, 30f)
+        assertTrue(vm.state.siteTooTight)
+
+        val presets = vm.state.presets.associateBy { it.id }
+        val request = PlannerDomainOps.rearrangeRequest(vm.state.project, presets)
+        assertEquals(Parcel(12f, 30f), request.parcel)
+        assertEquals(List(3) { "round_4" }, request.tentPresetIds)
+        vm.autoSetup(request)
+        assertEquals(3, vm.state.project.assets.size)
+        assertEquals(0, vm.state.warnings.count { it.isError })
+    }
+
+    @Test
+    fun tooTightDialog_undoesOrArrangesTheSameTents() {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(storage(row("a")))
+            setContent { App(viewModel = vm) }
+            vm.updateParcel(12f, 30f)
+            onNodeWithText("Too tight for this plan").assertIsDisplayed()
+            onNodeWithText("Undo").performClick()
+            waitForIdle()
+            assertEquals(40f, vm.state.project.parcel.widthMeters)
+
+            vm.updateParcel(12f, 30f)
+            onNodeWithText("Arrange anew").performClick()
+            onNodeWithText("Too tight for this plan").assertDoesNotExist()
+            onNode(hasSetTextAction() and hasText("12.0")).assertIsDisplayed()
+            repeat(3) { onNodeWithText("Next").performClick() }
+            onNodeWithText("Nothing chosen yet", substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aTapOnATemplateStartsACamp_theMenuOpensItsPlan() {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(storage(row("Typical").copy(template = true)))
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Typical").performClick()
+            onNodeWithText("With the plan of “Typical”").assertIsDisplayed()
+            onNodeWithText("Cancel").performClick()
+            assertTrue(vm.state.showCamps)
+            onNodeWithContentDescription("More for Typical").performClick()
+            onNodeWithText("Edit the template’s plan").performClick()
+            waitForIdle()
+            assertFalse(vm.state.showCamps)
+            assertEquals("Typical", vm.state.project.id)
+        }
+    }
+
+    @Test
+    fun applyFromTheFigures_thenSettleWithADate() {
+        val storage = storage(row("Fair"), row("Other"))
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(storage)
+            vm.openCamp("Fair")
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Fair ▾").performClick()
+            onNodeWithText("For the application").performClick()
+            onNodeWithText("Mark as applied").performScrollTo().performClick()
+            onNodeWithText("Marked as applied", substring = true).assertExists()
+            onNodeWithContentDescription("Close").performClick()
+            onNodeWithContentDescription("Back to my camps").performClick()
+            onNodeWithText("Applied").assertIsDisplayed()
+
+            // Without a date, settling asks for one first.
+            onNodeWithContentDescription("More for Fair").performClick()
+            onNodeWithText("Settle").performClick()
+            onNodeWithText("Apply").assertIsNotEnabled()
+            onNodeWithText("Cancel").performClick()
+            assertEquals(CampStatus.APPLIED, storage.camps.getValue("Fair").status)
+
+            onNodeWithContentDescription("More for Fair").performClick()
+            onNodeWithText("Mark as declined").performClick()
+            onNode(hasText("Declined") and hasText("Fair")).assertIsDisplayed()
+        }
+        assertEquals(CampStatus.DECLINED, storage.camps.getValue("Fair").status)
+    }
+
+    @Test
+    fun theStartCardAsksForPlaceAndDate() {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(InMemoryStorage())
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Add place and dates").performClick()
+            onNodeWithText("Settled").assertIsNotEnabled()
+            onNode(hasSetTextAction() and hasText("Place")).performTextReplacement("Castle")
+            onNodeWithText("Save").performClick()
+            waitForIdle()
+            assertEquals("Castle", vm.state.project.place)
+            onNodeWithText("Add place and dates").assertDoesNotExist()
+        }
+    }
+}

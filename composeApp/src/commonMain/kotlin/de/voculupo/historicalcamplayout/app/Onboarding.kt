@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.plan_take
 import lagerplaner.composeapp.generated.resources.plan_take_hint
 import lagerplaner.composeapp.generated.resources.project_name
+import lagerplaner.composeapp.generated.resources.start_add_details
 import lagerplaner.composeapp.generated.resources.start_text
 import lagerplaner.composeapp.generated.resources.start_text_new
 import lagerplaner.composeapp.generated.resources.width_m
@@ -155,6 +157,7 @@ internal fun StartCard(
     onAddTent: () -> Unit,
     modifier: Modifier = Modifier,
     onTakePlan: (() -> Unit)? = null,
+    onEditCamp: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),
@@ -182,6 +185,15 @@ internal fun StartCard(
                 label = { Text(stringResource(Res.string.project_name)) },
                 modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
             )
+            // The first camp starts without the form for new camps, so nobody asked for these yet.
+            val camp = state.project
+            if (!camp.template && camp.startDate == null && camp.place.isBlank()) {
+                TextButton(onClick = onEditCamp) {
+                    Icon(painterResource(Res.drawable.ic_calendar), null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(Res.string.start_add_details))
+                }
+            }
             if (onTakePlan != null) {
                 StartText(Res.string.plan_take_hint)
                 Button(onClick = onTakePlan, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {

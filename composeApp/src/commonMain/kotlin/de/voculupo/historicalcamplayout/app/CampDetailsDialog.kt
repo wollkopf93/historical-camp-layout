@@ -3,24 +3,25 @@ package de.voculupo.historicalcamplayout.app
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -31,36 +32,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.PlannerProject
 import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.camp_applied
 import lagerplaner.composeapp.generated.resources.camp_clear_date
 import lagerplaner.composeapp.generated.resources.camp_create
 import lagerplaner.composeapp.generated.resources.camp_dates
+import lagerplaner.composeapp.generated.resources.camp_declined
 import lagerplaner.composeapp.generated.resources.camp_details
 import lagerplaner.composeapp.generated.resources.camp_draft
-import lagerplaner.composeapp.generated.resources.camp_draft_hint
-import lagerplaner.composeapp.generated.resources.camp_draft_undated
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.camp_new
 import lagerplaner.composeapp.generated.resources.camp_notes
 import lagerplaner.composeapp.generated.resources.camp_notes_hint
 import lagerplaner.composeapp.generated.resources.camp_place
+import lagerplaner.composeapp.generated.resources.camp_settled
+import lagerplaner.composeapp.generated.resources.camp_status
+import lagerplaner.composeapp.generated.resources.camp_status_undated
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.ic_close
 import lagerplaner.composeapp.generated.resources.plan_from
 import lagerplaner.composeapp.generated.resources.save
 import lagerplaner.composeapp.generated.resources.take_over
 import lagerplaner.composeapp.generated.resources.template_edit
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val DAY_MS = 86_400_000L
 
-/** Name, place, dates, draft and notes; [camp] null creates one, with the plan of [planName]. A template has only name and notes. */
+/** Name, place, dates, status and notes; [camp] null creates one, with the plan of [planName]. A template has only name and notes. */
 @Composable
 internal fun CampDetailsDialog(
     camp: PlannerProject?,
@@ -74,11 +79,13 @@ internal fun CampDetailsDialog(
     var place by rememberSaveable { mutableStateOf(camp?.place.orEmpty()) }
     var startDay by rememberSaveable { mutableStateOf(camp?.startDate?.toEpochDays()) }
     var endDay by rememberSaveable { mutableStateOf(camp?.lastDay?.toEpochDays()) }
-    var draft by rememberSaveable { mutableStateOf(camp?.draft ?: true) }
+    var status by rememberSaveable { mutableStateOf(camp?.status ?: CampStatus.DRAFT) }
     var notes by rememberSaveable { mutableStateOf(camp?.notes.orEmpty()) }
     var pickDates by rememberSaveable { mutableStateOf(false) }
     val start = startDay?.let(LocalDate::fromEpochDays)
     val end = endDay?.let(LocalDate::fromEpochDays)
+    // Without a date nothing is settled; the choice comes back with the date.
+    val shownStatus = if (start == null && status == CampStatus.SETTLED) CampStatus.DRAFT else status
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -131,7 +138,7 @@ internal fun CampDetailsDialog(
                     placeholder = { Text(stringResource(Res.string.camp_notes_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (!template) DraftSwitch(checked = draft || start == null, enabled = start != null) { draft = it }
+                if (!template) StatusChoice(shownStatus, dated = start != null) { status = it }
             }
         },
         confirmButton = {
@@ -139,14 +146,14 @@ internal fun CampDetailsDialog(
                 enabled = name.isNotBlank(),
                 onClick = {
                     onConfirm(
-                        (camp ?: PlannerProject()).copy(
-                            name = name,
-                            place = place,
-                            startDate = start,
-                            endDate = end?.takeIf { it != start },
-                            draft = draft,
-                            notes = notes,
-                        ),
+                        (camp ?: PlannerProject())
+                            .copy(
+                                name = name,
+                                place = place,
+                                startDate = start,
+                                endDate = end?.takeIf { it != start },
+                                notes = notes,
+                            ).let { if (template) it else it.withStatus(shownStatus) },
                     )
                 },
             ) { Text(stringResource(if (camp == null) Res.string.camp_create else Res.string.save)) }
@@ -197,35 +204,46 @@ private fun DateRow(
 }
 
 @Composable
-private fun DraftSwitch(
-    checked: Boolean,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
+private fun StatusChoice(
+    status: CampStatus,
+    dated: Boolean,
+    onChange: (CampStatus) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(stringResource(Res.string.camp_draft), style = MaterialTheme.typography.titleSmall)
+    Column {
+        Text(stringResource(Res.string.camp_status), style = MaterialTheme.typography.titleSmall)
+        FlowRow(modifier = Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CampStatus.entries.forEach {
+                FilterChip(
+                    selected = it == status,
+                    onClick = { onChange(it) },
+                    enabled = dated || it != CampStatus.SETTLED,
+                    label = { Text(stringResource(it.label)) },
+                )
+            }
+        }
+        if (!dated) {
             Text(
-                stringResource(if (enabled) Res.string.camp_draft_hint else Res.string.camp_draft_undated),
+                stringResource(Res.string.camp_status_undated),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = appSwitchColors())
     }
 }
+
+internal val CampStatus.label: StringResource
+    get() =
+        when (this) {
+            CampStatus.DRAFT -> Res.string.camp_draft
+            CampStatus.APPLIED -> Res.string.camp_applied
+            CampStatus.SETTLED -> Res.string.camp_settled
+            CampStatus.DECLINED -> Res.string.camp_declined
+        }
 
 /** Material's range picker; only the first day picked is a camp of one day. It counts in UTC milliseconds. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatesDialog(
+internal fun DatesDialog(
     start: LocalDate?,
     end: LocalDate?,
     onConfirm: (startDay: Long, endDay: Long) -> Unit,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,12 +50,13 @@ import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CalendarBar
 import de.voculupo.historicalcamplayout.CalendarWeek
 import de.voculupo.historicalcamplayout.CampSchedule
+import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.PlannerProject
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import lagerplaner.composeapp.generated.resources.Res
-import lagerplaner.composeapp.generated.resources.camp_draft
+import lagerplaner.composeapp.generated.resources.camp_open
 import lagerplaner.composeapp.generated.resources.camp_settled
 import lagerplaner.composeapp.generated.resources.camps_month_empty
 import lagerplaner.composeapp.generated.resources.ic_chevron_right
@@ -80,6 +82,11 @@ internal fun Modifier.dashedBorder(color: Color): Modifier =
             style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
         )
     }
+
+/** A camp that won't happen steps back behind the others. */
+internal val CampStatus.color: Color
+    @Composable get() =
+        if (this == CampStatus.DECLINED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
 
 /** A year at a glance, and the camps of one month as bars; [listMonth] repeats them below as larger targets. */
 @Composable
@@ -179,16 +186,21 @@ private fun MonthButton(
             Text(name.take(3), style = MaterialTheme.typography.labelLarge, maxLines = 1)
             Row(modifier = Modifier.height(9.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 // Four dots are "many"; more don't fit a phone.
-                camps.take(4).forEach { Dot(it.isDraft) }
+                camps.take(4).forEach { Dot(it) }
             }
         }
     }
 }
 
 @Composable
-private fun Dot(draft: Boolean) {
-    val color = MaterialTheme.colorScheme.primary
-    Box(Modifier.size(7.dp).then(if (draft) Modifier.border(1.5.dp, color, CircleShape) else Modifier.background(color, CircleShape)))
+private fun Dot(camp: PlannerProject) {
+    val color = camp.status.color
+    Box(
+        Modifier
+            .size(
+                7.dp,
+            ).then(if (camp.isDraft) Modifier.border(1.5.dp, color, CircleShape) else Modifier.background(color, CircleShape)),
+    )
 }
 
 @Composable
@@ -252,7 +264,7 @@ private fun Bar(
     val left = if (bar.begins) BarHeight / 2 else 0.dp
     val right = if (bar.ends) BarHeight / 2 else 0.dp
     val shape = RoundedCornerShape(topStart = left, bottomStart = left, topEnd = right, bottomEnd = right)
-    val color = MaterialTheme.colorScheme.primary
+    val color = bar.camp.status.color
     Box(
         modifier =
             modifier
@@ -278,18 +290,26 @@ private fun Bar(
 @Composable
 private fun Legend() {
     val color = MaterialTheme.colorScheme.primary
-    Row(modifier = Modifier.padding(start = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val declined = CampStatus.DECLINED
+    // Wraps on narrow phones, but never inside an entry.
+    FlowRow(
+        modifier = Modifier.padding(start = 8.dp, top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         listOf(
             Res.string.camp_settled to Modifier.background(color, CircleShape),
-            Res.string.camp_draft to Modifier.dashedBorder(color),
+            Res.string.camp_open to Modifier.dashedBorder(color),
+            declined.label to Modifier.dashedBorder(declined.color),
         ).forEach { (label, look) ->
-            Box(Modifier.size(width = 20.dp, height = 11.dp).then(look))
-            Text(
-                stringResource(label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, end = 18.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(width = 20.dp, height = 11.dp).then(look))
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
