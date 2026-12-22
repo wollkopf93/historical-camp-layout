@@ -60,6 +60,7 @@ import lagerplaner.composeapp.generated.resources.application_size
 import lagerplaner.composeapp.generated.resources.application_summary
 import lagerplaner.composeapp.generated.resources.application_tents
 import lagerplaner.composeapp.generated.resources.application_text
+import lagerplaner.composeapp.generated.resources.application_unmeasured
 import lagerplaner.composeapp.generated.resources.camp_mark_applied
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.cancel
@@ -264,7 +265,7 @@ internal fun ApplicationDialog(
 ) {
     val needs = remember(project, presets) { CampPlans.needs(project, presets) }
     val sketch = remember(project, presets) { CampPlans.sketch(project, presets) }
-    val size = areaText(needs.area ?: project.parcel)
+    val size = needs.area?.let { areaText(it) } ?: "–"
     val summary = stringResource(Res.string.application_summary, needs.tents, needs.sails, size)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -279,6 +280,14 @@ internal fun ApplicationDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Fact(Res.string.application_sails, needs.sails.toString())
             }
+        }
+        if (needs.unmeasured > 0) {
+            Text(
+                stringResource(Res.string.application_unmeasured, needs.unmeasured),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
         Text(
             stringResource(Res.string.application_text),

@@ -10,8 +10,10 @@ import kotlin.math.min
 data class CampNeeds(
     val tents: Int,
     val sails: Int,
-    /** Null for an empty plan. */
+    /** Null when there is nothing to measure. */
     val area: Parcel?,
+    /** Tents of a type this device doesn't know; they are missing from [area]. */
+    val unmeasured: Int = 0,
 )
 
 /** Other plans to start from: those with a fitting number of tents, then the rest, closest first. */
@@ -34,12 +36,14 @@ object CampPlans {
         project: PlannerProject,
         presets: List<TentPreset>,
     ): CampNeeds {
-        val tents = tentCount(project, presets.associateBy { it.id })
+        val presetsById = presets.associateBy { it.id }
+        val tents = tentCount(project, presetsById)
         val area = usedArea(project, presets)
         return CampNeeds(
             tents = tents,
             sails = project.assets.size - tents,
             area = area?.let { Parcel(roundedUp(it.width), roundedUp(it.height)) },
+            unmeasured = project.assets.count { it.presetId !in presetsById },
         )
     }
 
@@ -61,7 +65,10 @@ object CampPlans {
             }.reduceOrNull(::union)
     }
 
-    /** The plan cut to the space it needs, for the sketch an organizer gets: no spare ground, no zones of the old site. */
+    /**
+     * The plan cut to the space it needs, for the sketch an organizer gets: no spare ground, no zones of the old site,
+     * and every rope, also those switched off on the plan.
+     */
     fun sketch(
         project: PlannerProject,
         presets: List<TentPreset>,
@@ -74,8 +81,9 @@ object CampPlans {
         fun Vec2.moved() = Vec2(x + dx, y + dy)
         return project.copy(
             parcel = site,
-            assets = project.assets.map { it.copy(position = it.position.moved()) },
-            blockZones = campZones(project).map { zone -> zone.copy(points = zone.points.map { it.moved() }) },
+            assets = project.assets.map { it.copy(position = it.position.moved(), showRopes = true) },
+            blockZones =
+                campZones(project).mapNotNull { clipped(it, bounds) }.map { zone -> zone.copy(points = zone.points.map { it.moved() }) },
         )
     }
 
@@ -125,8 +133,25 @@ object CampPlans {
         project: PlannerProject,
         presets: List<TentPreset>,
     ): Rect? {
-        val assets = assetBounds(project, presets) ?: return null
-        return campZones(project).filter { it.points.isNotEmpty() }.map { Polygons.boundsOf(it.points) }.fold(assets, ::union)
+        // Ropes switched off on the plan are pegged out all the same.
+        val roped = project.copy(assets = project.assets.map { it.copy(showRopes = true) })
+        val assets = assetBounds(roped, presets) ?: return null
+        // A lane runs across the whole old site, so it says nothing about the space the camp needs.
+        return campZones(project)
+            .filter { it.kind != FreeAreaKind.LANE && it.points.isNotEmpty() }
+            .map { Polygons.boundsOf(it.points) }
+            .fold(assets, ::union)
+    }
+
+    /** A lane cut to [bounds], null when it runs beside them; other zones lie inside anyway. Lanes are square to the site. */
+    private fun clipped(
+        zone: BlockZone,
+        bounds: Rect,
+    ): BlockZone? {
+        if (zone.kind != FreeAreaKind.LANE || zone.points.isEmpty()) return zone
+        if (!Polygons.boxesOverlap(Polygons.boundsOf(zone.points), bounds)) return null
+        val points = zone.points.map { Vec2(it.x.coerceIn(bounds.left, bounds.right), it.y.coerceIn(bounds.top, bounds.bottom)) }
+        return zone.copy(points = points)
     }
 
     private fun union(

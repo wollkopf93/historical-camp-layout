@@ -171,7 +171,8 @@ internal fun StartCard(
         ) {
             Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
             if (onTakePlan == null) StartText(Res.string.start_text)
-            var name by remember { mutableStateOf(state.project.name) }
+            // Another camp (import) starts over, even while the field has the focus.
+            var name by remember(state.project.id) { mutableStateOf(state.project.name) }
             var typing by remember { mutableStateOf(false) }
             // Follows a rename in the camp's details. Not while typing: the plan lags behind fast input and would eat letters.
             LaunchedEffect(state.project.name, typing) { if (!typing) name = state.project.name }
@@ -206,12 +207,14 @@ internal fun StartCard(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SizeField(
                     Res.string.width_m,
+                    state.project.id,
                     state.project.parcel.widthMeters,
                     { viewModel.editStart(widthMeters = it) },
                     Modifier.weight(1f),
                 )
                 SizeField(
                     Res.string.depth_m,
+                    state.project.id,
                     state.project.parcel.heightMeters,
                     { viewModel.editStart(heightMeters = it) },
                     Modifier.weight(1f),
@@ -263,11 +266,12 @@ private fun SecondaryStart(
 @Composable
 private fun SizeField(
     label: StringResource,
+    campId: String,
     value: Float,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember { mutableStateOf(value.asInput()) }
+    var text by remember(campId) { mutableStateOf(value.asInput()) }
     var typing by remember { mutableStateOf(false) }
     // Follows changes from elsewhere (project menu, import), but not while typing, like the name.
     LaunchedEffect(value, typing) { if (!typing && parsePositive(text) != value) text = value.asInput() }

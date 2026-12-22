@@ -142,7 +142,11 @@ fun App(
             onOpenSpacing = { showSpacing = true },
             onEditPreset = { editingPresetId = it },
             onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
-            onEditCamp = { editingCampId = state.project.id },
+            onEditCamp = {
+                // The start card's name field ignores changes while it has the focus, so it must let go first.
+                rootFocusRequester.requestFocus()
+                editingCampId = state.project.id
+            },
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
             onOpenApplication = { showApplication = true },
         )

@@ -306,6 +306,7 @@
     <string name="application_tents">Zelte</string>
     <string name="application_sails">Sonnensegel</string>
     <string name="application_text">Gemessen bis zu den äußersten Heringen, auf halbe Meter aufgerundet. Abspannung und Sonnensegel sind dabei.</string>
+    <string name="application_unmeasured">Nicht mitgerechnet, weil der Zelttyp hier fehlt: %1$d. Größe und Skizze sind unvollständig.</string>
     <string name="application_png">Skizze als PNG speichern</string>
     <string name="application_copy">Angaben kopieren</string>
     <string name="application_copied">Kopiert</string>

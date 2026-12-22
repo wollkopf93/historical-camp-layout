@@ -306,6 +306,7 @@
     <string name="application_tents">Tents</string>
     <string name="application_sails">Sun sails</string>
     <string name="application_text">Measured to the outermost pegs, rounded up to half a metre. Guy ropes and sun sails are included.</string>
+    <string name="application_unmeasured">Left out because the tent type is missing here: %1$d. Size and sketch are incomplete.</string>
     <string name="application_png">Save sketch as PNG</string>
     <string name="application_copy">Copy details</string>
     <string name="application_copied">Copied</string>

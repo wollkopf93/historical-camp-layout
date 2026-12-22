@@ -91,6 +91,42 @@ class PlanReuseTest {
     }
 
     @Test
+    fun ropesSwitchedOffStillCount() {
+        val camp = camp("a", 2)
+        val hidden = camp.copy(assets = camp.assets.map { it.copy(showRopes = false) })
+        assertEquals(CampPlans.needs(camp, presets).area, CampPlans.needs(hidden, presets).area)
+        assertEquals(CampPlans.sketch(camp, presets), CampPlans.sketch(hidden, presets))
+    }
+
+    @Test
+    fun aLaneAcrossTheSiteDoesNotCount_andIsCutInTheSketch() {
+        val camp = camp("a", 3)
+
+        fun lane(
+            id: String,
+            x: Float,
+        ) = BlockZone(
+            BlockZone.AUTO_ZONE_PREFIX + id,
+            listOf(Vec2(x, 0f), Vec2(x + 2f, 0f), Vec2(x + 2f, 40f), Vec2(x, 40f)),
+            kind = FreeAreaKind.LANE,
+        )
+        val withLanes = camp.copy(blockZones = listOf(lane("inside", 10f), lane("beside", 70f)))
+        assertEquals(CampPlans.needs(camp, presets).area, CampPlans.needs(withLanes, presets).area)
+        val sketch = CampPlans.sketch(withLanes, presets)
+        val lane = sketch.blockZones.single()
+        assertTrue(lane.id.endsWith("inside"))
+        assertTrue(lane.points.all { it.y > -0.02f && it.y < sketch.parcel.heightMeters + 0.02f })
+    }
+
+    @Test
+    fun tentsOfUnknownTypeAreReported() {
+        val camp = camp("a", 2)
+        val unknown = camp.copy(assets = camp.assets.mapIndexed { i, a -> if (i == 0) a.copy(presetId = "gone") else a })
+        assertEquals(0, CampPlans.needs(camp, presets).unmeasured)
+        assertEquals(1, CampPlans.needs(unknown, presets).unmeasured)
+    }
+
+    @Test
     fun choicesPutFittingPlansFirst_andHideNothing() {
         val camps =
             listOf(camp("big", 6), camp("old", 3, start = LocalDate(2025, 5, 1)), camp("new", 3, start = LocalDate(2026, 5, 1))) +

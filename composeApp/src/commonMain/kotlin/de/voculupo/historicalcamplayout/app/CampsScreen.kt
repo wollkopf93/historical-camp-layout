@@ -586,7 +586,7 @@ internal fun planFacts(
     val needs = remember(camp, presets) { CampPlans.needs(camp, presets) }
     val tents =
         when {
-            needs.area == null -> stringResource(Res.string.no_tents_yet)
+            camp.assets.isEmpty() -> stringResource(Res.string.no_tents_yet)
             needs.tents == 1 -> stringResource(Res.string.camp_tents_one)
             else -> stringResource(Res.string.camp_tents, needs.tents)
         }

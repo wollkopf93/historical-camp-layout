@@ -92,6 +92,29 @@ class OnboardingUiTest {
     }
 
     @Test
+    fun theFocusedNameFollowsAnImportAndARename() {
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val storage = InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) }
+            val vm = PlannerViewModel(storage)
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Project name").performTextReplacement("Ronneburg")
+            storage.importResult = Result.success(PlannerProject(name = "Imported", parcel = Parcel(33f, 22f)))
+            vm.importProjectFile()
+            waitForIdle()
+            onNode(hasSetTextAction() and hasText("Imported")).assertIsDisplayed()
+            onNode(hasSetTextAction() and hasText("33")).assertIsDisplayed()
+
+            onNodeWithText("Project name").performTextReplacement("Typed")
+            onNodeWithText("Typed ▾").performClick()
+            onNodeWithText("Edit details").performClick()
+            onNode(hasSetTextAction() and hasText("Name")).performTextReplacement("Renamed")
+            onNodeWithText("Save").performClick()
+            waitForIdle()
+            onNode(hasSetTextAction() and hasText("Renamed")).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun everyAutoSetupStepStartsAtTheTop() {
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) })
