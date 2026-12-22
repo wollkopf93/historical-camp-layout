@@ -185,14 +185,45 @@ internal object PlannerDomainOps {
 
     fun newId(prefix: String = ""): String = prefix + Random.nextLong().toULong().toString(36)
 
-    /** An auto setup of what stands on the plan now, for the site as it is now. */
+    /** Arranging anew leaves these where they are: locked ones, and types this device can't measure. */
+    private fun staysPut(
+        asset: PlacedAsset,
+        presetsById: Map<String, TentPreset>,
+    ) = asset.isLocked || asset.presetId !in presetsById
+
+    /** What an auto setup plans around. [rearrange]: it moves the tents of the plan instead of replacing them. */
+    fun keptInAutoSetup(
+        project: PlannerProject,
+        request: AutoSetupRequest,
+        rearrange: Boolean,
+        presetsById: Map<String, TentPreset>,
+    ): List<PlacedAsset> =
+        when {
+            !request.replaceExisting -> project.assets
+            rearrange -> project.assets.filter { staysPut(it, presetsById) }
+            else -> emptyList()
+        }
+
+    /** The new spots of [placed] for the tents of [from] with the same type, which keep label, ropes and all else. */
+    fun moveToSpots(
+        placed: List<PlacedAsset>,
+        from: List<PlacedAsset>,
+    ): List<PlacedAsset> {
+        val waiting = from.groupBy { it.presetId }.mapValues { ArrayDeque(it.value) }
+        return placed.map { spot ->
+            waiting[spot.presetId]?.removeFirstOrNull()?.copy(position = spot.position, rotationDeg = spot.rotationDeg) ?: spot
+        }
+    }
+
+    /** An auto setup of what stands on the plan now and may move, for the site as it is now. */
     fun rearrangeRequest(
         project: PlannerProject,
         presetsById: Map<String, TentPreset>,
     ): AutoSetupRequest {
         val (sails, tents) =
             project.assets
-                .mapNotNull { presetsById[it.presetId] }
+                .filterNot { staysPut(it, presetsById) }
+                .map { presetsById.getValue(it.presetId) }
                 .partition(GeometryEngine::isSunSailPreset)
         val last = project.autoSetup ?: AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, RingShape.U_SHAPE)
         return last.copy(

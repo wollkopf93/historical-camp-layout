@@ -262,16 +262,20 @@ class PlannerViewModel(
      * The project with a generated camp draft (see [AutoLayout]); block zones the user drew are kept. Only reads
      * the state, so it can run off the main thread: the optimizer needs a moment on phones.
      */
-    fun autoSetupDraft(request: AutoSetupRequest): PlannerProject {
+    fun autoSetupDraft(
+        request: AutoSetupRequest,
+        rearrange: Boolean = false,
+    ): PlannerProject {
         val project = _uiState.value.project
         // Hand-drawn zones stay and are avoided; zones from an earlier auto setup are replaced.
         val userZones = project.blockZones.filterNot { it.isAuto }
-        val kept = if (request.replaceExisting) emptyList() else project.assets
+        val kept = PlannerDomainOps.keptInAutoSetup(project, request, rearrange, presetsById)
         val result = AutoLayout.generate(request, presetsById, userZones, kept) { newId(it) }
+        val placed = if (rearrange) PlannerDomainOps.moveToSpots(result.assets, project.assets - kept.toSet()) else result.assets
         return project.copy(
             parcel = request.parcel,
             // Placed tents stay loose so each can be moved on its own.
-            assets = result.kept + result.assets.map { it.copy(groupId = null) },
+            assets = result.kept + placed.map { it.copy(groupId = null) },
             blockZones = userZones + result.zones,
             autoSetup = request,
             spacing = request.spacing,

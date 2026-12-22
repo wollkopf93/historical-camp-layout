@@ -259,7 +259,7 @@ internal fun TemplateNameDialog(
 internal fun ApplicationDialog(
     project: PlannerProject,
     presets: List<TentPreset>,
-    onExportPng: () -> Unit,
+    onExportPng: (sketch: PlannerProject) -> Unit,
     onDismiss: () -> Unit,
     onApply: () -> Unit = {},
 ) {
@@ -295,7 +295,7 @@ internal fun ApplicationDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Button(onClick = onExportPng, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Button(onClick = { onExportPng(sketch) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Text(stringResource(Res.string.application_png))
         }
         OutlinedButton(

@@ -55,6 +55,7 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,6 +88,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Auto setup in four steps with a live preview. Sails and open areas can be dragged in the preview;
  * the setup is stored on the project, so opening the sheet again edits the last one.
+ * [rearrange]: the tents of the plan get new spots instead of being replaced.
  */
 @Composable
 internal fun AutoSetupDialog(
@@ -94,6 +96,7 @@ internal fun AutoSetupDialog(
     project: PlannerProject,
     onConfirm: suspend (AutoSetupRequest) -> Unit,
     onDismiss: () -> Unit,
+    rearrange: Boolean = false,
 ) {
     val presetsById = remember(presets) { presets.associateBy { it.id } }
     // AutoLayout reports left-out tents by their stored name; show them in the app language.
@@ -122,7 +125,10 @@ internal fun AutoSetupDialog(
     // Its own per step: a new step starts at the top.
     val stepScroll = key(step) { rememberScrollState() }
     val userZones = remember(project) { project.blockZones.filterNot { it.isAuto } }
-    val kept = if (req.replaceExisting) emptyList() else project.assets
+    val kept =
+        remember(project, req.replaceExisting, rearrange, presetsById) {
+            PlannerDomainOps.keptInAutoSetup(project, req, rearrange, presetsById)
+        }
     // Computed off the main thread: the optimizer needs a moment on phones, taps must stay smooth.
     val result by produceState(
         AutoLayoutResult(emptyList(), emptyList(), emptyList(), req.spacing.tentToTent, emptyList()),

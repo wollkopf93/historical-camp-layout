@@ -126,6 +126,34 @@ class CampStatusTest {
     }
 
     @Test
+    fun arrangingAnewKeepsTheTents_lockedAndUnknownOnesStay() {
+        val camp = row("a")
+        val rope = AssetRope(0f, -2f, lengthMeters = 1.25f, outwardAngleDeg = 270f)
+        val own =
+            camp.assets[0].copy(label = "Smith", ropes = listOf(rope), safetyMarginMeters = 0.5f, showRopes = false)
+        val locked = camp.assets[1].copy(label = "Entrance", position = Vec2(4f, 25f), isLocked = true)
+        val unknown = PlacedAsset(id = "u", presetId = "gone", label = "Unknown", position = Vec2(8f, 4f))
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(storage(camp.copy(assets = listOf(own, locked, camp.assets[2], unknown))))
+            setContent { App(viewModel = vm) }
+            vm.updateParcel(8f, 30f)
+            onNodeWithText("Arrange anew").performClick()
+            repeat(3) { onNodeWithText("Next").performClick() }
+            onNodeWithText("Generate").performClick()
+            waitUntil(timeoutMillis = 20_000) { vm.state.project.autoSetup != null }
+
+            val arranged = vm.state.project
+            val after = arranged.assets.associateBy { it.id }
+            assertEquals(setOf("t0", "t1", "t2", "u"), after.keys)
+            val moved = after.getValue("t0")
+            assertEquals(own.copy(position = moved.position, rotationDeg = moved.rotationDeg), moved)
+            assertEquals(locked, after.getValue("t1"))
+            assertEquals(unknown, after.getValue("u"))
+            assertEquals(0, vm.state.warnings.count { it.isError })
+        }
+    }
+
+    @Test
     fun aTapOnATemplateStartsACamp_theMenuOpensItsPlan() {
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val vm = PlannerViewModel(storage(row("Typical").copy(template = true)))

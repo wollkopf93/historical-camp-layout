@@ -203,11 +203,12 @@ fun App(
                     },
                 onConfirm = {
                     // The dialog stays open (and blocks edits) while the draft is made; closing it cancels.
-                    val draft = withContext(Dispatchers.Default) { viewModel.autoSetupDraft(it) }
+                    val draft = withContext(Dispatchers.Default) { viewModel.autoSetupDraft(it, rearrange) }
                     viewModel.autoSetup(it, draft)
                     showAutoSetup = false
                 },
                 onDismiss = { showAutoSetup = false },
+                rearrange = rearrange,
             )
         }
         if (showSpacing) {
@@ -250,8 +251,7 @@ fun App(
             ApplicationDialog(
                 project = state.project,
                 presets = state.presets,
-                onExportPng = {
-                    val sketch = CampPlans.sketch(state.project, state.presets)
+                onExportPng = { sketch ->
                     viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
                 },
                 onDismiss = { showApplication = false },
