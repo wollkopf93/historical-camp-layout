@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.Parcel
@@ -28,8 +29,9 @@ import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.area_fire
 import org.jetbrains.compose.resources.stringResource
 
-/** Share of the window's height the example site takes. */
+/** Largest share of the window's height the example site takes; a narrower window makes it smaller, so all of it shows. */
 private const val SITE_HEIGHT_SHARE = 0.8f
+private val END_MARGIN = 40.dp
 private const val SAIL_ID = "intro-sail"
 
 /** An example camp as the planner draws it, filling the intro's window; [start] is the site's left edge. */
@@ -45,8 +47,13 @@ internal fun IntroCamp(
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
     val textMeasurer = rememberTextMeasurer()
     Canvas(modifier.clipToBounds()) {
-        val scaled = camp.copy(pixelsPerMeter = size.height * SITE_HEIGHT_SHARE / camp.parcel.heightMeters)
-        val origin = Offset(start.toPx(), size.height * (1f - SITE_HEIGHT_SHARE) / 2f)
+        val freeWidth = size.width - start.toPx() - END_MARGIN.toPx()
+        val scaled =
+            camp.copy(
+                pixelsPerMeter =
+                    minOf(size.height * SITE_HEIGHT_SHARE / camp.parcel.heightMeters, freeWidth / camp.parcel.widthMeters),
+            )
+        val origin = Offset(start.toPx(), (size.height - camp.parcel.heightMeters * scaled.pixelsPerMeter) / 2f)
         drawCampPlan(
             project = scaled,
             presetsById = presets,
@@ -95,7 +102,7 @@ private fun exampleCamp(
                 tent("saxon_3x5", 25.7f, 4.2f, 225f),
                 tent("a_tent_3x4_frame", 27f, 10.8f, 270f),
                 tent("round_4", 4.2f, 12.3f, 90f),
-                tent("saxon_2x4", 26.8f, 17.5f, 90f),
+                tent("saxon_2x4", 26.8f, 17.5f, 270f),
             ),
         blockZones =
             listOf(
