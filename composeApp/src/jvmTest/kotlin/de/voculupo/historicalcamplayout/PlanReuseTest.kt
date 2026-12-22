@@ -140,8 +140,8 @@ class PlanReuseTest {
     fun takingAPlanKeepsTheCampsDetails_andIsOneUndoStep() {
         val old = camp("old", 3)
         val vm = PlannerViewModel(storage(old, PlannerProject(id = "new", name = "Fair", place = "Lake")))
-        vm.openCamp("new")
-        vm.takePlan("old")
+        vm.camps.open("new")
+        vm.camps.takePlan("old")
         val project = vm.state.project
         assertEquals(listOf("new", "Fair", "Lake", ""), listOf(project.id, project.name, project.place, project.notes))
         assertEquals(old.assets to old.parcel, project.assets to project.parcel)
@@ -156,7 +156,7 @@ class PlanReuseTest {
     fun aTemplateIsACopyWithoutMarket_thatLaterEditsDoNotTouch() {
         val storage = storage(camp("old", 2, start = LocalDate(2026, 5, 1)))
         val vm = PlannerViewModel(storage)
-        vm.saveAsTemplate("old", " Typical ")
+        vm.camps.saveAsTemplate("old", " Typical ")
         vm.placePresetAt("round_4", Vec2(40f, 20f))
         vm.saveProject()
         val template = storage.camps.values.single { it.template }
@@ -229,7 +229,7 @@ class PlanReuseTest {
         val storage = storage(camp("Market", 2), PlannerProject(id = "new", name = "Autumn"))
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val vm = PlannerViewModel(storage)
-            vm.openCamp("new")
+            vm.camps.open("new")
             setContent { App(viewModel = vm) }
             onNodeWithText("Use an earlier plan").performClick()
             onNodeWithContentDescription("Minimum: one tent more").performClick()

@@ -15,6 +15,7 @@ import de.voculupo.historicalcamplayout.VisitorSide
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.tan
+import kotlin.random.Random
 
 internal object PlannerDomainOps {
     fun rememberRecentPreset(
@@ -180,6 +181,9 @@ internal object PlannerDomainOps {
     const val MIN_PARCEL_METERS = 0.5f
     const val MIN_PIXELS_PER_METER = 20f
     const val MAX_PIXELS_PER_METER = 180f
+    const val DEFAULT_PIXELS_PER_METER = 50f
+
+    fun newId(prefix: String = ""): String = prefix + Random.nextLong().toULong().toString(36)
 
     /** An auto setup of what stands on the plan now, for the site as it is now. */
     fun rearrangeRequest(

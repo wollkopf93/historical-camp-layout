@@ -151,7 +151,7 @@ internal fun CompactLayout(
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
             hasSelection -> viewModel.setSelection(emptySet())
-            else -> viewModel.showCamps()
+            else -> viewModel.camps.showOverview()
         }
     }
 
@@ -530,8 +530,8 @@ private fun MoreSheetContent(
         if (state.project.assets.isNotEmpty()) {
             MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
         }
-        MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
-        MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
+        MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
+        MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
         MenuHeading(Res.string.section_plan)
         MenuRow(Res.drawable.ic_measure, Res.string.tool_measure, run { viewModel.setTool(PlannerToolMode.Measure) })

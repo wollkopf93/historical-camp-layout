@@ -38,14 +38,14 @@ class EditingAndFilesTest {
         val vm = PlannerViewModel(storage)
         vm.savePreset(vm.preset("round_4").copy(id = "custom_x", name = "Mine", widthMeters = width))
         vm.placePresetAt("custom_x", Vec2(5f, 5f))
-        vm.exportProjectFile()
+        vm.camps.exportFile()
         return storage.exported
     }
 
     @Test
     fun ownTentType_travelsWithTheExportedFile() {
         val vm = deviceImporting(exportWithOwnType(width = 3.5f))
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         assertEquals(3.5f, vm.preset(vm.assets().single().presetId).widthMeters)
         assertTrue(
@@ -59,16 +59,16 @@ class EditingAndFilesTest {
     fun importedType_neverOverwritesADifferentOneWithTheSameId() {
         val vm = deviceImporting(exportWithOwnType(width = 3.5f))
         vm.savePreset(vm.preset("round_4").copy(id = "custom_x", name = "Mine", widthMeters = 2f))
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         assertEquals(2f, vm.preset("custom_x").widthMeters)
         assertEquals(3.5f, vm.preset(vm.assets().single().presetId).widthMeters)
         // Importing the same file again finds the type instead of adding it once more.
         val types = vm.uiState.value.presets.size
         val again = deviceImporting(exportWithOwnType(width = 3.5f))
-        again.importProjectFile()
+        again.camps.importFile()
         val once = again.uiState.value.presets.size
-        again.importProjectFile()
+        again.camps.importFile()
         assertEquals(once, again.uiState.value.presets.size)
         assertEquals(once + 1, types)
     }
@@ -77,7 +77,7 @@ class EditingAndFilesTest {
     fun fileWithUnknownType_tellsTheUser() {
         val file = PlannerProject(assets = listOf(PlacedAsset(id = "a", presetId = "custom_gone", position = Vec2(2f, 2f))))
         val vm = deviceImporting(PlannerJson.json.encodeToString(file))
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         assertEquals(Notice.IMPORT_MISSING_TYPES, vm.uiState.value.notice)
     }
@@ -87,9 +87,9 @@ class EditingAndFilesTest {
         val vm = deviceImporting(PlannerJson.json.encodeToString(PlannerProject()))
         vm.placePresetAt("round_4", Vec2(5f, 5f))
         val before = vm.uiState.value.project
-        vm.importProjectFile()
+        vm.camps.importFile()
         assertTrue(vm.assets().isEmpty())
-        vm.openCamp(before.id)
+        vm.camps.open(before.id)
 
         assertEquals(before.assets, vm.assets())
     }
@@ -128,11 +128,11 @@ class EditingAndFilesTest {
                 override fun saveProject(project: PlannerProject) = throw IOException("disk full")
             }
         val vm = PlannerViewModel(storage)
-        vm.openCamp("a")
+        vm.camps.open("a")
         vm.placePresetAt("round_4", Vec2(5f, 5f))
-        vm.openCamp("b")
+        vm.camps.open("b")
         assertEquals(Notice.SAVE_FAILED, vm.uiState.value.notice)
-        vm.openCamp("a")
+        vm.camps.open("a")
 
         assertEquals(1, vm.assets().size)
     }

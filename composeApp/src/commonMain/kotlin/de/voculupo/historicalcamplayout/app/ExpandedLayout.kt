@@ -321,8 +321,8 @@ private fun ProjectMenu(
                 if (state.project.assets.isNotEmpty()) {
                     MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
                 }
-                MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
-                MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
+                MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
+                MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
                 MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
             }

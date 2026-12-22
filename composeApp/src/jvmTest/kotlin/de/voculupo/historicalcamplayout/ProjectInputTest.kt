@@ -41,7 +41,7 @@ class ProjectInputTest {
     fun importingABrokenProject_isMadeSafeInsteadOfCrashing() {
         val storage = InMemoryStorage().apply { importResult = Result.success(broken) }
         val vm = PlannerViewModel(storage)
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         val project = vm.uiState.value.project
         assertTrue(project.isUsable(), "parcel ${project.parcel}, zoom ${project.pixelsPerMeter}")
@@ -66,7 +66,7 @@ class ProjectInputTest {
         val vm = PlannerViewModel(storage)
         vm.placePresetAt("round_4", Vec2(5f, 5f))
         storage.importResult = Result.success(null)
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         assertEquals(Notice.IMPORT_FAILED, vm.uiState.value.notice)
         assertEquals(1, vm.uiState.value.project.assets.size)
@@ -77,7 +77,7 @@ class ProjectInputTest {
     @Test
     fun cancelledImport_changesNothing() {
         val vm = PlannerViewModel(InMemoryStorage())
-        vm.importProjectFile()
+        vm.camps.importFile()
 
         assertNull(vm.uiState.value.notice)
     }

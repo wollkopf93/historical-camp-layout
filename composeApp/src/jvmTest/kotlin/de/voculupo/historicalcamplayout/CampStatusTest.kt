@@ -66,7 +66,7 @@ class CampStatusTest {
         val applied = PlannerProject(id = "a", startDate = may).withStatus(CampStatus.APPLIED)
         assertNull(CampSchedule.overview(listOf(applied), LocalDate(2027, 1, 1)).next)
         val storage = storage(applied)
-        PlannerViewModel(storage).duplicateCamp("a", "(copy)")
+        PlannerViewModel(storage).camps.duplicate("a", "(copy)")
         assertEquals(
             CampStatus.DRAFT,
             storage.camps.values
@@ -78,7 +78,7 @@ class CampStatusTest {
     @Test
     fun resetKeepsATemplateATemplate_andTheSite() {
         val vm = PlannerViewModel(storage(row("typical").copy(template = true)))
-        vm.openCamp("typical")
+        vm.camps.open("typical")
         vm.resetProject()
         assertTrue(vm.state.project.template)
         assertEquals(Parcel(40f, 30f), vm.state.project.parcel)
@@ -147,7 +147,7 @@ class CampStatusTest {
         val storage = storage(row("Fair"), row("Other"))
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val vm = PlannerViewModel(storage)
-            vm.openCamp("Fair")
+            vm.camps.open("Fair")
             setContent { App(viewModel = vm) }
             onNodeWithText("Fair ▾").performClick()
             onNodeWithText("For the application").performClick()

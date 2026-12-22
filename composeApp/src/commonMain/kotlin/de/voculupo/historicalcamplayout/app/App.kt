@@ -224,7 +224,7 @@ fun App(
             CampDetailsDialog(
                 camp = if (id == state.project.id) state.project else state.camps.firstOrNull { it.id == id },
                 onConfirm = {
-                    viewModel.saveCampDetails(it, planFromId)
+                    viewModel.camps.saveDetails(it, planFromId)
                     editingCampId = null
                     planFromId = null
                 },
@@ -241,7 +241,7 @@ fun App(
                 presets = state.presets,
                 onPick = {
                     showPlanPicker = false
-                    viewModel.takePlan(it)
+                    viewModel.camps.takePlan(it)
                 },
                 onDismiss = { showPlanPicker = false },
             )
@@ -255,7 +255,7 @@ fun App(
                     viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
                 },
                 onDismiss = { showApplication = false },
-                onApply = { viewModel.saveCampDetails(state.project.withStatus(CampStatus.APPLIED)) },
+                onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
             )
         }
         if (state.siteTooTight) {

@@ -64,7 +64,7 @@ internal fun RowScope.UndoRedoButtons(
 /** Leaves the plan for the overview of all camps. */
 @Composable
 internal fun CampsButton(viewModel: PlannerViewModel) {
-    IconButton(onClick = viewModel::showCamps) {
+    IconButton(onClick = viewModel.camps::showOverview) {
         Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.camps_back))
     }
 }

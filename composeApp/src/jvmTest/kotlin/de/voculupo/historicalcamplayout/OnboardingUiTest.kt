@@ -65,7 +65,7 @@ class OnboardingUiTest {
             onNodeWithText("Create").performClick()
             onNodeWithText("No tents yet").assertIsDisplayed()
             // The details dialog renames the camp; the start card must not write the old name back.
-            vm.saveCampDetails(
+            vm.camps.saveDetails(
                 vm.uiState.value.project
                     .copy(name = "Winter"),
             )
@@ -99,7 +99,7 @@ class OnboardingUiTest {
             setContent { App(viewModel = vm) }
             onNodeWithText("Project name").performTextReplacement("Ronneburg")
             storage.importResult = Result.success(PlannerProject(name = "Imported", parcel = Parcel(33f, 22f)))
-            vm.importProjectFile()
+            vm.camps.importFile()
             waitForIdle()
             onNode(hasSetTextAction() and hasText("Imported")).assertIsDisplayed()
             onNode(hasSetTextAction() and hasText("33")).assertIsDisplayed()

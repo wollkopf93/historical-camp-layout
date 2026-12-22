@@ -109,8 +109,8 @@ class CampsScreenshots {
         Locale.setDefault(Locale.GERMAN)
         runDesktopComposeUiTest(width = if (phone) 780 else 1440, height = if (phone) 1688 else 1000) {
             val vm = PlannerViewModel(InMemoryStorage().apply { this.camps.putAll(camps.associateBy { it.id }) })
-            if (camps.isEmpty()) vm.showCamps()
-            open?.let(vm::openCamp)
+            if (camps.isEmpty()) vm.camps.showOverview()
+            open?.let(vm.camps::open)
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(if (phone) 2f else 1f)) {
                     MaterialTheme(

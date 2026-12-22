@@ -52,7 +52,7 @@ class CampsTest {
         val storage = storage("a", "b")
         PlannerViewModel(storage).apply {
             saveProject()
-            showCamps()
+            camps.showOverview()
         }
         assertEquals(setOf("a", "b"), storage.camps.keys.toSet())
     }
@@ -61,9 +61,9 @@ class CampsTest {
     fun switchingSavesTheOpenCamp_andUndoStaysWithinOne() {
         val storage = storage("a", "b")
         val vm = PlannerViewModel(storage)
-        vm.openCamp("a")
+        vm.camps.open("a")
         vm.placePresetAt("round_4", Vec2(5f, 5f))
-        vm.openCamp("b")
+        vm.camps.open("b")
         assertEquals(
             1,
             storage.camps
@@ -73,7 +73,7 @@ class CampsTest {
         assertFalse(vm.state.canUndo)
         vm.undo()
         assertEquals("b", vm.state.project.id)
-        vm.openCamp("a")
+        vm.camps.open("a")
         assertEquals(1, vm.state.project.assets.size)
     }
 
@@ -81,8 +81,8 @@ class CampsTest {
     fun detailsOfAnotherCampDoNotTouchTheOpenOne() {
         val storage = storage("a", "b")
         val vm = PlannerViewModel(storage)
-        vm.openCamp("a")
-        vm.saveCampDetails(
+        vm.camps.open("a")
+        vm.camps.saveDetails(
             vm.state.camps
                 .first { it.id == "b" }
                 .copy(name = "  Fair ", place = "Castle"),
@@ -94,7 +94,7 @@ class CampsTest {
     @Test
     fun duplicateIsAnUndatedDraftWithTheNotes() {
         val storage = storage("a")
-        PlannerViewModel(storage).duplicateCamp("a", "(copy)")
+        PlannerViewModel(storage).camps.duplicate("a", "(copy)")
         val copy = storage.camps.values.single { it.id != "a" }
         assertEquals("a (copy)", copy.name)
         assertEquals("wood", copy.notes)
@@ -106,9 +106,9 @@ class CampsTest {
     fun deletingTheOpenCampDoesNotBringItBack() {
         val storage = storage("a", "b")
         val vm = PlannerViewModel(storage)
-        vm.openCamp("a")
-        vm.showCamps()
-        vm.deleteCamp("a")
+        vm.camps.open("a")
+        vm.camps.showOverview()
+        vm.camps.delete("a")
         vm.saveProject()
         assertEquals(setOf("b"), storage.camps.keys.toSet())
         assertTrue(vm.state.showCamps)
@@ -119,7 +119,7 @@ class CampsTest {
         val storage = storage("a")
         val vm = PlannerViewModel(storage)
         storage.importResult = Result.success(vm.state.project)
-        vm.importProjectFile()
+        vm.camps.importFile()
         assertEquals(2, storage.camps.size)
         assertNotEquals("a", vm.state.project.id)
     }

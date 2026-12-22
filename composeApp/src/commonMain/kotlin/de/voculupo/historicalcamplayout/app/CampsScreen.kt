@@ -135,7 +135,7 @@ internal fun CampsScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             if (state.camps.isEmpty()) {
-                NoCamps(onNew = newCamp, onImport = viewModel::importProjectFile, modifier = Modifier.align(Alignment.Center))
+                NoCamps(onNew = newCamp, onImport = viewModel.camps::importFile, modifier = Modifier.align(Alignment.Center))
             } else if (maxWidth >= WideCampsWidth) {
                 Column(modifier = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,7 +144,7 @@ internal fun CampsScreen(
                             style = MaterialTheme.typography.headlineLarge,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = viewModel::importProjectFile) { Text(stringResource(Res.string.import_file)) }
+                        TextButton(onClick = viewModel.camps::importFile) { Text(stringResource(Res.string.import_file)) }
                         Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
                     }
                     Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -152,7 +152,7 @@ internal fun CampsScreen(
                             CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
                         }
                         Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                            CampCalendar(state.camps, today, viewModel::openCamp, listMonth = false)
+                            CampCalendar(state.camps, today, viewModel.camps::open, listMonth = false)
                         }
                     }
                 }
@@ -216,7 +216,7 @@ private fun PhoneCamps(
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            IconButton(onClick = viewModel::importProjectFile) {
+            IconButton(onClick = viewModel.camps::importFile) {
                 Icon(painterResource(Res.drawable.ic_download), stringResource(Res.string.import_file))
             }
         }
@@ -232,7 +232,7 @@ private fun PhoneCamps(
         // The space at the end keeps the last row clear of the floating button.
         Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
             if (calendar) {
-                CampCalendar(state.camps, today, viewModel::openCamp, listMonth = true)
+                CampCalendar(state.camps, today, viewModel.camps::open, listMonth = true)
             } else {
                 CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
             }
@@ -265,7 +265,7 @@ private fun CampList(
                 if (it == CampStatus.SETTLED && camp.startDate == null) {
                     datingId = camp.id
                 } else {
-                    viewModel.saveCampDetails(camp.withStatus(it))
+                    viewModel.camps.saveDetails(camp.withStatus(it))
                 }
             },
             onDelete = { deleting = camp },
@@ -277,14 +277,14 @@ private fun CampList(
                 camps.forEachIndexed { i, camp ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     // A template is there to start camps from; its own plan is edited through the menu, not by accident.
-                    val open = { if (camp.template && camp.assets.isNotEmpty()) onNewWithPlan(camp.id) else viewModel.openCamp(camp.id) }
+                    val open = { if (camp.template && camp.assets.isNotEmpty()) onNewWithPlan(camp.id) else viewModel.camps.open(camp.id) }
                     CampRow(camp, state.presets, withYear, onOpen = open, menu = { menu(camp) })
                 }
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        overview.next?.let { NextCampCard(it, state.presets, today, onOpen = { viewModel.openCamp(it.id) }, menu = { menu(it) }) }
+        overview.next?.let { NextCampCard(it, state.presets, today, onOpen = { viewModel.camps.open(it.id) }, menu = { menu(it) }) }
         overview.years.forEach { (year, camps) ->
             GroupHeading(year.toString(), camps.size)
             group(camps, false)
@@ -306,7 +306,7 @@ private fun CampList(
         TemplateNameDialog(
             onConfirm = {
                 templateFromId = null
-                viewModel.saveAsTemplate(id, it)
+                viewModel.camps.saveAsTemplate(id, it)
             },
             onDismiss = { templateFromId = null },
         )
@@ -317,7 +317,7 @@ private fun CampList(
             end = null,
             onConfirm = { from, to ->
                 datingId = null
-                viewModel.saveCampDetails(
+                viewModel.camps.saveDetails(
                     camp
                         .copy(startDate = LocalDate.fromEpochDays(from), endDate = LocalDate.fromEpochDays(to).takeIf { to != from })
                         .withStatus(CampStatus.SETTLED),
@@ -333,7 +333,7 @@ private fun CampList(
             confirm = stringResource(Res.string.delete),
             onConfirm = {
                 deleting = null
-                viewModel.deleteCamp(camp.id)
+                viewModel.camps.delete(camp.id)
             },
             onDismiss = { deleting = null },
         )
@@ -502,9 +502,9 @@ private fun CampMenu(
                     MenuRow(Res.drawable.ic_add, Res.string.camp_with_plan, run(onNewWithPlan))
                     if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
                 }
-                if (camp.template) MenuRow(Res.drawable.ic_map, Res.string.template_open, run { viewModel.openCamp(camp.id) })
+                if (camp.template) MenuRow(Res.drawable.ic_map, Res.string.template_open, run { viewModel.camps.open(camp.id) })
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
-                MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
+                MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.camps.duplicate(camp.id, copySuffix) })
                 if (!camp.template) {
                     camp.status.next.forEach { (status, icon, label) -> MenuRow(icon, label, run { onStatus(status) }) }
                 }
