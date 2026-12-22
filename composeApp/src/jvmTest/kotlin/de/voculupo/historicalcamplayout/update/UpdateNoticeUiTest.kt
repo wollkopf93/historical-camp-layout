@@ -37,8 +37,9 @@ class UpdateNoticeUiTest {
         val clicks = mutableListOf<String>()
         var state by mutableStateOf<UpdateState>(UpdateState.Available(update))
         runDesktopComposeUiTest(width = 1280, height = 800) {
+            val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
             setContent {
-                App(viewModel = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })) {
+                App(viewModel = vm) {
                     UpdateNotice(
                         state = state,
                         onInstall = { clicks += "install" },
@@ -49,7 +50,7 @@ class UpdateNoticeUiTest {
                 }
             }
             onNodeWithText("Version 1.0.4 is available").assertDoesNotExist()
-            onNodeWithText("Get started").performClick()
+            vm.finishIntro()
             onNodeWithText("Version 1.0.4 is available").assertIsDisplayed()
             onNodeWithText("Update").performClick()
             onNodeWithText("Later").performClick()
