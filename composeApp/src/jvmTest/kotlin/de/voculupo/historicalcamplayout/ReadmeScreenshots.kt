@@ -27,10 +27,6 @@ import de.voculupo.historicalcamplayout.app.feldbuchTypography
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
-import java.io.File
-import java.util.Locale
-import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
@@ -39,6 +35,10 @@ import lagerplaner.composeapp.generated.resources.camps_calendar
 import lagerplaner.composeapp.generated.resources.step_arrange
 import org.jetbrains.compose.resources.getString
 import org.junit.Assume.assumeTrue
+import java.io.File
+import java.util.Locale
+import javax.imageio.ImageIO
+import kotlin.test.Test
 
 /**
  * Renders the README screenshots and writes the sample camp as JSON.

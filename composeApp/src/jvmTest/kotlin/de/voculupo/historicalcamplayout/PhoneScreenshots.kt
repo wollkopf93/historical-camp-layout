@@ -1,18 +1,18 @@
 package de.voculupo.historicalcamplayout
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toAwtImage
-import androidx.compose.ui.test.DesktopComposeUiTest
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import de.voculupo.historicalcamplayout.app.CompactLayout
 import de.voculupo.historicalcamplayout.app.FeldbuchDarkColorScheme
 import de.voculupo.historicalcamplayout.app.FeldbuchShapes
@@ -59,11 +59,11 @@ class PhoneScreenshots {
                 }
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(3f)) {
-                MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = feldbuchTypography()) {
-                    val drag = remember { PresetDrag() }
-                    val state by vm.uiState.collectAsState()
-                    CompactLayout(state, vm, drag, ShellActions({}, {}, {}, {}, {}))
-                }
+                    MaterialTheme(colorScheme = FeldbuchDarkColorScheme, shapes = FeldbuchShapes, typography = feldbuchTypography()) {
+                        val drag = remember { PresetDrag() }
+                        val state by vm.uiState.collectAsState()
+                        CompactLayout(state, vm, drag, ShellActions({}, {}, {}, {}, {}))
+                    }
                 }
             }
             waitForIdle()
