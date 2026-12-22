@@ -264,6 +264,9 @@
     <string name="camps_empty">Leg dein erstes Lager an: mit Ort, Datum, Notizen und eigenem Plan. Oder öffne eine Projektdatei, die dir jemand geschickt hat.</string>
     <string name="intro_camps">Alle Lager im Blick</string>
     <string name="intro_camps_text">Jedes Lager hat seinen Plan, Termin und Notizen, auch als Entwurf. Liste und Kalender zeigen die Saison.</string>
+    <string name="intro_camps_short">Pläne, Termine und Notizen für die ganze Saison.</string>
+    <string name="intro_headline">Plane dein Lager, bevor du auf der Wiese stehst</string>
+    <string name="intro_begin">Erstes Lager planen</string>
     <string name="camps_month_empty">In diesem Monat steht kein Lager an.</string>
     <string name="camps_back">Zurück zu Meine Lager</string>
     <string name="year_previous">Voriges Jahr</string>
