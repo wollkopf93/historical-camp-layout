@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import java.util.Locale
@@ -48,6 +51,26 @@ class OnboardingUiTest {
             onNodeWithText("No tents yet").assertDoesNotExist()
         }
         assertFalse(PlannerViewModel(storage).uiState.value.showIntro, "the intro shows once")
+    }
+
+    @Test
+    fun intro_usesTwoColumnsOnlyInAWideWindow() {
+        fun tops(width: Int): Pair<Dp, Dp> {
+            var tops = 0.dp to 0.dp
+            runDesktopComposeUiTest(width = width, height = 800) {
+                val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
+                setContent { App(viewModel = vm) }
+                onNodeWithText("Get started").assertIsDisplayed()
+                tops =
+                    onNodeWithText("Place tents to scale").getUnclippedBoundsInRoot().top to
+                    onNodeWithText("Set up a camp automatically").getUnclippedBoundsInRoot().top
+            }
+            return tops
+        }
+        val (wideFirst, wideSecond) = tops(1280)
+        assertEquals(wideFirst, wideSecond, "side by side on the desktop")
+        val (narrowFirst, narrowSecond) = tops(420)
+        assertTrue(narrowSecond > narrowFirst, "below each other on the phone")
     }
 
     @Test

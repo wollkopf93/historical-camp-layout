@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +79,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
+private val WideIntroWidth = 840.dp
+
 private val features: List<Triple<DrawableResource, StringResource, StringResource>> =
     listOf(
         Triple(Res.drawable.ic_tent, Res.string.intro_tents, Res.string.intro_tents_text),
@@ -93,27 +97,60 @@ internal fun IntroScreen(onDone: () -> Unit) {
     PlatformBackHandler(enabled = true, onBack = onDone)
     // A Surface swallows pointer input, so nothing behind it reacts.
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(modifier = Modifier.widthIn(max = 480.dp).fillMaxSize().padding(24.dp)) {
-                Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        stringResource(Res.string.intro_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    features.forEach { (icon, title, text) -> Feature(icon, title, text) }
-                }
-                Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(stringResource(Res.string.intro_start))
+        BoxWithConstraints(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {
+            if (maxWidth >= WideIntroWidth) WideIntro(onDone) else CompactIntro(onDone)
+        }
+    }
+}
+
+/** Phone and narrow window: one column, the button at the bottom edge. */
+@Composable
+private fun BoxScope.CompactIntro(onDone: () -> Unit) {
+    Column(modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().padding(24.dp)) {
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            IntroHeader()
+            features.forEach { (icon, title, text) -> Feature(icon, title, text) }
+        }
+        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(stringResource(Res.string.intro_start))
+        }
+    }
+}
+
+/** Desktop and tablet: the features in two columns, centred in the window. */
+@Composable
+private fun BoxScope.WideIntro(onDone: () -> Unit) {
+    Column(modifier = Modifier.align(Alignment.Center).widthIn(max = 960.dp).padding(48.dp)) {
+        // Takes only the height it needs, so the button follows the text; in a low window this part scrolls.
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { IntroHeader() }
+            features.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                    pair.forEach { (icon, title, text) -> Feature(icon, title, text, Modifier.weight(1f)) }
                 }
             }
         }
+        Button(onClick = onDone, modifier = Modifier.padding(top = 40.dp).widthIn(min = 200.dp).heightIn(min = 52.dp)) {
+            Text(stringResource(Res.string.intro_start))
+        }
     }
+}
+
+@Composable
+private fun IntroHeader() {
+    Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
+    Text(
+        stringResource(Res.string.intro_subtitle),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -121,8 +158,9 @@ private fun Feature(
     icon: DrawableResource,
     title: StringResource,
     text: StringResource,
+    modifier: Modifier = Modifier,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(
             modifier =
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.extraSmall),
