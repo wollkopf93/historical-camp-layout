@@ -9,6 +9,7 @@ import lagerplaner.composeapp.generated.resources.issue_narrow_walkway
 import lagerplaner.composeapp.generated.resources.issue_near_path
 import lagerplaner.composeapp.generated.resources.issue_outside_parcel
 import lagerplaner.composeapp.generated.resources.issue_rope_collision
+import lagerplaner.composeapp.generated.resources.issue_rope_outside_parcel
 import lagerplaner.composeapp.generated.resources.issue_sail_overlap
 import lagerplaner.composeapp.generated.resources.issue_too_far_from_sail
 import org.jetbrains.compose.resources.stringResource
@@ -65,6 +66,10 @@ private fun issueText(
 
         IssueKind.NEAR_PATH -> {
             stringResource(Res.string.issue_near_path, a, "%.1f".format(issue.walkwayMeters), "%.2f".format(issue.gapMeters))
+        }
+
+        IssueKind.ROPE_OUTSIDE_PARCEL -> {
+            stringResource(Res.string.issue_rope_outside_parcel, a)
         }
     }
 }

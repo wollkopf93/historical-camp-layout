@@ -12,6 +12,7 @@ import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.tan
@@ -179,7 +180,9 @@ internal object PlannerDomainOps {
 
     /** Smallest parcel side the app accepts (see PlannerViewModel.updateParcel). */
     const val MIN_PARCEL_METERS = 0.5f
-    const val MIN_PIXELS_PER_METER = 20f
+
+    /** Small enough that a 200 m site still fits a phone screen. */
+    const val MIN_PIXELS_PER_METER = 4f
     const val MAX_PIXELS_PER_METER = 180f
     const val DEFAULT_PIXELS_PER_METER = 50f
 
@@ -191,7 +194,10 @@ internal object PlannerDomainOps {
         presetsById: Map<String, TentPreset>,
     ) = asset.isLocked || asset.presetId !in presetsById
 
-    /** What an auto setup plans around. [rearrange]: it moves the tents of the plan instead of replacing them. */
+    /**
+     * What an auto setup plans around: everything, or when it replaces the camp only what the user locked.
+     * [rearrange]: it moves the tents of the plan instead of replacing them.
+     */
     fun keptInAutoSetup(
         project: PlannerProject,
         request: AutoSetupRequest,
@@ -201,7 +207,7 @@ internal object PlannerDomainOps {
         when {
             !request.replaceExisting -> project.assets
             rearrange -> project.assets.filter { staysPut(it, presetsById) }
-            else -> emptyList()
+            else -> project.assets.filter { it.isLocked }
         }
 
     /** The new spots of [placed] for the tents of [from] with the same type, which keep label, ropes and all else. */
@@ -215,15 +221,23 @@ internal object PlannerDomainOps {
         }
     }
 
-    /** An auto setup of what stands on the plan now and may move, for the site as it is now. */
+    /** The new [drafted] tents take over the names the user gave to the [replaced] ones of the same type. */
+    fun withNamesOf(
+        replaced: List<PlacedAsset>,
+        drafted: List<PlacedAsset>,
+    ): List<PlacedAsset> {
+        val names = replaced.filterNot(::hasDefaultLabel).groupBy({ it.presetId }, { it.label }).mapValues { it.value.toMutableList() }
+        return drafted.map { asset -> names[asset.presetId]?.removeFirstOrNull()?.let { asset.copy(label = it) } ?: asset }
+    }
+
+    /** An auto setup of what stands on the plan now, locked tents included, for the site as it is now. */
     fun rearrangeRequest(
         project: PlannerProject,
         presetsById: Map<String, TentPreset>,
     ): AutoSetupRequest {
         val (sails, tents) =
             project.assets
-                .filterNot { staysPut(it, presetsById) }
-                .map { presetsById.getValue(it.presetId) }
+                .mapNotNull { presetsById[it.presetId] }
                 .partition(GeometryEngine::isSunSailPreset)
         val last = project.autoSetup ?: AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, RingShape.U_SHAPE)
         return last.copy(

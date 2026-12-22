@@ -12,6 +12,26 @@ import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.sp
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.swingsRopes
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.transform
 
+/** The ground a ring may take: its size, and how far a footprint reaches beyond it (0 = it fits). */
+internal class Ground(
+    val area: Float,
+    val overflow: (Rect) -> Float,
+) {
+    companion object {
+        /** No limits: the ring keeps its usual form. */
+        val ENDLESS = Ground(Float.MAX_VALUE) { 0f }
+    }
+}
+
+/** A fire pit that belongs to a ring; [area] is its index in the request's free areas. */
+internal data class BlockFire(
+    val area: Int,
+    val centre: Vec2,
+    val radius: Float,
+) {
+    fun outline() = LayoutGeometry.circle(radius).map { Vec2(centre.x + it.x, centre.y + it.y) }
+}
+
 /** One draggable unit of the draft, built in the canonical frame (visitors at -y) around its anchor. */
 internal class Block(
     val key: BlockKey,
@@ -22,13 +42,25 @@ internal class Block(
     val tents: List<Pair<Int, Pair<PlacedAsset, TentPreset>>>,
     val zones: List<Pair<List<Vec2>, String>>,
     val isLane: Boolean = false,
+    /** Fire pits around which (or beside whose sail) the ring was built; each becomes a block of its own. */
+    val fires: List<BlockFire> = emptyList(),
+    /** [fixed] is a sail the user locked: it stays exactly where it is and is not part of the draft. */
+    val locked: Boolean = false,
 ) {
     /** The solid part (sail outlines, area polygons) with the block's anchor at [anchor]. */
     fun solidPoints(
         anchor: Vec2,
         angle: Float,
     ) = fixed.flatMap { (a, p) -> GeometryEngine.assetWorldOutline(transform(a, anchor, angle), p) } +
-        zones.flatMap { (poly, _) -> poly.map { transform(it, anchor, angle) } }
+        (zones.map { it.first } + fires.map { it.outline() }).flatMap { poly -> poly.map { transform(it, anchor, angle) } }
+
+    /** Walls, areas and (with [withRopes]) rope ends of the whole block with its anchor at [anchor]. */
+    fun footprintAt(
+        anchor: Vec2,
+        angle: Float,
+        withRopes: Boolean,
+    ) = solidPoints(anchor, angle) +
+        (fixed + tents.map { it.second }).flatMap { (a, p) -> footprint(transform(a, anchor, angle), p, withRopes) }
 
     /** Everything the block covers around its anchor, ropes and safety margins included. An empty block is a point. */
     fun localBounds(): Rect =
@@ -37,7 +69,7 @@ internal class Block(
                 (fixed + tents.map { it.second }).flatMap { (a, p) ->
                     val padded = GeometryEngine.assetAabb(a, p)
                     footprint(a, p) + Vec2(padded.left, padded.top) + Vec2(padded.right, padded.bottom)
-                } + zones.flatMap { it.first }
+                } + zones.flatMap { it.first } + fires.flatMap { it.outline() }
             ).ifEmpty { listOf(Vec2(0f, 0f)) },
         )
 }
@@ -59,12 +91,15 @@ internal class Obstacle(
     val noEntryZone: List<Vec2>? = null,
     /** A lane: tents keep the path gap from it. */
     val isPath: Boolean = false,
+    /** A fire pit: tents keep the fire distance and no rope crosses it. */
+    val isFire: Boolean = false,
 ) {
     companion object {
         fun zone(
             points: List<Vec2>,
             owner: Block?,
             entryAllowed: Boolean = false,
+            isFire: Boolean = false,
         ) = bounds(points).let {
             Obstacle(
                 it,
@@ -74,6 +109,7 @@ internal class Obstacle(
                 ringSpaced = owner != null,
                 noEntryZone = points.takeUnless { entryAllowed },
                 isPath = entryAllowed,
+                isFire = isFire,
             )
         }
 

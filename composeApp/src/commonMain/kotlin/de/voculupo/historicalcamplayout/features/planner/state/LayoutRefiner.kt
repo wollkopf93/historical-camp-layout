@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.RopeSegment
@@ -20,6 +21,7 @@ import de.voculupo.historicalcamplayout.toPath
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -46,6 +48,10 @@ internal object LayoutRefiner {
     private const val DRIFT = 0.2f
     private const val COHESION = 0.4f
     private const val ITERATIONS_PER_TENT = 800
+    private const val MAX_ITERATIONS = 16_000
+
+    /** How often (in steps) the caller may cancel. */
+    private const val CANCEL_CHECK = 256
     private const val START_TEMP = 1f
     private const val END_TEMP = 0.05f
     private const val SEED = 7
@@ -67,6 +73,7 @@ internal object LayoutRefiner {
         val box: Rect,
         val noEntry: Boolean,
         val isPath: Boolean = false,
+        val isFire: Boolean = false,
     )
 
     fun refine(
@@ -75,6 +82,7 @@ internal object LayoutRefiner {
         presetsById: Map<String, TentPreset>,
         userZones: List<BlockZone>,
         existing: List<PlacedAsset>,
+        checkActive: () -> Unit = {},
     ): AutoLayoutResult {
         fun preset(a: PlacedAsset) = presetsById.getValue(a.presetId)
         val tents = result.assets.filterNot { GeometryEngine.isSunSailPreset(preset(it)) }.toMutableList()
@@ -87,9 +95,15 @@ internal object LayoutRefiner {
                 .flatMap { it.zoneIds }
                 .toSet()
         val zones =
-            result.zones.map { Zone(it.points, bounds(it.points), it.id !in laneZones, isPath = it.id in laneZones) } +
+            result.zones.map { Zone(it.points, bounds(it.points), it.id !in laneZones, it.id in laneZones, it.kind == FreeAreaKind.FIRE) } +
                 userZones.filter { it.points.size >= 3 }.map { Zone(it.points, bounds(it.points), true) }
-        val centres = sails.map { it.position }
+        val centres =
+            (
+                sails +
+                    existing.filter { a ->
+                        presetsById[a.presetId]?.let(GeometryEngine::isSunSailPreset) == true
+                    }
+            ).map { it.position }
         val ringShape = req.shape != RingShape.EDGE && req.shape != RingShape.SPREAD
         // Rows (U, edges) stay strictly square; rings and spread may use 45 degrees at their corners.
         val square = req.shape == RingShape.U_SHAPE || req.shape == RingShape.EDGE
@@ -155,9 +169,15 @@ internal object LayoutRefiner {
                 .sumOf { z ->
                     var c = 0f
                     val g = gap(a.box, z.box)
-                    val need = if (z.isPath) rules.toPath(a.preset) else max(walk, MIN_ZONE_CLEAR)
+                    val need =
+                        when {
+                            z.isPath -> rules.toPath(a.preset)
+                            z.isFire -> SpotFinder.fireClear(walk)
+                            else -> max(walk, MIN_ZONE_CLEAR)
+                        }
                     if (g < need) c += WALK_STEP + WALK * (need - g)
                     if (g < 0f && Polygons.polygonsIntersect(a.outline, z.points)) c += HARD
+                    if (z.isFire && gap(a.reach, z.box) < 0f && a.ropes.any { Polygons.lineIntersectsPolygon(it, z.points) }) c += HARD
                     if (z.noEntry && a.door != null && gap(bounds(a.door), z.box) < 0f &&
                         Polygons.polygonsIntersect(a.door, z.points)
                     ) {
@@ -176,6 +196,7 @@ internal object LayoutRefiner {
             val over =
                 max(0f, -s.box.left) + max(0f, -s.box.top) + max(0f, s.box.right - p.widthMeters) + max(0f, s.box.bottom - p.heightMeters)
             if (over > 0f) c += HARD + HARD * over
+            if (PlanChecker.ropeLeaves(a, p)) c += if (result.ropesInside) HARD else WALK_STEP
             val centre = centreOf(a, a.position)
             val entry = GeometryEngine.entryWorld(a, preset(a))
             if (centre != null && entry != null) {
@@ -218,25 +239,27 @@ internal object LayoutRefiner {
         val n = tents.size
         val movable = tents.indices.filter { tents[it].id in result.movableIds }
         if (movable.isEmpty()) return result
-        val iterations = ITERATIONS_PER_TENT * movable.size
+        // Each step costs time per tent too, so big camps get fewer steps per tent.
+        val iterations = min(ITERATIONS_PER_TENT * movable.size, MAX_ITERATIONS)
         val cooling = (END_TEMP / START_TEMP).pow(1f / iterations)
         var temp = START_TEMP
         var total = (0 until n).sumOf { tentCost(it).toDouble() }.toFloat() // pairs counted twice: only deltas matter
         var best = tents.toList()
         var bestTotal = total
-        repeat(iterations) {
+        repeat(iterations) { step ->
+            if (step % CANCEL_CHECK == 0) checkActive()
             val i = movable[rnd.nextInt(movable.size)]
             val a = tents[i]
             val kind = rnd.nextInt(10)
             if (kind < 8 || movable.size < 2) {
                 val candidate =
                     if (kind < 6) {
-                        val step = 0.25f + 2f * temp / START_TEMP
+                        val reach = 0.25f + 2f * temp / START_TEMP
                         a.copy(
                             position =
                                 Vec2(
-                                    a.position.x + (rnd.nextFloat() * 2 - 1) * step,
-                                    a.position.y + (rnd.nextFloat() * 2 - 1) * step,
+                                    a.position.x + (rnd.nextFloat() * 2 - 1) * reach,
+                                    a.position.y + (rnd.nextFloat() * 2 - 1) * reach,
                                 ),
                         )
                     } else {

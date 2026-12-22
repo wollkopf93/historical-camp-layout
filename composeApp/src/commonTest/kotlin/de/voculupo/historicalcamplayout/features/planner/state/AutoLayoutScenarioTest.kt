@@ -54,6 +54,11 @@ class AutoLayoutScenarioTest {
         )
     }
 
+    private fun clothToCloth(req: AutoSetupRequest): AutoLayoutResult {
+        var id = 0
+        return AutoLayout.generate(req.copy(spacing = req.spacing.copy(tentToTent = 0f)), presetsById) { "$it${id++}" }
+    }
+
     /** Every rule a draft must keep; empty when the draft is valid. */
     private fun violations(
         req: AutoSetupRequest,
@@ -91,9 +96,10 @@ class AutoLayoutScenarioTest {
         if (sails != req.sailPresetIds.size) out += "sails: $sails of ${req.sailPresetIds.size}"
         // Rings give the first tent the best spot; edge / spread fill the parcel, where it may simply not fit.
         val ring = req.shape != RingShape.EDGE && req.shape != RingShape.SPREAD
-        // Cloth to cloth may have to drop it when its ropes can't be staked clear of a sail.
-        if (ring && result.walkwayMeters > 0f && result.skipped.isNotEmpty() && placedTents > 0 &&
-            result.assets.none { it.presetId == req.tentPresetIds.first() }
+        // It may only be left out when it has no spot even cloth to cloth.
+        val firstMissing = { r: AutoLayoutResult -> r.assets.none { it.presetId == req.tentPresetIds.first() } }
+        if (ring && result.walkwayMeters > 0f && result.skipped.isNotEmpty() && placedTents > 0 && firstMissing(result) &&
+            !firstMissing(clothToCloth(req))
         ) {
             out += "first-priority tent dropped while others placed"
         }

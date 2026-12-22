@@ -20,6 +20,9 @@ enum class IssueKind {
 
     /** Closer to a path (lane) than the spacing rules allow. */
     NEAR_PATH,
+
+    /** The body stands inside, but a guy rope is pegged beyond the parcel edge. */
+    ROPE_OUTSIDE_PARCEL,
 }
 
 /**
@@ -105,6 +108,8 @@ object PlanChecker {
             val b = geo.bodyAabb
             if (b.left < 0f || b.top < 0f || b.right > project.parcel.widthMeters || b.bottom > project.parcel.heightMeters) {
                 report(IssueKind.OUTSIDE_PARCEL, warn, geo)
+            } else if (ropeLeaves(geo.asset, project.parcel, hiddenRopes[geo.asset.id].orEmpty())) {
+                report(IssueKind.ROPE_OUTSIDE_PARCEL, warn, geo)
             }
         }
         for (i in geometries.indices) {
@@ -139,6 +144,20 @@ object PlanChecker {
         }
         return CollisionReport(hard, warn, issues.distinct(), hiddenRopes)
     }
+
+    /** True when a visible rope of [asset] is pegged outside [parcel]. */
+    internal fun ropeLeaves(
+        asset: PlacedAsset,
+        parcel: Parcel,
+        hidden: Set<Int> = emptySet(),
+    ): Boolean =
+        GeometryEngine.visibleRopeSegments(asset, hidden).any { (_, rope) ->
+            rope.end.x < -EDGE_TOLERANCE || rope.end.y < -EDGE_TOLERANCE ||
+                rope.end.x > parcel.widthMeters + EDGE_TOLERANCE || rope.end.y > parcel.heightMeters + EDGE_TOLERANCE
+        }
+
+    /** A peg right on the edge is fine, whatever float rounding makes of it. */
+    private const val EDGE_TOLERANCE = 0.01f
 
     /** The worst problem between two assets, as (kind, wanted gap, measured gap), or null when they are fine. */
     private fun checkPair(

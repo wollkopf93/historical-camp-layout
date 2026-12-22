@@ -79,6 +79,7 @@ import lagerplaner.composeapp.generated.resources.sort_by_size
 import lagerplaner.composeapp.generated.resources.tent_order
 import lagerplaner.composeapp.generated.resources.walkway
 import lagerplaner.composeapp.generated.resources.walkway_cloth
+import lagerplaner.composeapp.generated.resources.walkway_hint
 import lagerplaner.composeapp.generated.resources.width_m
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -92,7 +93,7 @@ private val sideLabels =
         VisitorSide.LEFT to Res.string.side_left,
     )
 
-private val shapeLabels =
+internal val shapeLabels =
     listOf(
         RingShape.U_SHAPE to Res.string.shape_u,
         RingShape.HORSESHOE to Res.string.shape_horseshoe,
@@ -330,10 +331,12 @@ internal fun StepTents(
 internal fun StepArrange(
     req: AutoSetupRequest,
     areaButton: @Composable () -> Unit,
+    suggestions: @Composable () -> Unit,
     onChange: (AutoSetupRequest) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         areaButton()
+        suggestions()
         ChipRow(
             Res.string.auto_setup_shape,
             shapeLabels.map { (v, l) ->
@@ -345,6 +348,11 @@ internal fun StepArrange(
         ChipRow(Res.string.walkway, walkways.map { it to if (it == 0f) cloth else "${fmt(it)} m" }, req.spacing.tentToTent) {
             onChange(req.copy(spacing = req.spacing.copy(tentToTent = it)))
         }
+        Text(
+            stringResource(Res.string.walkway_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SpacingEditor(req.spacing, { onChange(req.copy(spacing = it)) }, withTentToTent = false)
         SwitchRow(stringResource(Res.string.optimize_layout), req.optimize) { onChange(req.copy(optimize = it)) }
         SwitchRow(stringResource(Res.string.auto_setup_replace), req.replaceExisting) { onChange(req.copy(replaceExisting = it)) }

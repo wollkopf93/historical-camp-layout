@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.voculupo.historicalcamplayout.AutoSetupRequest
+import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.Parcel
+import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerJson
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.RingShape
@@ -58,6 +60,8 @@ import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
@@ -81,6 +85,9 @@ import lagerplaner.composeapp.generated.resources.step_of
 import lagerplaner.composeapp.generated.resources.step_place
 import lagerplaner.composeapp.generated.resources.step_sails
 import lagerplaner.composeapp.generated.resources.warn_compressed
+import lagerplaner.composeapp.generated.resources.warn_displaced
+import lagerplaner.composeapp.generated.resources.warn_displaced_one
+import lagerplaner.composeapp.generated.resources.warn_ropes_outside
 import lagerplaner.composeapp.generated.resources.warn_skipped
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -137,11 +144,25 @@ internal fun AutoSetupDialog(
         userZones,
         kept,
     ) {
+        // Several quick taps on + need only the last draft.
+        delay(DRAFT_DELAY_MS)
+        value = draftInBackground(req, presetsById, userZones, kept)
+    }
+    // Every shape once, without fine-tuning, for the suggestions of the last step.
+    val suggestions by produceState(
+        emptyList<Pair<RingShape, AutoLayoutResult>>(),
+        req.copy(shape = RingShape.U_SHAPE, optimize = false),
+        presetsById,
+        userZones,
+        kept,
+        step == LAST_STEP,
+    ) {
+        if (step != LAST_STEP) return@produceState
+        delay(SUGGESTION_DELAY_MS)
         value =
-            withContext(Dispatchers.Default) {
-                var n = 0
-                AutoLayout.generate(req, presetsById, userZones, kept) { "$it${n++}" }
-            }
+            bestShapes(
+                RingShape.entries.associateWith { draftInBackground(req.copy(shape = it, optimize = false), presetsById, userZones, kept) },
+            )
     }
 
     fun setParcel(
@@ -163,7 +184,8 @@ internal fun AutoSetupDialog(
         areaSearch = AreaSearch.Running
         val current = req
         scope.launch {
-            val found = withContext(Dispatchers.Default) { AutoLayout.requiredParcel(current, presetsById, userZones, kept) }
+            val found =
+                withContext(Dispatchers.Default) { AutoLayout.requiredParcel(current, presetsById, userZones, kept) { ensureActive() } }
             if (found == null) {
                 areaSearch = AreaSearch.NotFound
             } else {
@@ -239,10 +261,25 @@ internal fun AutoSetupDialog(
                     }
                     val content: @Composable () -> Unit = {
                         when (step) {
-                            0 -> StepPlace(widthInput, heightInput, req, ::setParcel, areaButton) { req = it }
-                            1 -> StepSailsAndAreas(req, presets) { req = it }
-                            2 -> StepTents(req, presets, presetsById) { req = it }
-                            else -> StepArrange(req, areaButton) { req = it }
+                            0 -> {
+                                StepPlace(widthInput, heightInput, req, ::setParcel, areaButton) { req = it }
+                            }
+
+                            1 -> {
+                                StepSailsAndAreas(req, presets) { req = it }
+                            }
+
+                            2 -> {
+                                StepTents(req, presets, presetsById) { req = it }
+                            }
+
+                            else -> {
+                                StepArrange(
+                                    req,
+                                    areaButton,
+                                    suggestions = { ShapeSuggestions(suggestions, req, presetsById) { req = req.copy(shape = it) } },
+                                ) { req = it }
+                            }
                         }
                         if (step >= 2 && !canGenerate) {
                             Text(
@@ -317,6 +354,22 @@ internal fun AutoSetupDialog(
     }
 }
 
+private const val DRAFT_DELAY_MS = 60L
+private const val SUGGESTION_DELAY_MS = 250L
+private const val LAST_STEP = 3
+
+/** A draft off the main thread that stops as soon as nobody waits for it any more. */
+private suspend fun draftInBackground(
+    req: AutoSetupRequest,
+    presetsById: Map<String, TentPreset>,
+    userZones: List<BlockZone>,
+    kept: List<PlacedAsset>,
+): AutoLayoutResult =
+    withContext(Dispatchers.Default) {
+        var n = 0
+        AutoLayout.generate(req, presetsById, userZones, kept, checkActive = { ensureActive() }) { "$it${n++}" }
+    }
+
 @Composable
 private fun Warnings(
     result: AutoLayoutResult,
@@ -339,7 +392,23 @@ private fun Warnings(
                 colors.onErrorContainer,
             )
         }
-        if (result.skipped.isEmpty() && result.walkwayMeters >= req.spacing.tentToTent && result.assets.isNotEmpty()) {
+        if (result.ropesOutside > 0) {
+            ResultBanner(stringResource(Res.string.warn_ropes_outside), colors.primaryContainer, colors.onPrimaryContainer)
+        }
+        if (result.skipped.isEmpty() && result.displaced > 0) {
+            ResultBanner(
+                if (result.displaced == 1) {
+                    stringResource(Res.string.warn_displaced_one)
+                } else {
+                    stringResource(Res.string.warn_displaced, result.displaced)
+                },
+                colors.primaryContainer,
+                colors.onPrimaryContainer,
+            )
+        }
+        val asWanted =
+            result.skipped.isEmpty() && result.displaced == 0 && result.ropesOutside == 0 && result.walkwayMeters >= req.spacing.tentToTent
+        if (asWanted && result.assets.isNotEmpty()) {
             ResultBanner(stringResource(Res.string.all_fits), colors.secondaryContainer, colors.onSecondaryContainer)
         }
     }

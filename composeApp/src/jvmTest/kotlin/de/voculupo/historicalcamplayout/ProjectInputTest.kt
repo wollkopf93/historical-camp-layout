@@ -19,7 +19,7 @@ class ProjectInputTest {
     private fun PlannerProject.isUsable() =
         parcel.widthMeters in 0.5f..Parcel.MAX_METERS &&
             parcel.heightMeters in 0.5f..Parcel.MAX_METERS &&
-            pixelsPerMeter in 20f..180f
+            pixelsPerMeter in 4f..180f
 
     @Test
     fun typingATentName_keepsTheSpaceBeforeTheNextWord() {

@@ -16,6 +16,7 @@ import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Vec2
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -132,7 +133,7 @@ private fun pinchZoomAndPan(
     val parcel = live.project.parcel
     val zoom = zoomFactor.coerceIn(0.9f, 1.1f)
     val oldPpm = view.pinchZoomPpm
-    val newPpm = (oldPpm * zoom).coerceIn(20f, 180f)
+    val newPpm = (oldPpm * zoom).coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
     val oldParcelSize = Size(parcel.widthMeters * oldPpm, parcel.heightMeters * oldPpm)
     val oldOrigin = centeredParcelOriginPx(canvasSize, oldParcelSize) + view.centerShiftPx + view.panPx
     val worldAtCentroid = GeometryEngine.offsetToMeters(centroid - oldOrigin, oldPpm)

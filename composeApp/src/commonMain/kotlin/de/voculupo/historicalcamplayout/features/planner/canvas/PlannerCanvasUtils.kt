@@ -1,11 +1,13 @@
 ﻿package de.voculupo.historicalcamplayout.features.planner.canvas
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.Vec2
 
 /** Lets UI tests find the canvas to click and drag on it. */
@@ -113,7 +115,10 @@ private fun distanceToSegmentPx(
     return (point - Offset(a.x + ab.x * t, a.y + ab.y * t)).getDistance()
 }
 
-/** Topmost asset at [pointMeters], counting [slopPx] around its box as a hit (fingers are wide). */
+/**
+ * Asset at [pointMeters]: the topmost one under the point itself, else the nearest whose box is within
+ * [slopPx] (fingers are wide). The slop never takes a tap away from the tent that was really hit.
+ */
 internal fun hitAssetAtMeters(
     pointMeters: Vec2,
     state: PlannerUiState,
@@ -121,11 +126,12 @@ internal fun hitAssetAtMeters(
 ): PlacedAsset? {
     val marginMeters = slopPx / state.project.pixelsPerMeter
     val presetsById = state.presets.associateBy { it.id }
-    return state.project.assets.lastOrNull { asset ->
-        val preset = presetsById[asset.presetId] ?: return@lastOrNull false
-        if (GeometryEngine.isPointInAsset(pointMeters, asset, preset)) return@lastOrNull true
-        val body = GeometryEngine.assetBodyAabb(asset, preset)
-        pointMeters.x in (body.left - marginMeters)..(body.right + marginMeters) &&
-            pointMeters.y in (body.top - marginMeters)..(body.bottom + marginMeters)
-    }
+    val known = state.project.assets.mapNotNull { asset -> presetsById[asset.presetId]?.let { asset to it } }
+    known.lastOrNull { (asset, preset) -> GeometryEngine.isPointInAsset(pointMeters, asset, preset) }?.let { return it.first }
+    val point = Rect(pointMeters.x, pointMeters.y, pointMeters.x, pointMeters.y)
+    return known
+        .map { (asset, preset) -> asset to Polygons.boxDistance(GeometryEngine.assetBodyAabb(asset, preset), point) }
+        .filter { (_, distance) -> distance <= marginMeters }
+        .minByOrNull { (_, distance) -> distance }
+        ?.first
 }

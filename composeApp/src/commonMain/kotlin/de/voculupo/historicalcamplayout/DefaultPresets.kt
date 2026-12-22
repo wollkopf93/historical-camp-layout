@@ -115,12 +115,13 @@ fun defaultPresets(): List<TentPreset> =
             polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 1.0f, halfLength = 2.0f),
             ropeAnchors =
                 listOf(
-                    RopeAnchor(-1.0f, 1.0f, 1.5f, -90f),
-                    RopeAnchor(1.0f, 1.0f, 1.5f, -90f),
-                    RopeAnchor(1.0f, -1.0f, 1.5f, 90f),
-                    RopeAnchor(-1.0f, -1.0f, 1.5f, 90f),
+                    RopeAnchor(-1.0f, 1.0f, 1.5f, 90f),
+                    RopeAnchor(1.0f, 1.0f, 1.5f, 90f),
+                    RopeAnchor(1.0f, -1.0f, 1.5f, -90f),
+                    RopeAnchor(-1.0f, -1.0f, 1.5f, -90f),
                 ),
             defaultHeightRange = HeightRange(0f, 2.0f),
+            defaultSafetyMarginMeters = 0.5f,
         ),
         // 2. Sachsen 3x5 Geschlossen (Reine Grundfläche ca. 3x5m)
         TentPreset(
@@ -136,6 +137,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(1.0f, 0f, 2.5f, 0f),
                 ),
             defaultHeightRange = HeightRange(0f, 2.2f),
+            defaultSafetyMarginMeters = 0.6f,
         ),
         // 3. Sachsen 4x6 Geschlossen (Reine Grundfläche ca. 4x6m)
         TentPreset(
@@ -151,6 +153,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(1.5f, 0f, 3.0f, 0f),
                 ),
             defaultHeightRange = HeightRange(0f, 2.5f),
+            defaultSafetyMarginMeters = 0.8f,
         ),
         TentPreset(
             id = "saxon_niord_6",
@@ -261,6 +264,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(localX = -2f, localY = 0f, lengthMeters = 1.5f, outwardAngleDeg = 180f),
                 ),
             defaultHeightRange = HeightRange(0f, 2.6f),
+            defaultSafetyMarginMeters = 0.6f,
         ),
         TentPreset(
             id = "round_3x3",
@@ -276,6 +280,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(localX = -1.5f, localY = 0f, lengthMeters = 1.3f, outwardAngleDeg = 180f),
                 ),
             defaultHeightRange = HeightRange(0f, 2.3f),
+            defaultSafetyMarginMeters = 0.6f,
         ),
         TentPreset(
             id = "round_5",
@@ -291,6 +296,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(localX = -2.5f, localY = 0f, lengthMeters = 1.8f, outwardAngleDeg = 180f),
                 ),
             defaultHeightRange = HeightRange(0f, 3.5f),
+            defaultSafetyMarginMeters = 0.8f,
         ),
         // ==========================================
         // SONNENSEGEL - 6 METER KLASSE

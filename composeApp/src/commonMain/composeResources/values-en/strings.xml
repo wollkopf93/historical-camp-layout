@@ -205,7 +205,7 @@
     <string name="label_numbers">Numbers</string>
     <string name="label_names">Names</string>
     <string name="step_of">Step %1$d of %2$d</string>
-    <string name="replace_hint">Removes all tents from the plan. Undo brings them back.</string>
+    <string name="replace_hint">Removes all tents from the plan except locked ones. Undo brings them back.</string>
     <string name="nothing_chosen">Nothing chosen yet: pick at least one tent or sun sail.</string>
     <string name="invalid_number">Enter a number above 0 and at most 500.</string>
     <string name="terrain">Site</string>
@@ -342,4 +342,15 @@
         <item>Sa</item>
         <item>Su</item>
     </string-array>
+    <string name="issue_rope_outside_parcel">A rope of %1$s reaches out of the parcel.</string>
+    <string name="warn_displaced">Everything fits, but %1$d tents stand outside the chosen shape. More space or another shape helps.</string>
+    <string name="warn_displaced_one">Everything fits, but 1 tent stands outside the chosen shape. More space or another shape helps.</string>
+    <string name="warn_ropes_outside">Tight: ropes reach out of the parcel.</string>
+    <string name="suggestions">Suggestions for your site</string>
+    <string name="suggestion_fits">Everything fits</string>
+    <string name="suggestion_skipped">%1$d without a spot</string>
+    <string name="suggestion_walkway">Walkway %1$s m</string>
+    <string name="suggestion_ropes">Ropes stick out</string>
+    <string name="suggestion_displaced">%1$d off the shape</string>
+    <string name="walkway_hint">Added to the safety margin of the tents (0.2 to 1 m each).</string>
 </resources>

@@ -271,7 +271,13 @@ class PlannerViewModel(
         val userZones = project.blockZones.filterNot { it.isAuto }
         val kept = PlannerDomainOps.keptInAutoSetup(project, request, rearrange, presetsById)
         val result = AutoLayout.generate(request, presetsById, userZones, kept) { newId(it) }
-        val placed = if (rearrange) PlannerDomainOps.moveToSpots(result.assets, project.assets - kept.toSet()) else result.assets
+        val replaced = project.assets - kept.toSet()
+        val placed =
+            if (rearrange) {
+                PlannerDomainOps.moveToSpots(result.assets, replaced)
+            } else {
+                PlannerDomainOps.withNamesOf(replaced, result.assets)
+            }
         return project.copy(
             parcel = request.parcel,
             // Placed tents stay loose so each can be moved on its own.

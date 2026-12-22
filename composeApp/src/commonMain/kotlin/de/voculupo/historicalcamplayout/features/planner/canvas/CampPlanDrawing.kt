@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout.features.planner.canvas
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.BlockZone
@@ -70,7 +72,6 @@ internal fun DrawScope.drawCampPlan(
     showNames: Boolean = true,
 ) {
     val ppm = project.pixelsPerMeter
-    val numbers = project.assets.withIndex().associate { (i, a) -> a.id to i + 1 }
     drawGround(grassBrush, ppm, origin)
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
@@ -97,12 +98,8 @@ internal fun DrawScope.drawCampPlan(
         )
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)
-        if (showNames || highlighted) {
-            drawAssetLabel(asset, preset, presetNames.getValue(preset.id), ppm, origin, highlighted, textMeasurer)
-        } else {
-            drawNumberBadge(numbers.getValue(asset.id), GeometryEngine.metersToOffset(asset.position, ppm) + origin, textMeasurer)
-        }
     }
+    drawLabels(project, presetsById, presetNames, origin, showNames, selectedAssetIds, selectedGroupIds, textMeasurer)
     drawParcelDimensionGuides(project, origin, textMeasurer)
 }
 
@@ -154,53 +151,128 @@ private fun TextMeasurer.measureBold(
     color: Color,
 ) = measure(AnnotatedString(text), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
 
-private fun DrawScope.drawAssetLabel(
+/** A name plate: where it goes and what is written on it. */
+private class NamePlate(
+    val rect: Rect,
+    val lines: List<TextLayoutResult>,
+    val padY: Float,
+    val selected: Boolean,
+)
+
+/**
+ * Names or numbers, above all tents so no neighbour covers them. The selection gets its spot first; the others
+ * keep off the plates that are already there.
+ */
+private fun DrawScope.drawLabels(
+    project: PlannerProject,
+    presetsById: Map<String, TentPreset>,
+    presetNames: Map<String, String>,
+    origin: Offset,
+    showNames: Boolean,
+    selectedAssetIds: Set<String>,
+    selectedGroupIds: Set<String>,
+    textMeasurer: TextMeasurer,
+) {
+    val ppm = project.pixelsPerMeter
+    val plates = mutableListOf<NamePlate>()
+    project.assets
+        .mapIndexedNotNull { i, asset -> presetsById[asset.presetId]?.let { Triple(i + 1, asset, it) } }
+        .sortedByDescending { (_, asset, _) -> asset.id in selectedAssetIds || asset.groupId in selectedGroupIds }
+        .forEach { (number, asset, preset) ->
+            val box = GeometryEngine.assetBodyAabb(asset, preset)
+            val body = Rect(origin.x + box.left * ppm, origin.y + box.top * ppm, origin.x + box.right * ppm, origin.y + box.bottom * ppm)
+            val highlighted = asset.id in selectedAssetIds || (asset.groupId != null && asset.groupId in selectedGroupIds)
+            if (showNames || highlighted) {
+                namePlate(asset, preset, presetNames.getValue(preset.id), body, highlighted, plates.map { it.rect }, textMeasurer)
+                    ?.let { plates += it }
+            } else {
+                drawNumberBadge(number, GeometryEngine.metersToOffset(asset.position, ppm) + origin, body.minDimension, textMeasurer)
+            }
+        }
+    plates.asReversed().forEach { plate ->
+        drawRoundRect(
+            color = if (plate.selected) SELECTION_PLATE else LABEL_PLATE,
+            topLeft = plate.rect.topLeft,
+            size = plate.rect.size,
+            cornerRadius = CornerRadius(plate.rect.height / 2f, plate.rect.height / 2f),
+        )
+        var y = plate.rect.top + plate.padY
+        plate.lines.forEach { line ->
+            drawText(line, topLeft = Offset(plate.rect.center.x - line.size.width / 2f, y))
+            y += line.size.height
+        }
+    }
+}
+
+/**
+ * Name and size on the tent when they fit on it; else the name alone, smaller, on it, below or above it,
+ * so the plate does not hide a small tent.
+ */
+private fun DrawScope.namePlate(
     asset: PlacedAsset,
     preset: TentPreset,
     presetName: String,
-    pixelsPerMeter: Float,
-    origin: Offset,
+    body: Rect,
     selected: Boolean,
+    taken: List<Rect>,
     textMeasurer: TextMeasurer,
-) {
+): NamePlate? {
     val raw = assetDisplayLabel(asset, presetName).trim()
-    if (raw.isEmpty()) return
+    if (raw.isEmpty()) return null
     val label = if (raw.length > 30) raw.take(29) + "…" else raw
     val meta = "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m"
-    val center = GeometryEngine.metersToOffset(asset.position, pixelsPerMeter) + origin
     val ink = if (selected) LABEL_ON_SELECTION else LABEL_INK
-    val titleLayout =
-        textMeasurer.measure(AnnotatedString(label), style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
-    val metaLayout = textMeasurer.measure(AnnotatedString(meta), style = TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp))
-    val textWidth = maxOf(titleLayout.size.width, metaLayout.size.width)
-    val totalTextHeight = titleLayout.size.height + metaLayout.size.height
-    val topLeft = Offset(center.x - textWidth / 2f, center.y - totalTextHeight / 2f)
-    val padX = 10.dp.toPx()
-    val padY = 5.dp.toPx()
-    val plateHeight = totalTextHeight + padY * 2f
-    drawRoundRect(
-        color = if (selected) SELECTION_PLATE else LABEL_PLATE,
-        topLeft = Offset(topLeft.x - padX, topLeft.y - padY),
-        size = Size(textWidth + padX * 2f, plateHeight),
-        cornerRadius = CornerRadius(plateHeight / 2f, plateHeight / 2f),
-    )
-    drawText(titleLayout, topLeft = Offset(center.x - titleLayout.size.width / 2f, topLeft.y))
-    drawText(metaLayout, topLeft = Offset(center.x - metaLayout.size.width / 2f, topLeft.y + titleLayout.size.height))
+
+    fun title(size: TextUnit) =
+        textMeasurer.measure(
+            AnnotatedString(label),
+            TextStyle(color = ink, fontSize = size, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+        )
+
+    fun plate(
+        lines: List<TextLayoutResult>,
+        pad: Offset,
+        place: (Size) -> Offset,
+    ): NamePlate {
+        val size = Size(lines.maxOf { it.size.width } + pad.x * 2f, lines.sumOf { it.size.height } + pad.y * 2f)
+        return NamePlate(Rect(place(size), size), lines, pad.y, selected)
+    }
+
+    fun onBody(size: Size) = Offset(body.center.x - size.width / 2f, body.center.y - size.height / 2f)
+
+    fun fits(plate: NamePlate) = plate.rect.width <= body.width && plate.rect.height <= body.height
+    val metaLine = textMeasurer.measure(AnnotatedString(meta), TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp), maxLines = 1)
+    val full = plate(listOf(title(13.sp), metaLine), Offset(10.dp.toPx(), 5.dp.toPx()), ::onBody)
+    if (fits(full) && taken.none { it.overlaps(full.rect) }) return full
+    val small = listOf(title(10.sp))
+    val pad = Offset(6.dp.toPx(), 2.dp.toPx())
+    val centred = plate(small, pad, ::onBody)
+    val gap = 2.dp.toPx()
+    val spots =
+        listOfNotNull(
+            centred.takeIf(::fits),
+            plate(small, pad) { Offset(body.center.x - it.width / 2f, body.bottom + gap) },
+            plate(small, pad) { Offset(body.center.x - it.width / 2f, body.top - gap - it.height) },
+        )
+    return spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } } ?: centred
 }
 
-/** Numbered round badge for a tent while the plan shows numbers instead of names. */
+/** Numbered round badge for a tent while the plan shows numbers instead of names; shrinks on small tents. */
 private fun DrawScope.drawNumberBadge(
     number: Int,
     center: Offset,
+    tentPx: Float,
     textMeasurer: TextMeasurer,
 ) {
-    val radius = 12.dp.toPx()
+    val full = 12.dp.toPx()
+    val radius = (tentPx * 0.4f).coerceIn(6.dp.toPx(), full)
     drawCircle(BADGE_FILL, radius = radius, center = center)
-    drawCircle(BADGE_RING, radius = radius, center = center, style = Stroke(1.5.dp.toPx()))
+    drawCircle(BADGE_RING, radius = radius, center = center, style = Stroke(1.5.dp.toPx() * radius / full))
     val layout =
         textMeasurer.measure(
             AnnotatedString("$number"),
-            style = TextStyle(color = BADGE_RING, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = BADGE_RING, fontSize = 12.sp * (radius / full), fontWeight = FontWeight.Bold),
         )
     drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
 }
@@ -373,7 +445,12 @@ private fun DrawScope.drawParcelDimensionGuides(
     drawLine(guide, Offset(leftX - 6f, origin.y), Offset(leftX + 6f, origin.y), 2f)
     drawLine(guide, Offset(leftX - 6f, origin.y + heightPx), Offset(leftX + 6f, origin.y + heightPx), 2f)
     val heightLabel = textMeasurer.measureBold("${"%.1f".format(project.parcel.heightMeters)} m", text)
-    drawTag(heightLabel, Offset(leftX + 12f, origin.y + heightPx / 2f - heightLabel.size.height / 2f), plate)
+    // Upright beside the guide line, on the side away from the tents.
+    val half = heightLabel.size.height / 2f + 3f
+    val center = Offset((leftX - half).coerceAtLeast(half), origin.y + heightPx / 2f)
+    rotate(-90f, center) {
+        drawTag(heightLabel, Offset(center.x - heightLabel.size.width / 2f, center.y - heightLabel.size.height / 2f), plate)
+    }
 }
 
 internal fun DrawScope.drawMeasurement(

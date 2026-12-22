@@ -1,8 +1,10 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.FreeArea
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
@@ -14,20 +16,21 @@ import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.TOUCH
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bounds
-import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.circle
+import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.footprint
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.gap
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.rect
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.shiftInto
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.sideAngle
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.toRealFrame
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.transform
+import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.wrapDegrees
 import de.voculupo.historicalcamplayout.features.planner.state.SpotFinder.SEARCH_STEP
 import kotlin.math.hypot
 import kotlin.math.max
 
 /**
  * One draft with fixed [rules]: rings and free areas lined up along the visitor edge, then the tents
- * in priority order, loose tents (edge / spread) and fire pits last. Use once: call [build].
+ * in priority order, loose tents (edge / spread) last. Use once: call [build].
  */
 internal class DraftBuilder(
     private val req: AutoSetupRequest,
@@ -35,8 +38,18 @@ internal class DraftBuilder(
     private val obstacleZones: List<BlockZone>,
     private val obstacleAssets: List<PlacedAsset>,
     private val rules: SpacingRules,
-    /** The user's own gaps: the draft must not cause walkway warnings. Squeezed drafts may. */
-    private val strict: Boolean,
+    /** Guy ropes must be pegged inside the parcel; only drafts that would leave tents out give that up. */
+    private val ropesInside: Boolean,
+    /** Fire pits get their place with the sails, before the tents; else they take what the tents leave. */
+    private val fireFirst: Boolean,
+    /** Rings bend and shift to the ground there is; else they keep their usual form and overflowing tents move elsewhere. */
+    private val bend: Boolean,
+    /** Per entry of the request's sails: the locked sail standing for it, which stays where it is. */
+    private val lockedSails: List<PlacedAsset?>,
+    /** Rings of earlier drafts of the same request; they don't depend on [ropesInside]. */
+    private val ringCache: MutableMap<Triple<SpacingRules, Boolean, Boolean>, List<Block>>,
+    /** More left out than this and the draft is given up: a better one exists already. */
+    private val maxSkipped: Int,
     private val newId: (prefix: String) -> String,
 ) {
     private val clear = rules.tentToTent
@@ -57,12 +70,15 @@ internal class DraftBuilder(
     private val movable = mutableSetOf<String>()
     private var displaced = 0
 
-    fun build(): AutoLayoutResult {
+    private fun hopeless() = skipped.size > maxSkipped
+
+    /** The draft, or null when it leaves out more than [maxSkipped]. */
+    fun build(): AutoLayoutResult? {
         val tents =
             req.tentPresetIds.mapIndexedNotNull { i, id ->
                 presetsById[id]?.takeUnless(GeometryEngine::isSunSailPreset)?.let { i to it }
             }
-        val rings = buildRings(tents)
+        val rings = ringCache.getOrPut(Triple(rules, fireFirst, bend)) { buildRings(tents) }
         val areas =
             req.freeAreas.withIndex().filter { it.value.kind != FreeAreaKind.FIRE }.map { (i, area) ->
                 val lane = area.kind == FreeAreaKind.LANE
@@ -83,17 +99,35 @@ internal class DraftBuilder(
                 areas.filterNot { it.isLane }
 
         lineUp(row)
-        pushSolidsInside(row)
+        pushInside(row)
         val dropped = moveApart(row)
-        skipped += dropped.flatMap { block -> block.fixed.map { it.second.name } + block.zones.map { it.second } }
+        skipped +=
+            dropped.flatMap { block ->
+                block.fixed.map { it.second.name } + block.zones.map { it.second } + block.fires.map { req.freeAreas[it.area].label }
+            }
 
         obstacleZones.filter { it.points.size >= 3 }.forEach { obstacles += Obstacle.zone(it.points, null) }
-        obstacleAssets.forEach { a -> presetsById[a.presetId]?.let { obstacles += Obstacle.asset(a, it, null, false, clear) } }
-        row.filterNot { it in dropped }.forEach(::placeSolids)
+        val lockedIds = lockedSails.mapNotNull { it?.id }
+        obstacleAssets.filterNot { it.id in lockedIds }.forEach { a ->
+            presetsById[a.presetId]?.let {
+                obstacles +=
+                    Obstacle.asset(a, it, null, false, clear)
+            }
+        }
+        val fireBlocks =
+            req.freeAreas
+                .withIndex()
+                .filter { isFire(it.value) }
+                .mapNotNull { (i, area) ->
+                    area.position?.let { placeFire(i, it) }
+                }.toMutableList()
+        row.filterNot { it in dropped }.forEach { fireBlocks += placeSolids(it) }
         placeRingTents(row)
         if (parcelWide) placeLooseTents(tents, rings, dropped)
+        if (hopeless()) return null
         if (clear <= 0f) swingRopesBehindNeighbours()
-        val fireBlocks = placeFires(rings, dropped)
+        val planned = rings.flatMap { it.fires }.map { it.area }
+        fireBlocks += placeOtherFires(rings, dropped, planned)
         return result(row + fireBlocks)
     }
 
@@ -101,27 +135,72 @@ internal class DraftBuilder(
 
     private fun canonicalDepth() = if (side == VisitorSide.LEFT || side == VisitorSide.RIGHT) parcel.widthMeters else parcel.heightMeters
 
-    /** One ring per sail group; without sails, one ring around an empty centre. */
+    private fun isFire(area: FreeArea) = area.kind == FreeAreaKind.FIRE
+
+    private class SailGroup(
+        val sails: List<TentPreset>,
+        val locked: Pair<PlacedAsset, TentPreset>? = null,
+    )
+
+    /** One ring per sail group; without sails, one ring around an empty centre (or the fire). */
     private fun buildRings(tents: List<Pair<Int, TentPreset>>): List<Block> {
-        val sails = req.sailPresetIds.mapNotNull { presetsById[it] }.filter(GeometryEngine::isSunSailPreset)
-        val sailGroups =
-            when {
-                sails.isEmpty() -> emptyList()
-                req.joinSails -> listOf(sails)
-                else -> sails.map { listOf(it) }
-            }
-        val ringCount = max(1, sailGroups.size)
-        val members = if (parcelWide) List(ringCount) { emptyList() } else RingBuilder.assignRings(tents, req.tentRings, ringCount)
-        return (0 until ringCount).map { r ->
+        val wanted =
+            req.sailPresetIds
+                .mapIndexedNotNull { i, id -> presetsById[id]?.let { it to lockedSails.getOrNull(i) } }
+                .filter { (preset, _) -> GeometryEngine.isSunSailPreset(preset) }
+        val free = wanted.filter { it.second == null }.map { it.first }
+        val groups =
+            if (req.joinSails) {
+                listOf(SailGroup(free)).filter { it.sails.isNotEmpty() } +
+                    wanted.mapNotNull { (p, locked) -> locked?.let { SailGroup(emptyList(), it to p) } }
+            } else {
+                wanted.map { (p, locked) -> if (locked == null) SailGroup(listOf(p)) else SailGroup(emptyList(), locked to p) }
+            }.ifEmpty { listOf(SailGroup(emptyList())) }
+        val members = if (parcelWide) List(groups.size) { emptyList() } else RingBuilder.assignRings(tents, req.tentRings, groups.size)
+        val fires = if (fireFirst) req.freeAreas.withIndex().filter { isFire(it.value) && it.value.position == null } else emptyList()
+        return groups.mapIndexed { r, group ->
+            val locked =
+                group.locked?.let { (a, p) ->
+                    a.copy(position = Vec2(0f, 0f), rotationDeg = wrapDegrees(a.rotationDeg - angle)) to
+                        p
+                }
+            val pin = group.locked?.first?.position ?: req.clusterPins.getOrNull(r)
             RingBuilder.buildRing(
                 key = BlockKey(true, r),
-                pin = req.clusterPins.getOrNull(r),
-                sails = sailGroups.getOrNull(r).orEmpty(),
+                pin = pin,
+                sails = group.sails,
                 tents = members[r],
                 shape = req.shape,
                 rules = rules,
-                strict = strict,
+                lockedSail = locked,
+                fire = fires.getOrNull(r)?.let { (i, area) -> i to area.widthMeters / 2f },
+                ground =
+                    when {
+                        !bend -> Ground.ENDLESS
+                        pin == null -> roomBeside(groups.size)
+                        else -> groundAround(pin)
+                    },
             )
+        }
+    }
+
+    /** What a ring lacks in its share of the parcel: the width next to lanes and areas, over the full depth. */
+    private fun roomBeside(rings: Int): Ground {
+        val others = req.freeAreas.filterNot(::isFire)
+        val left = canonicalWidth() - others.sumOf { (it.widthMeters + clear).toDouble() }.toFloat()
+        // An area that takes most of the width ends up somewhere else (see moveApart).
+        val width = (if (left < canonicalWidth() / 2f) canonicalWidth() else left) / rings - if (rings > 1) clear else 0f
+        val depth = canonicalDepth()
+        return Ground(width * depth) { b -> max(0f, b.width - width) + max(0f, b.height - depth) }
+    }
+
+    /** What a ring lacks around its fixed centre [pin]. */
+    private fun groundAround(pin: Vec2): Ground {
+        val corners = listOf(Vec2(0f, 0f), Vec2(parcel.widthMeters, parcel.heightMeters))
+        val ground = bounds(corners.map { GeometryEngine.rotatePoint(Vec2(it.x - pin.x, it.y - pin.y), -angle) })
+        return Ground(ground.width * ground.height) { b ->
+            max(0f, ground.left - b.left) + max(0f, ground.top - b.top) + max(0f, b.right - ground.right) +
+                max(0f, b.bottom - ground.bottom)
         }
     }
 
@@ -140,26 +219,49 @@ internal class DraftBuilder(
         var cursor = (canonicalWidth() - rowWidth) / 2f
         unpinned.forEachIndexed { i, block ->
             val b = localBounds.getValue(block)
-            val top = if (block.isLane) 0f else clear
+            val top =
+                when {
+                    block.isLane -> 0f
+
+                    // Tents along the edges or all over: a fire without a sail is the middle of the camp.
+                    parcelWide && block.key.isRing && block.fixed.isEmpty() -> (canonicalDepth() - b.height) / 2f
+
+                    else -> clear
+                }
             anchors[block] = toRealFrame(Vec2(cursor - b.left, top - b.top), side, parcel)
             cursor += b.width + (unpinned.getOrNull(i + 1)?.let { rowGap(block, it) } ?: 0f)
         }
         row.forEach { block -> block.pin?.let { anchors[block] = it } }
     }
 
-    /** Sails and zones are solid: push each block so they sit inside the parcel. */
-    private fun pushSolidsInside(row: List<Block>) {
-        row.forEach { block ->
+    /** Pushes each block inside the parcel: with all its tents and ropes if there is room, at least its sails and zones. */
+    private fun pushInside(row: List<Block>) {
+        fun push(
+            block: Block,
+            points: List<Vec2>,
+            onlyIfItFits: Boolean,
+        ) {
+            if (points.isEmpty()) return
+            val b = bounds(points)
             val anchor = anchors.getValue(block)
-            val solid = block.solidPoints(anchor, angle)
-            if (solid.isNotEmpty()) {
-                val b = bounds(solid)
-                anchors[block] =
-                    Vec2(
-                        anchor.x + shiftInto(b.left, b.right, parcel.widthMeters),
-                        anchor.y + shiftInto(b.top, b.bottom, parcel.heightMeters),
-                    )
+
+            fun shift(
+                lo: Float,
+                hi: Float,
+                limit: Float,
+            ) = if (onlyIfItFits && hi - lo > limit) 0f else shiftInto(lo, hi, limit)
+            anchors[block] =
+                Vec2(anchor.x + shift(b.left, b.right, parcel.widthMeters), anchor.y + shift(b.top, b.bottom, parcel.heightMeters))
+        }
+        row.filterNot { it.locked }.forEach { block ->
+            fun sailsWithRopes() = block.fixed.flatMap { (a, p) -> footprint(transform(a, anchors.getValue(block), angle), p, ropesInside) }
+            if (bend && block.pin == null &&
+                !block.isLane
+            ) {
+                push(block, block.footprintAt(anchors.getValue(block), angle, ropesInside), onlyIfItFits = true)
             }
+            push(block, sailsWithRopes(), onlyIfItFits = true)
+            push(block, block.solidPoints(anchors.getValue(block), angle), onlyIfItFits = false)
         }
     }
 
@@ -169,7 +271,11 @@ internal class DraftBuilder(
      * else where at least its sails/area do. Returns the blocks that fit nowhere.
      */
     private fun moveApart(row: List<Block>): Set<Block> {
-        val zoneBoxes = obstacleZones.filter { it.points.size >= 3 }.map { bounds(it.points) }
+        val pinnedFires =
+            req.freeAreas.filter(::isFire).mapNotNull { area ->
+                area.position?.let { Rect(Offset(it.x, it.y), area.widthMeters / 2f) }
+            }
+        val zoneBoxes = obstacleZones.filter { it.points.size >= 3 }.map { bounds(it.points) } + pinnedFires
         val takenSolid = zoneBoxes.toMutableList()
         val takenWhole = zoneBoxes.toMutableList()
         val dropped = mutableSetOf<Block>()
@@ -235,18 +341,19 @@ internal class DraftBuilder(
         return dropped
     }
 
-    /** The block's sails and zones at its anchor, as output and as obstacles for the tents. */
-    private fun placeSolids(block: Block) {
+    /** The block's sails and zones at its anchor, as output and as obstacles for the tents. Returns its fire pits. */
+    private fun placeSolids(block: Block): List<Block> {
         val anchor = anchors.getValue(block)
         block.fixed.forEach { (a, p) ->
-            val placed = transform(a, anchor, angle).copy(id = newId(""))
-            fixedOut += placed to block
+            val placed = transform(a, anchor, angle).let { if (block.locked) it else it.copy(id = newId("")) }
+            if (!block.locked) fixedOut += placed to block
             obstacles += Obstacle.asset(placed, p, block, true, clear)
         }
         block.zones.forEach { (poly, label) ->
             val kind = if (block.isLane) FreeAreaKind.LANE else null
             addZone(BlockZone(BlockZone.AUTO_ZONE_PREFIX + newId(""), poly.map { transform(it, anchor, angle) }, label, kind), block)
         }
+        return block.fires.map { placeFire(it.area, transform(it.centre, anchor, angle)) }
     }
 
     private fun addZone(
@@ -255,7 +362,8 @@ internal class DraftBuilder(
     ) {
         zonesOut += zone
         zoneOwner[zone.id] = block
-        obstacles += Obstacle.zone(zone.points, block, entryAllowed = zone.kind == FreeAreaKind.LANE)
+        obstacles +=
+            Obstacle.zone(zone.points, block, entryAllowed = zone.kind == FreeAreaKind.LANE, isFire = zone.kind == FreeAreaKind.FIRE)
     }
 
     /** Ring tents in priority order: their ideal ring spot, else the nearest free spot. */
@@ -265,12 +373,13 @@ internal class DraftBuilder(
             .flatMap { block -> block.tents.map { Triple(it.first, block, it.second) } }
             .sortedBy { it.first }
             .forEach { (_, block, tent) ->
+                if (hopeless()) return
                 val (local, preset) = tent
                 val anchor = anchors.getValue(block)
                 val ideal = transform(local, anchor, angle)
                 val placed =
-                    SpotFinder.fits(ideal, preset, block, true, obstacles, parcel, rules)
-                        ?: SpotFinder.search(ideal, preset, block, anchor, obstacles, parcel, rules, searchRadius)
+                    SpotFinder.fits(ideal, preset, block, true, obstacles, parcel, rules, ropesInside)
+                        ?: SpotFinder.search(ideal, preset, block, anchor, obstacles, parcel, rules, searchRadius, ropesInside)
                 if (placed == null) {
                     skipped += preset.name
                     return@forEach
@@ -278,7 +387,8 @@ internal class DraftBuilder(
                 val atIdealSpot = placed.position == ideal.position
                 val withId = addTent(placed, preset, block, ringSpaced = atIdealSpot)
                 if (!atIdealSpot) {
-                    displaced++
+                    // A step aside still reads as the shape.
+                    if (GeometryEngine.distance(placed.position, ideal.position) > OFF_SHAPE_METERS) displaced++
                     movable += withId.id
                 }
             }
@@ -297,11 +407,12 @@ internal class DraftBuilder(
                 .map { anchors.getValue(it) }
                 .ifEmpty { listOf(parcelCentre()) }
         tents.forEach { (_, preset) ->
+            if (hopeless()) return
             val placed =
                 if (req.shape == RingShape.EDGE) {
-                    SpotFinder.edgeSpot(preset, loose, side, obstacles, parcel, rules)
+                    SpotFinder.edgeSpot(preset, loose, side, obstacles, parcel, rules, ropesInside)
                 } else {
-                    SpotFinder.spreadSpot(preset, loose, centres, obstacles, parcel, rules)
+                    SpotFinder.spreadSpot(preset, loose, centres, obstacles, parcel, rules, ropesInside)
                 }
             if (placed == null) skipped += preset.name else movable += addTent(placed, preset, loose, ringSpaced = false).id
         }
@@ -322,38 +433,42 @@ internal class DraftBuilder(
 
     /** Cloth to cloth: every tent's ropes swing behind all neighbours, now that all are placed. */
     private fun swingRopesBehindNeighbours() {
-        val outlines = (fixedOut + tentsOut).map { (a, _) -> a.id to GeometryEngine.assetWorldOutline(a, presetsById.getValue(a.presetId)) }
+        val existing = obstacleAssets.filter { it.presetId in presetsById }
+        val outlines =
+            (fixedOut.map { it.first } + tentsOut.map { it.first } + existing).map { a ->
+                a.id to
+                    GeometryEngine.assetWorldOutline(a, presetsById.getValue(a.presetId))
+            }
         tentsOut.replaceAll { (a, block) -> SpotFinder.swingRopes(a, outlines.filter { it.first != a.id }.map { it.second }) to block }
     }
 
-    /** Fire pits last: they go into the open ground the tents left, close to the camp's centre. */
-    private fun placeFires(
+    /** Fire pits without a place of their own yet: into the open ground the tents left, close to the camp's centre. */
+    private fun placeOtherFires(
         rings: List<Block>,
         dropped: Set<Block>,
+        planned: List<Int>,
     ): List<Block> {
-        val campCentre = rings.firstOrNull { it.fixed.isNotEmpty() && it !in dropped }?.let { anchors.getValue(it) } ?: parcelCentre()
-        return req.freeAreas.withIndex().filter { it.value.kind == FreeAreaKind.FIRE }.mapNotNull { (i, area) ->
-            val r = area.widthMeters / 2f
-            val centre = area.position ?: SpotFinder.fireSpot(r, campCentre, obstacles, parcel)
-            if (centre == null) {
-                skipped += area.label
-                return@mapNotNull null
-            }
-            val block = Block(BlockKey(false, i), area.position, emptyList(), emptyList(), emptyList())
-            anchors[block] = centre
-            addZone(
-                BlockZone(
-                    BlockZone.AUTO_ZONE_PREFIX + newId(""),
-                    circle(r).map {
-                        Vec2(centre.x + it.x, centre.y + it.y)
-                    },
-                    area.label,
-                    FreeAreaKind.FIRE,
-                ),
-                block,
-            )
-            block
+        val campCentre = rings.firstOrNull { it.fixed.isNotEmpty() && it !in dropped }?.let { anchors.getValue(it) } ?: ringCentre(rings)
+        return req.freeAreas.withIndex().filter { (i, a) -> isFire(a) && a.position == null && i !in planned }.mapNotNull { (i, area) ->
+            val centre = SpotFinder.fireSpot(area.widthMeters / 2f, campCentre, obstacles, parcel)
+            if (centre == null) skipped += area.label
+            centre?.let { placeFire(i, it) }
         }
+    }
+
+    /** The middle the tents of the first ring look at; without ring tents the middle of the parcel. */
+    private fun ringCentre(rings: List<Block>) = rings.firstOrNull { it.tents.isNotEmpty() }?.let { anchors.getValue(it) } ?: parcelCentre()
+
+    private fun placeFire(
+        index: Int,
+        centre: Vec2,
+    ): Block {
+        val area = req.freeAreas[index]
+        val block = Block(BlockKey(false, index), area.position, emptyList(), emptyList(), emptyList())
+        anchors[block] = centre
+        val pit = BlockFire(index, centre, area.widthMeters / 2f)
+        addZone(BlockZone(BlockZone.AUTO_ZONE_PREFIX + newId(""), pit.outline(), area.label, FreeAreaKind.FIRE), block)
+        return block
     }
 
     private fun parcelCentre() = Vec2(parcel.widthMeters / 2f, parcel.heightMeters / 2f)
@@ -376,8 +491,11 @@ internal class DraftBuilder(
                 val b = (grab.ifEmpty { fallback }).ifEmpty { listOf(anchors.getValue(block)) }.let(::bounds)
                 LayoutBlock(block.key, anchors.getValue(block), b, ids, zoneIds)
             }
-        return AutoLayoutResult(assets, zonesOut, skipped, clear, layoutBlocks, displaced, movable)
+        return AutoLayoutResult(assets, zonesOut, skipped, clear, layoutBlocks, displaced, movable, ropesInside = ropesInside)
     }
 }
+
+/** From this far off its spot a tent no longer looks like part of the ring. */
+private const val OFF_SHAPE_METERS = 2f
 
 private fun Rect.shifted(d: Vec2) = Rect(left + d.x, top + d.y, right + d.x, bottom + d.y)

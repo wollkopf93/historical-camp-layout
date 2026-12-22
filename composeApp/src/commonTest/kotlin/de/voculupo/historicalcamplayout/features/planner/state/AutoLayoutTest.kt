@@ -376,7 +376,8 @@ class AutoLayoutTest {
         assertCleanAndInside(result.assets)
         assertTrue(result.skipped.isEmpty())
         result.assets.filterNot(::isSail).forEach { tent ->
-            val b = GeometryEngine.assetBodyAabb(tent, presetsById.getValue(tent.presetId))
+            // With its ropes: their pegs must stay inside too, so the wall stands a rope length off the edge.
+            val b = LayoutGeometry.bounds(LayoutGeometry.footprint(tent, presetsById.getValue(tent.presetId)))
             // Visitors on top: tents stand against the left, right or bottom edge, never the visitor edge.
             val onEdge = minOf(b.left, parcel.widthMeters - b.right, parcel.heightMeters - b.bottom)
             assertTrue(onEdge < 0.6f, "${tent.presetId} is not on an edge ($b)")
