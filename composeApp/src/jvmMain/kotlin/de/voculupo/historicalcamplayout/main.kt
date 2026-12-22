@@ -1,21 +1,35 @@
 ﻿package de.voculupo.historicalcamplayout
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.update.InstalledApp
+import de.voculupo.historicalcamplayout.update.UpdateNotice
+import de.voculupo.historicalcamplayout.update.Updater
+import java.awt.Desktop
+import java.net.URI
 
 fun main() =
     application {
         // Created here (not inside App) so the close handler can flush the last edits to disk.
         val viewModel = remember { PlannerViewModel() }
         var warnedUnsaved by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        val updater = remember { InstalledApp.current()?.let { Updater(it, scope) } }
+        LaunchedEffect(updater) { updater?.check() }
         Window(
             onCloseRequest = {
                 // Autosave is debounced; this catches edits from the last second before closing. When that fails
@@ -29,6 +43,17 @@ fun main() =
                     height = 1200.dp,
                 ),
         ) {
-            App(viewModel = viewModel)
+            App(viewModel = viewModel) {
+                if (updater != null) {
+                    val updateState by updater.state.collectAsState()
+                    UpdateNotice(
+                        state = updateState,
+                        onInstall = { updater.install(it, save = viewModel::saveProject, exit = ::exitApplication) },
+                        onOpenPage = { runCatching { Desktop.getDesktop().browse(URI(it.page)) } },
+                        onLater = updater::later,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+                    )
+                }
+            }
         }
     }

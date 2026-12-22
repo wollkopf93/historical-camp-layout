@@ -72,6 +72,12 @@ Only do this for a file you downloaded from this repository's releases page. Mac
 
 On Linux, install the package with `sudo apt install ./lagerplaner_<version>_amd64.deb`.
 
+### Updates
+
+The desktop app looks for a new release on GitHub at each start and offers to install it. It downloads the installer, checks
+its checksum, installs it and restarts. Windows and Linux ask for administrator rights. Versions up to 1.0.3 cannot do
+this yet, so install the next version by hand once. The Android app does not update itself this way.
+
 ## Run from source
 
 Needs JDK 21 (`JAVA_HOME`).
