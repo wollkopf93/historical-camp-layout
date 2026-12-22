@@ -1,5 +1,5 @@
 {
-    "id": "ryqukr3sc9oa",
+    "id": "zuot94t8bjr",
     "name": "Summer camp",
     "parcel": {
         "widthMeters": 30.0,
@@ -7,12 +7,12 @@
     },
     "assets": [
         {
-            "id": "zwgaxkqcy5lp",
+            "id": "37kz2zaywac5o",
             "presetId": "sun_sail_6x6_flat",
             "label": "Sonnensegel 6x6 (Flach/Dach)",
             "position": {
-                "x": 16.429821,
-                "y": 11.960512
+                "x": 15.1916275,
+                "y": 13.2008095
             },
             "rotationDeg": 180.0,
             "heightRange": {
@@ -119,12 +119,12 @@
             ]
         },
         {
-            "id": "9uk2z74c9bfo",
+            "id": "2019bsg17wyc0",
             "presetId": "saxon_4x6",
             "label": "Sachsenzelt 4x6",
             "position": {
-                "x": 17.267069,
-                "y": 2.142757
+                "x": 15.191628,
+                "y": 2.0
             },
             "rotationDeg": 180.0,
             "safetyMarginMeters": 0.8,
@@ -158,14 +158,15 @@
             ]
         },
         {
-            "id": "1f36ikgqaw5x8",
+            "id": "2bzl7udmitaxt",
             "presetId": "round_5",
             "label": "Rundzelt 5m",
             "position": {
-                "x": 6.945162,
-                "y": 3.0863447
+                "x": 4.911875,
+                "y": 7.4778976
             },
-            "rotationDeg": 135.0,
+            "rotationDeg": 90.0,
+            "safetyMarginMeters": 0.8,
             "heightRange": {
                 "maxMeters": 3.5
             },
@@ -196,12 +197,12 @@
             ]
         },
         {
-            "id": "ydfgrjkobe12",
+            "id": "3thfkfrcu747t",
             "presetId": "saxon_3x5",
             "label": "Sachsenzelt 3x5",
             "position": {
-                "x": 25.67631,
-                "y": 4.2392015
+                "x": 23.203445,
+                "y": 5.186837
             },
             "rotationDeg": 225.0,
             "safetyMarginMeters": 0.6,
@@ -235,12 +236,12 @@
             ]
         },
         {
-            "id": "18kg3w1z2ui3c",
+            "id": "3f8wuahogzscv",
             "presetId": "a_tent_3x4_frame",
             "label": "Keilzelt 3x4 (Holzgestell)",
             "position": {
-                "x": 27.054686,
-                "y": 10.792934
+                "x": 27.188126,
+                "y": 11.360041
             },
             "rotationDeg": 270.0,
             "safetyMarginMeters": 0.2,
@@ -249,14 +250,15 @@
             }
         },
         {
-            "id": "uux9wky7ltve",
+            "id": "3l5vlzyr38rgm",
             "presetId": "round_4",
             "label": "Rundzelt 4m",
             "position": {
-                "x": 4.2453175,
-                "y": 12.285069
+                "x": 4.302437,
+                "y": 17.244293
             },
             "rotationDeg": 90.0,
+            "safetyMarginMeters": 0.6,
             "heightRange": {
                 "maxMeters": 2.6
             },
@@ -287,12 +289,12 @@
             ]
         },
         {
-            "id": "x6pgtytl4jz0",
+            "id": "25seee877cbp",
             "presetId": "saxon_2x4",
             "label": "Sachsenzelt 2x4",
             "position": {
-                "x": 26.791504,
-                "y": 17.5
+                "x": 26.13527,
+                "y": 17.249804
             },
             "rotationDeg": 270.0,
             "safetyMarginMeters": 0.5,
@@ -325,55 +327,55 @@
     ],
     "blockZones": [
         {
-            "id": "auto-173ldntmsne5b",
+            "id": "auto-20fjtnd42ixdm",
             "points": [
                 {
-                    "x": 17.5,
-                    "y": 19.0
+                    "x": 16.191628,
+                    "y": 20.21081
                 },
                 {
-                    "x": 17.366026,
-                    "y": 19.5
+                    "x": 16.057653,
+                    "y": 20.71081
                 },
                 {
-                    "x": 17.0,
-                    "y": 19.866026
+                    "x": 15.6916275,
+                    "y": 21.076836
                 },
                 {
-                    "x": 16.5,
-                    "y": 20.0
+                    "x": 15.1916275,
+                    "y": 21.21081
                 },
                 {
-                    "x": 16.0,
-                    "y": 19.866026
+                    "x": 14.6916275,
+                    "y": 21.076836
                 },
                 {
-                    "x": 15.633974,
-                    "y": 19.5
+                    "x": 14.325602,
+                    "y": 20.71081
                 },
                 {
-                    "x": 15.5,
-                    "y": 19.0
+                    "x": 14.1916275,
+                    "y": 20.21081
                 },
                 {
-                    "x": 15.633975,
-                    "y": 18.5
+                    "x": 14.325603,
+                    "y": 19.71081
                 },
                 {
-                    "x": 16.0,
-                    "y": 18.133974
+                    "x": 14.6916275,
+                    "y": 19.344784
                 },
                 {
-                    "x": 16.5,
-                    "y": 18.0
+                    "x": 15.1916275,
+                    "y": 19.21081
                 },
                 {
-                    "x": 17.0,
-                    "y": 18.133974
+                    "x": 15.6916275,
+                    "y": 19.344784
                 },
                 {
-                    "x": 17.366026,
-                    "y": 18.5
+                    "x": 16.057653,
+                    "y": 19.71081
                 }
             ],
             "label": "Fire",
