@@ -102,6 +102,9 @@ class TouchGesturesDeviceTest {
 
     @Test
     fun pinchOut_zoomsIn() {
+        // The start card of an empty plan lies over the map and would take the fingers.
+        rule.runOnUiThread { vm.dismissStartCard() }
+        rule.waitForIdle()
         val before = vm.uiState.value.project.pixelsPerMeter
         val c = px(Vec2(12f, 7f))
         canvas.performTouchInput {
