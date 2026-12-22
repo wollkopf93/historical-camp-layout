@@ -1,6 +1,3 @@
-build:
-  maxIssues: 0
-
 naming:
   FunctionNaming:
     active: false
@@ -9,25 +6,25 @@ naming:
 
 complexity:
   CyclomaticComplexMethod:
-    threshold: 80
+    allowedComplexity: 79
   ComplexCondition:
-    threshold: 9
+    allowedConditions: 8
   LargeClass:
-    threshold: 2000
+    allowedLines: 1999
   LongMethod:
-    threshold: 700
+    allowedLines: 699
   LongParameterList:
-    functionThreshold: 70
-    constructorThreshold: 15
+    allowedFunctionParameters: 69
+    allowedConstructorParameters: 14
     ignoreDefaultParameters: true
   NestedBlockDepth:
-    threshold: 6
+    allowedDepth: 5
   TooManyFunctions:
-    thresholdInFiles: 40
-    thresholdInClasses: 80
-    thresholdInInterfaces: 80
-    thresholdInObjects: 60
-    thresholdInEnums: 80
+    allowedFunctionsPerFile: 39
+    allowedFunctionsPerClass: 79
+    allowedFunctionsPerInterface: 79
+    allowedFunctionsPerObject: 59
+    allowedFunctionsPerEnum: 79
 
 style:
   MagicNumber:
@@ -36,5 +33,8 @@ style:
     active: false
   ReturnCount:
     active: false
-  UnusedPrivateMember:
+  # Off by default until detekt 2.
+  StringShouldBeRawString:
+    active: false
+  UnusedPrivateFunction:
     active: false
