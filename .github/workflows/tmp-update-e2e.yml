@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04]
+        runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     defaults:
@@ -79,17 +79,20 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 -d feed 2> server.log &
+          for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:8765/latest.json && break; sleep 1; done; echo "server up after $i s"
           mkdir m; hdiutil attach old/*.dmg -nobrowse -readonly -mountpoint m
           cp -R m/Lagerplaner.app /Applications/; hdiutil detach m
           version() { defaults read /Applications/Lagerplaner.app/Contents/Info CFBundleShortVersionString; }
           version
           open /Applications/Lagerplaner.app; sleep 1; first=$(pgrep -f /Applications/Lagerplaner.app/Contents/MacOS || true); echo "first pid $first"
           ok=
-          for i in $(seq 90); do
+          for i in $(seq 45); do
             sleep 2; now=$(pgrep -f /Applications/Lagerplaner.app/Contents/MacOS || true)
             [ $((i % 5)) = 0 ] && echo "$i $(version 2>&1) pid=$now"
             if [ "$(version 2>/dev/null)" = 1.0.4 ] && [ -n "$now" ] && [ "$now" != "$first" ]; then ok=1; break; fi
           done
+          screencapture -x shot.png || true
+          for p in $(pgrep -f /Applications/Lagerplaner.app/Contents/MacOS); do jcmd $p VM.system_properties | grep -E "jpackage|^os\." || true; jcmd $p Thread.print | grep -A12 -E "update|AWT-EventQueue" || true; done
           cat server.log; ls -la /Applications | grep -i lager; ls -d "$TMPDIR"/lagerplaner-update* 2>/dev/null && exit 1
           [ -n "$ok" ]; version; sleep 12; pgrep -fl /Applications/Lagerplaner.app/Contents/MacOS
           codesign --verify --deep --strict /Applications/Lagerplaner.app; xattr -l /Applications/Lagerplaner.app
