@@ -128,7 +128,7 @@ compose.desktop {
                 // Application menu entry; without it the installed app can only be started from a terminal.
                 shortcut = true
                 menuGroup = "Graphics"
-                iconFile.set(project.file("branding/windows/lagerplaner-icon.png"))
+                iconFile.set(project.file("branding/linux/lagerplaner.png"))
             }
 
             windows {

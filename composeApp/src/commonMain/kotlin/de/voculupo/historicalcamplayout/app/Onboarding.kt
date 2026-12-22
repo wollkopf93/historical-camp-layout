@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -89,6 +92,10 @@ import org.jetbrains.compose.resources.stringResource
 
 private val WideIntroWidth = 840.dp
 
+/** The window size at which the wide intro is drawn at its natural size. */
+private val WideIntroDesignWidth = 1280.dp
+private val WideIntroDesignHeight = 780.dp
+
 private val features: List<Triple<DrawableResource, StringResource, StringResource>> =
     listOf(
         Triple(Res.drawable.ic_tent, Res.string.intro_tents, Res.string.intro_tents_text),
@@ -110,7 +117,16 @@ internal fun IntroScreen(onDone: () -> Unit) {
     // A Surface swallows pointer input, so nothing behind it reacts.
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         BoxWithConstraints(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {
-            if (maxWidth >= WideIntroWidth) WideIntro(onDone) else CompactIntro(onDone)
+            if (maxWidth >= WideIntroWidth) {
+                // Text, card and camp grow and shrink with the window together, so the picture keeps its proportions.
+                val scale = minOf(maxWidth / WideIntroDesignWidth, maxHeight / WideIntroDesignHeight).coerceIn(0.75f, 2f)
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+                    WideIntro(onDone)
+                }
+            } else {
+                CompactIntro(onDone)
+            }
         }
     }
 }
@@ -162,7 +178,7 @@ private fun BoxScope.WideIntro(onDone: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(Res.drawable.app_icon), null, modifier = Modifier.size(48.dp))
+                    Image(painterResource(Res.drawable.app_icon), null, modifier = Modifier.size(56.dp))
                     Text("Lagerplaner", style = MaterialTheme.typography.titleLarge)
                 }
                 Text(stringResource(Res.string.intro_headline), style = MaterialTheme.typography.displaySmall)
