@@ -265,6 +265,9 @@
     <string name="camps_empty">Create your first camp with a place, dates, notes and its own plan. Or open a project file someone sent you.</string>
     <string name="intro_camps">All your camps at a glance</string>
     <string name="intro_camps_text">Each camp has its plan, dates and notes, also as a draft. List and calendar show the season.</string>
+    <string name="intro_camps_short">Plans, dates and notes for the whole season.</string>
+    <string name="intro_headline">Plan your camp before you stand on the field</string>
+    <string name="intro_begin">Plan your first camp</string>
     <string name="camps_month_empty">No camp this month.</string>
     <string name="camps_back">Back to my camps</string>
     <string name="plan_take">Use an earlier plan</string>
@@ -329,4 +332,13 @@
         <item>Sa</item>
         <item>Su</item>
     </string-array>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_available_text">Lagerplaner downloads and installs it, then restarts. Your camps are kept.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading version %1$s</string>
+    <string name="update_installing">Installing the update…</string>
+    <string name="update_failed">The update did not work</string>
+    <string name="update_failed_text">You can download and install the new version yourself.</string>
+    <string name="update_download_page">Open download page</string>
 </resources>

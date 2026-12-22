@@ -1,12 +1,16 @@
 package de.voculupo.historicalcamplayout.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,19 +41,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_tent
+import lagerplaner.composeapp.generated.resources.app_icon
 import lagerplaner.composeapp.generated.resources.auto_setup
 import lagerplaner.composeapp.generated.resources.depth_m
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_calendar
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.ic_copy
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_tent
@@ -56,10 +66,13 @@ import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.ic_warning
 import lagerplaner.composeapp.generated.resources.intro_auto
 import lagerplaner.composeapp.generated.resources.intro_auto_text
+import lagerplaner.composeapp.generated.resources.intro_begin
 import lagerplaner.composeapp.generated.resources.intro_camps
+import lagerplaner.composeapp.generated.resources.intro_camps_short
 import lagerplaner.composeapp.generated.resources.intro_camps_text
 import lagerplaner.composeapp.generated.resources.intro_check
 import lagerplaner.composeapp.generated.resources.intro_check_text
+import lagerplaner.composeapp.generated.resources.intro_headline
 import lagerplaner.composeapp.generated.resources.intro_measure
 import lagerplaner.composeapp.generated.resources.intro_measure_text
 import lagerplaner.composeapp.generated.resources.intro_share
@@ -82,6 +95,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
+private val WideIntroWidth = 840.dp
+
+/** The window size at which the wide intro is drawn at its natural size. */
+private val WideIntroDesignWidth = 1280.dp
+private val WideIntroDesignHeight = 780.dp
+
 private val features: List<Triple<DrawableResource, StringResource, StringResource>> =
     listOf(
         Triple(Res.drawable.ic_tent, Res.string.intro_tents, Res.string.intro_tents_text),
@@ -92,32 +111,102 @@ private val features: List<Triple<DrawableResource, StringResource, StringResour
         Triple(Res.drawable.ic_upload, Res.string.intro_share, Res.string.intro_share_text),
     )
 
+/** The four that matter most; the example camp next to them shows the rest. */
+private val wideFeatures: List<Triple<DrawableResource, StringResource, StringResource>> =
+    features.take(3) + Triple(Res.drawable.ic_calendar, Res.string.intro_camps, Res.string.intro_camps_short)
+
 /** First start only: what the app can do, on one screen. */
 @Composable
 internal fun IntroScreen(onDone: () -> Unit) {
     PlatformBackHandler(enabled = true, onBack = onDone)
     // A Surface swallows pointer input, so nothing behind it reacts.
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(modifier = Modifier.widthIn(max = 480.dp).fillMaxSize().padding(24.dp)) {
-                Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        stringResource(Res.string.intro_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    features.forEach { (icon, title, text) -> Feature(icon, title, text) }
+        BoxWithConstraints(modifier = Modifier.safeDrawingPadding().fillMaxSize()) {
+            if (maxWidth >= WideIntroWidth) {
+                // Text, card and camp grow and shrink with the window together, so the picture keeps its proportions.
+                val scale = minOf(maxWidth / WideIntroDesignWidth, maxHeight / WideIntroDesignHeight).coerceIn(0.75f, 2f)
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+                    WideIntro(onDone)
                 }
-                Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(stringResource(Res.string.intro_start))
-                }
+            } else {
+                CompactIntro(onDone)
             }
         }
+    }
+}
+
+/** Phone and narrow window: one column, the button at the bottom edge. */
+@Composable
+private fun BoxScope.CompactIntro(onDone: () -> Unit) {
+    Column(
+        modifier =
+            Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 480.dp)
+                .fillMaxSize()
+                .padding(24.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            IntroHeader()
+            features.forEach { (icon, title, text) -> Feature(icon, title, text) }
+        }
+        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(stringResource(Res.string.intro_start))
+        }
+    }
+}
+
+/** Desktop and tablet: an example camp fills the window, the text floats over it on a card like the planner's panels. */
+@Composable
+private fun BoxScope.WideIntro(onDone: () -> Unit) {
+    IntroCamp(start = 640.dp, modifier = Modifier.matchParentSize())
+    Surface(
+        modifier =
+            Modifier
+                .align(Alignment.CenterStart)
+                .padding(32.dp)
+                .width(520.dp)
+                .heightIn(max = 800.dp)
+                .fillMaxHeight(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 12.dp,
+    ) {
+        Column(modifier = Modifier.padding(32.dp)) {
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(Res.drawable.app_icon), null, modifier = Modifier.size(56.dp))
+                    Text("Lagerplaner", style = MaterialTheme.typography.titleLarge)
+                }
+                Text(stringResource(Res.string.intro_headline), style = MaterialTheme.typography.displaySmall)
+                wideFeatures.forEach { (icon, title, text) -> Feature(icon, title, text) }
+            }
+            Button(onClick = onDone, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 60.dp)) {
+                Text(stringResource(Res.string.intro_begin), style = MaterialTheme.typography.labelLarge.copy(fontSize = 18.sp))
+                Spacer(Modifier.width(8.dp))
+                Icon(painterResource(Res.drawable.ic_chevron_right), null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntroHeader() {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(stringResource(Res.string.intro_title), style = MaterialTheme.typography.headlineMedium)
+        Text(
+            stringResource(Res.string.intro_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -126,8 +215,9 @@ private fun Feature(
     icon: DrawableResource,
     title: StringResource,
     text: StringResource,
+    modifier: Modifier = Modifier,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(
             modifier =
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.extraSmall),

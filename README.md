@@ -50,7 +50,37 @@ or let the auto setup draft the whole camp for you. Manage all your camps with d
 - Export the layout as PNG, or as a project file to open on another device.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
 
-## Run it
+## Install
+
+Get the file for your device from the [latest release](https://github.com/wollkopf93/historical-camp-layout/releases/latest).
+Versions up to 1.0.3 have no macOS and Linux files.
+
+| Device | File |
+|---|---|
+| Android 10 or later | `Lagerplaner-<version>.apk` |
+| Windows | `Lagerplaner-<version>.msi` |
+| Mac with Apple silicon (M1 or later) | `Lagerplaner-<version>-macos-arm64.dmg` |
+| Mac with an Intel processor | `Lagerplaner-<version>-macos-x64.dmg` |
+| Debian 12, Ubuntu 22.04 or later (64-bit Intel/AMD) | `lagerplaner_<version>_amd64.deb` |
+
+**macOS blocks the app the first time.** It is not signed with an Apple developer certificate or checked by Apple
+(notarized), so macOS cannot tell you who made it. To open it anyway:
+
+1. Open the DMG, drag Lagerplaner to Applications and open it. Close the warning, without moving the app to the bin.
+2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Lagerplaner.
+3. Confirm with **Open** and your password. From then on it opens normally; a new version may ask again.
+
+Only do this for a file you downloaded from this repository's releases page. Macs managed by a company or school may not allow it.
+
+On Linux, install the package with `sudo apt install ./lagerplaner_<version>_amd64.deb`.
+
+### Updates
+
+The desktop app looks for a new release on GitHub at each start and offers to install it. It downloads the installer, checks
+its checksum, installs it and restarts. Windows and Linux ask for administrator rights. Versions up to 1.0.3 cannot do
+this yet, so install the next version by hand once. The Android app does not update itself this way.
+
+## Run from source
 
 Needs JDK 21 (`JAVA_HOME`).
 
