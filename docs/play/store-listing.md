@@ -12,7 +12,7 @@ Privacy policy URL: https://wollkopf93.github.io/historical-camp-layout/privacy.
 **Full description (max 4000):**
 Plan your reenactment or medieval market camp before you get there.
 
-Lay out Saxon tents, round tents, wedge tents and sun sails on a to-scale plot. See right away where guy ropes cross or an entry is blocked, or let the auto setup draft the whole camp for you.
+Lay out Saxon tents, round tents, wedge tents and sun sails on a to-scale plot. See right away where guy ropes cross or an entry is blocked, or let the auto setup draft the whole camp for you. Manage all your camps, with dates and notes, in one place.
 
 PLAN TO SCALE
 • Plot size in metres, with a measure tool to check distances
@@ -47,7 +47,7 @@ No account, no ads, no internet access. Your plans stay on your device.
 **Beschreibung (max 4000):**
 Plane dein Reenactment- oder Mittelaltermarkt-Lager, bevor du ankommst.
 
-Lege sächsische Zelte, Rundzelte, Keilzelte und Sonnensegel auf einem maßstabsgetreuen Platz aus. Sieh sofort, wo sich Abspannseile kreuzen oder ein Eingang blockiert ist, oder lass die Auto-Aufstellung das ganze Lager entwerfen.
+Lege sächsische Zelte, Rundzelte, Keilzelte und Sonnensegel auf einem maßstabsgetreuen Platz aus. Sieh sofort, wo sich Abspannseile kreuzen oder ein Eingang blockiert ist, oder lass die Auto-Aufstellung das ganze Lager entwerfen. Verwalte alle deine Lager mit Terminen und Notizen an einem Ort.
 
 MASSSTABSGETREU PLANEN
 • Platzgröße in Metern, mit Messwerkzeug für Abstände

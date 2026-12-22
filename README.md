@@ -2,7 +2,7 @@
 
 Plan your reenactment or medieval market camp before you get there. Lay out Saxon tents, round tents,
 wedge tents and sun sails on a to-scale plot, see right away where guy ropes cross or an entry is blocked,
-or let the auto setup draft the whole camp for you. Runs on **Android** and **desktop** (Windows, macOS, Linux).
+or let the auto setup draft the whole camp for you. Manage all your camps with dates and notes in one place. Runs on **Android** and **desktop** (Windows, macOS, Linux).
 
 🌐 **Website:** [wollkopf93.github.io/historical-camp-layout](https://wollkopf93.github.io/historical-camp-layout/) (English / Deutsch)
 · ⬇️ **Download:** [latest release](https://github.com/wollkopf93/historical-camp-layout/releases/latest)
@@ -39,7 +39,7 @@ or let the auto setup draft the whole camp for you. Runs on **Android** and **de
 
 ![Desktop: auto setup with live preview](docs/screenshots/desktop-auto-setup.png)
 
-**All your camps**
+**Camp management**
 - An overview of every camp as a list or a calendar, with place, dates and notes. The next camp is counted down.
 - Camps stay drafts until date and attendance are settled. Each camp is a file of its own, and importing a file adds a camp.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
