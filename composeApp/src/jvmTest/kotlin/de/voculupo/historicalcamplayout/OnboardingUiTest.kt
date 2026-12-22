@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -40,8 +41,8 @@ class OnboardingUiTest {
         runDesktopComposeUiTest(width = 1280, height = 800) {
             val vm = PlannerViewModel(storage)
             setContent { App(viewModel = vm) }
-            onNodeWithText("Welcome to Lagerplaner").assertIsDisplayed()
-            onNodeWithText("Get started").performClick()
+            onNodeWithText("Plan your camp before you stand on the field").assertIsDisplayed()
+            onNodeWithText("Plan your first camp").performClick()
             onNodeWithText("No tents yet").assertIsDisplayed()
             onNodeWithText("Width (m)").performTextReplacement("40")
             onNodeWithText("Depth (m)").performTextReplacement("")
@@ -51,6 +52,30 @@ class OnboardingUiTest {
             onNodeWithText("No tents yet").assertDoesNotExist()
         }
         assertFalse(PlannerViewModel(storage).uiState.value.showIntro, "the intro shows once")
+    }
+
+    @Test
+    fun intro_showsTheExampleCampOnlyInAWideWindow() {
+        fun intro(
+            width: Int,
+            height: Int,
+            check: DesktopComposeUiTest.() -> Unit,
+        ) = runDesktopComposeUiTest(width = width, height = height) {
+            val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
+            setContent { App(viewModel = vm) }
+            check()
+        }
+        // The smallest wide window: the button stays in view, the text above it scrolls.
+        listOf(1440 to 780, 840 to 500).forEach { (width, height) ->
+            intro(width, height) {
+                onNodeWithText("Plan your first camp").assertIsDisplayed()
+                onNodeWithText("Welcome to Lagerplaner").assertDoesNotExist()
+            }
+        }
+        intro(420, 800) {
+            onNodeWithText("Welcome to Lagerplaner").assertIsDisplayed()
+            onNodeWithText("Get started").assertIsDisplayed()
+        }
     }
 
     @Test

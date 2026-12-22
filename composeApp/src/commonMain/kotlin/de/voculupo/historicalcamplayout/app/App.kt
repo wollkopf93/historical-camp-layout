@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -87,10 +88,12 @@ internal class ShellActions(
     val onOpenApplication: () -> Unit = {},
 )
 
+/** [overlay] lies over the app, for example for the desktop's update notice; the intro hides it. */
 @Composable
 fun App(
     modifier: Modifier = Modifier,
     viewModel: PlannerViewModel = viewModel { PlannerViewModel() },
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val presetNames = rememberPresetNames(state.presets)
@@ -189,7 +192,7 @@ fun App(
                 ExpandedLayout(state, viewModel, presetDrag, actions, shiftPressed, darkThemeEnabled)
             }
             presetDrag.dragged?.let { DragLabel(it) }
-            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro)
+            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro) else overlay()
         }
         if (showAutoSetup) {
             AutoSetupDialog(
