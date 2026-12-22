@@ -2,7 +2,8 @@
 
 Plan your reenactment or medieval market camp before you get there. Lay out Saxon tents, round tents,
 wedge tents and sun sails on a to-scale plot, see right away where guy ropes cross or an entry is blocked,
-or let the auto setup draft the whole camp for you. Manage all your camps with dates and notes in one place. Runs on **Android** and **desktop** (Windows, macOS, Linux).
+or let the **auto setup** draft the whole camp for you. The **camp overview** keeps your whole season in one place,
+as a list and a calendar. Runs on **Android** and **desktop** (Windows, macOS, Linux).
 
 🌐 **Website:** [wollkopf93.github.io/historical-camp-layout](https://wollkopf93.github.io/historical-camp-layout/) (English / Deutsch)
 · ⬇️ **Download:** [latest release](https://github.com/wollkopf93/historical-camp-layout/releases/latest)
@@ -10,44 +11,57 @@ or let the auto setup draft the whole camp for you. Manage all your camps with d
 ![Desktop: camp with a selected sun sail and its properties](docs/screenshots/desktop-selection.png)
 
 <p align="center">
-  <img src="docs/screenshots/android-selection.png" width="300" alt="Android: camp on the phone with a selected tent">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/android-auto-setup.png" width="300" alt="Android: auto setup sheet with live preview">
+  <img src="docs/screenshots/android-camps.png" width="270" alt="Android: overview of all camps, with the next one on top">
+  &nbsp;
+  <img src="docs/screenshots/android-selection.png" width="270" alt="Android: camp on the phone with a selected tent">
+  &nbsp;
+  <img src="docs/screenshots/android-auto-setup.png" width="270" alt="Android: auto setup with live preview">
 </p>
 
 ## Features
 
-**Plan to scale**
+### Camp overview
+
+Every camp of the season, as a list and a calendar, with place, dates and notes. The next camp is counted down.
+
+![Desktop: overview of all camps as a list and a calendar](docs/screenshots/desktop-camps.png)
+
+- Camps go from draft to applied to settled (or declined).
+- Start a new camp from an earlier plan, or keep typical setups as templates. Plans with a fitting number of tents come first.
+- For the application to a market: number of tents, width and depth including guy ropes, and a sketch to that size.
+- Each camp is a file of its own, and importing a file adds a camp.
+
+### Auto setup
+
+Four steps from an empty plot to a finished camp, with a preview that updates live.
+
+![Desktop: auto setup, choosing the arrangement with live preview](docs/screenshots/desktop-auto-setup.png)
+
+1. **Space:** plot size and visitor side. Size not known yet? The app finds the smallest area that fits.
+2. **Sails and areas:** sun sails, fire pit, combat area, lanes and other open areas.
+3. **Tents:** which ones, and in which order. The first gets the place of honour, back centre.
+4. **Arrangement:** U-shape, horseshoe, full or half circle, along the edges or spread evenly, with the walkway width you want.
+
+Drag sun sails and open areas to another spot right in the preview. If not everything fits, walkways shrink step by step
+and the lowest-priority tents are left out, and it tells you which ones.
+
+### Planning to scale
+
 - Plot size in metres, with a measure tool to check distances.
 - 28 tent and sun sail presets (Saxon, round, wedge, sun sails), searchable and filterable. Drag them onto the plot.
+- Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
 
-**Real tents, real ropes**
-- Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
-- Top-down art for tents, sun sails and fire pits, on a grass background.
+### Checks while you plan
 
-**Checks while you plan**
 - **Collisions:** tent bodies or ropes that run into other tents are marked red.
 - **Warnings:** blocked entries, walkways narrower than your setting and tents on the auto setup's free areas are marked orange.
 - Draw your own no-go zones, for example for trees, paths or a neighbour's space. Tents inside them are marked red.
 
-**Auto setup**
-- Give it the plot, visitor side, sun sails, fire pit or arena areas and your tents. It drafts a camp: a horseshoe,
-  full or half circle around the sail, a U-shape, along the edges, or spread out.
-- Preview updates live. If not everything fits, walkways shrink step by step and the lowest-priority tents
-  are left out, and it tells you which ones.
+### Sharing and more
 
-![Desktop: auto setup with live preview](docs/screenshots/desktop-auto-setup.png)
-
-**Camp management**
-- An overview of every camp as a list or a calendar, with place, dates and notes. The next camp is counted down.
-- Start a new camp from an earlier plan, or keep typical setups as templates. Plans with a fitting number of tents come first.
-- For the application to a market: number of tents, width and depth including guy ropes, and a sketch to that size.
-- Camps go from draft to applied to settled (or declined). Each camp is a file of its own, and importing a file adds a camp.
-- A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
-
-**Share it**
 - Export the layout as PNG, or as a project file to open on another device.
+- A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
 
 ## Run it

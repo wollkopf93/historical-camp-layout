@@ -11,13 +11,16 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.app.CampsScreen
 import de.voculupo.historicalcamplayout.app.CompactLayout
 import de.voculupo.historicalcamplayout.app.FeldbuchDarkColorScheme
+import de.voculupo.historicalcamplayout.app.FeldbuchLightColorScheme
 import de.voculupo.historicalcamplayout.app.FeldbuchShapes
 import de.voculupo.historicalcamplayout.app.ShellActions
 import de.voculupo.historicalcamplayout.app.feldbuchTypography
@@ -29,8 +32,11 @@ import java.util.Locale
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
+import lagerplaner.composeapp.generated.resources.camps_calendar
+import lagerplaner.composeapp.generated.resources.step_arrange
 import org.jetbrains.compose.resources.getString
 import org.junit.Assume.assumeTrue
 
@@ -95,6 +101,13 @@ class ReadmeScreenshots {
     fun desktopAutoSetup() =
         shoot("desktop-auto-setup") {
             onNodeWithText(runBlocking { getString(Res.string.auto_setup_short) }).performClick()
+            waitForIdle()
+            // The last step shows what the setup can do: arrangements, walkway width and the live preview.
+            onNodeWithText(runBlocking { getString(Res.string.step_arrange) }, substring = true).performClick()
+            waitForIdle()
+            // The preview is computed off the main thread.
+            Thread.sleep(PREVIEW_WAIT_MS)
+            mainClock.advanceTimeBy(1000)
         }
 
     private fun shootPhone(
@@ -135,7 +148,7 @@ class ReadmeScreenshots {
                 // After the first layout, which fits the camp with desktop margins.
                 vm.setZoomLive(PHONE_ZOOM)
                 // The auto setup preview is computed off the main thread.
-                Thread.sleep(3000)
+                Thread.sleep(PREVIEW_WAIT_MS)
                 mainClock.advanceTimeBy(1000)
                 save(name)
             }
@@ -150,6 +163,74 @@ class ReadmeScreenshots {
     @Test
     fun androidAutoSetup() = shootPhone("android-auto-setup", autoSetup = true)
 
+    /** The camp overview over a made-up season, seen from a fixed day so the countdown never changes. */
+    private fun shootCamps(
+        name: String,
+        phone: Boolean,
+        action: DesktopComposeUiTest.() -> Unit = {},
+    ) {
+        assumeTrue("SCREENSHOT_DIR not set", outDir != null)
+        outDir!!.mkdirs()
+        val systemLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            runDesktopComposeUiTest(width = if (phone) 1080 else 1600, height = if (phone) 2404 else 1000) {
+                val vm = PlannerViewModel(InMemoryStorage().apply { camps.putAll(sampleSeason().associateBy { it.id }) })
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(if (phone) PHONE_DENSITY else 1f)) {
+                        MaterialTheme(
+                            colorScheme = if (phone) FeldbuchDarkColorScheme else FeldbuchLightColorScheme,
+                            shapes = FeldbuchShapes,
+                            typography = feldbuchTypography(),
+                        ) {
+                            val state by vm.uiState.collectAsState()
+                            CampsScreen(state, vm, LocalDate(2027, 4, 22), {})
+                        }
+                    }
+                }
+                waitForIdle()
+                action()
+                waitForIdle()
+                mainClock.advanceTimeBy(1000)
+                save(name)
+            }
+        } finally {
+            Locale.setDefault(systemLocale)
+        }
+    }
+
+    private fun sampleSeason(): List<PlannerProject> {
+        val plan = sampleCamp().uiState.value.project
+
+        fun camp(
+            name: String,
+            place: String,
+            start: LocalDate,
+            end: LocalDate,
+            draft: Boolean = false,
+            notes: String = "",
+        ) = plan.copy(id = name, name = name, place = place, startDate = start, endDate = end, draft = draft, notes = notes)
+        return listOf(
+            camp("Spring fair", "Meadow", LocalDate(2027, 5, 6), LocalDate(2027, 5, 9), notes = "Arrive from Thursday, 2 pm"),
+            camp("Forest camp", "Clearing", LocalDate(2027, 5, 14), LocalDate(2027, 5, 17)),
+            camp("Castle fair", "Outer ward", LocalDate(2027, 5, 28), LocalDate(2027, 5, 30), draft = true),
+            camp("Midsummer", "Lakeside", LocalDate(2027, 6, 18), LocalDate(2027, 6, 20)),
+            camp("Summer camp", "By the brook", LocalDate(2027, 7, 23), LocalDate(2027, 8, 1)),
+            camp("Autumn fair", "Meadow", LocalDate(2027, 10, 1), LocalDate(2027, 10, 3)),
+        )
+    }
+
+    @Test
+    fun desktopCamps() =
+        shootCamps("desktop-camps", phone = false) {
+            // Wide windows may show list and calendar side by side, without the switch.
+            val calendar = onAllNodesWithText(runBlocking { getString(Res.string.camps_calendar) })
+            if (calendar.fetchSemanticsNodes().isNotEmpty()) calendar[0].performClick()
+        }
+
+    @Test
+    fun androidCamps() = shootCamps("android-camps", phone = true)
+
     @Test
     fun sampleProjectJson() {
         assumeTrue("SCREENSHOT_DIR not set", outDir != null)
@@ -163,6 +244,7 @@ class ReadmeScreenshots {
         const val ZOOM = 30f
         const val PHONE_ZOOM = 32f
         const val PHONE_DENSITY = 2.625f
+        const val PREVIEW_WAIT_MS = 3000L
 
         val SAMPLE_REQUEST =
             AutoSetupRequest(
