@@ -300,4 +300,13 @@
         <item>Sa</item>
         <item>Su</item>
     </string-array>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_available_text">Lagerplaner downloads and installs it, then restarts. Your camps are kept.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading version %1$s</string>
+    <string name="update_installing">Installing the update…</string>
+    <string name="update_failed">The update did not work</string>
+    <string name="update_failed_text">You can download and install the new version yourself.</string>
+    <string name="update_download_page">Open download page</string>
 </resources>
