@@ -15,6 +15,8 @@ data class PngExportScene(
     val parcel: Rect,
 )
 
+private const val EXPORT_PX = 2400f
+private const val MIN_PIXELS_PER_METER = 30f
 private const val MAX_EXPORT_PX = 6000
 
 fun buildPngExportScene(
@@ -32,11 +34,12 @@ fun buildPngExportScene(
     maxX += paddingMeters
     maxY += paddingMeters
 
-    // Scale down rather than crop: the longest side must fit in MAX_EXPORT_PX.
-    val ppm = min(project.pixelsPerMeter.coerceAtLeast(20f), MAX_EXPORT_PX / max(maxX - minX, maxY - minY))
+    // From the plan's size only, so the image does not depend on the zoom or the device. Scaled down rather than cropped.
+    val longest = max(maxX - minX, maxY - minY)
+    val ppm = min(max(EXPORT_PX / longest, MIN_PIXELS_PER_METER), MAX_EXPORT_PX / longest)
     return PngExportScene(
-        widthPx = ((maxX - minX) * ppm).toInt().coerceIn(800, MAX_EXPORT_PX),
-        heightPx = ((maxY - minY) * ppm).toInt().coerceIn(600, MAX_EXPORT_PX),
+        widthPx = ((maxX - minX) * ppm).toInt().coerceIn(1, MAX_EXPORT_PX),
+        heightPx = ((maxY - minY) * ppm).toInt().coerceIn(1, MAX_EXPORT_PX),
         pixelsPerMeter = ppm,
         parcel =
             Rect(

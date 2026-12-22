@@ -235,7 +235,16 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
             if (selected != null && state.presets.any { it.id == selected.presetId }) {
                 val origin = view.parcelOriginPx(canvasSize(), state.project)
                 val handles = ropeHandleHits(selected, state.project.pixelsPerMeter, origin, state.hiddenRopeIndices[selected.id].orEmpty())
-                ropeDrag = pickRopeHandleHit(handles, start, 28f * ropeUiScalePx(state))
+                // Zoomed out the handles reach the middle of the tent; there the finger means the tent.
+                val toCenter =
+                    (
+                        GeometryEngine.metersToOffset(
+                            selected.position,
+                            state.project.pixelsPerMeter,
+                        ) + origin - start
+                    ).getDistance()
+                val closer = handles.filter { (it.pointPx - start).getDistance() < toCenter }
+                ropeDrag = pickRopeHandleHit(closer, start, 28f * ropeUiScalePx(state))
                 ropeDrag?.let { return@detectDragGestures viewModel.selectRopeIndex(it.ropeIndex) }
             }
             // Grab slop only around the selection; in a dense camp it would otherwise turn every pan into a move.

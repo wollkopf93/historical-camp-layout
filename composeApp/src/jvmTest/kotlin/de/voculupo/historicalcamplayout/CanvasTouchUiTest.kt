@@ -157,6 +157,35 @@ class CanvasTouchUiTest {
         }
 
     @Test
+    fun zoomedOut_dragOnTheMiddleOfTheSelectedTent_movesTheTentNotARope() =
+        runApp(setup = {
+            placePresetAt("saxon_2x4", Vec2(10f, 8f))
+            setZoomLive(20f)
+        }) { vm ->
+            fun tent() =
+                vm.uiState.value.project.assets
+                    .single()
+            vm.setSelection(setOf(tent().id))
+            waitForIdle()
+            val before = tent()
+            val start = canvasPx(vm, before.position)
+            fingerDrag(listOf(start, start + Offset(60f, 0f)))
+
+            assertEquals(Vec2(13f, 8f), tent().position)
+            assertEquals(before.ropes, tent().ropes)
+        }
+
+    @Test
+    fun endingTheMeasurementRemovesItsLine() {
+        val vm = PlannerViewModel(InMemoryStorage())
+        vm.setTool(PlannerToolMode.Measure)
+        vm.onMeasureTap(Vec2(1f, 1f))
+        vm.onMeasureTap(Vec2(5f, 5f))
+        vm.setTool(PlannerToolMode.Select)
+        assertEquals(null to null, vm.uiState.value.measurementStart to vm.uiState.value.measurementEnd)
+    }
+
+    @Test
     fun pinchOut_zoomsInWithinLimits_andMovesNothing() =
         runApp(setup = { placePresetAt("round_4", Vec2(4f, 4f)) }) { vm ->
             val before = vm.positions()

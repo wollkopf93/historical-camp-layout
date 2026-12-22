@@ -91,6 +91,7 @@ import lagerplaner.composeapp.generated.resources.rotate_left
 import lagerplaner.composeapp.generated.resources.rotate_right
 import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.status_ok
+import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.terrain
 import lagerplaner.composeapp.generated.resources.undo
@@ -141,7 +142,11 @@ internal fun StatusPill(
             val dot = if (warningCount == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Text(
-                if (warningCount == 0) stringResource(Res.string.status_ok) else stringResource(Res.string.status_warnings, warningCount),
+                when (warningCount) {
+                    0 -> stringResource(Res.string.status_ok)
+                    1 -> stringResource(Res.string.status_warning_one)
+                    else -> stringResource(Res.string.status_warnings, warningCount)
+                },
                 style = MaterialTheme.typography.labelLarge,
             )
             Icon(

@@ -4,9 +4,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -67,6 +70,38 @@ class OnboardingUiTest {
                     .copy(name = "Winter"),
             )
             onNode(hasSetTextAction() and hasText("Winter")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun anOutdatedPlanDoesNotOverwriteWhatIsBeingTyped() {
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) })
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Project name").performTextReplacement("Ronneburg")
+            onNodeWithText("Width (m)").performTextReplacement("40")
+            // On phones the state arrives a few keystrokes late.
+            vm.editStart(widthMeters = 4f)
+            waitForIdle()
+            onNode(hasSetTextAction() and hasText("40")).assertIsDisplayed()
+            onNodeWithText("Project name").performTextReplacement("Ronneburg 2027")
+            vm.editStart(name = "Ronn")
+            waitForIdle()
+            onNode(hasSetTextAction() and hasText("Ronneburg 2027")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun everyAutoSetupStepStartsAtTheTop() {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) })
+            setContent { App(viewModel = vm) }
+            onNodeWithText("Auto setup camp").performClick()
+            onNodeWithText("Next").performClick()
+            onAllNodesWithText("Sun sail 3x3 (lean-to)").onLast().performScrollTo()
+            onNodeWithText("Next").performClick()
+            // The tent list behind the dialog has the same names.
+            onAllNodesWithText("Saxon tent 2x4").onLast().assertIsDisplayed()
         }
     }
 

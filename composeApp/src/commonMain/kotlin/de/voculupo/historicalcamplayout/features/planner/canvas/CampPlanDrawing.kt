@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -41,6 +42,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 private const val MAJOR_GRID_METERS = 5f
+private const val EXPORT_DENSITY = 2f
 private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
@@ -90,7 +92,7 @@ internal fun DrawScope.drawCampPlan(
             asset.id in warningAssetIds,
             asset.id in hardCollisionAssetIds,
             origin,
-            selectedRopeIndex,
+            selectedRopeIndex.takeIf { asset.id in selectedAssetIds },
             hiddenRopeIndices[asset.id].orEmpty(),
         )
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
@@ -109,9 +111,10 @@ internal fun renderCampPng(
     project: PlannerProject,
     presets: List<TentPreset>,
     presetNames: Map<String, String>,
-    textMeasurer: TextMeasurer,
-    density: Density,
+    fontFamilyResolver: FontFamily.Resolver,
 ): ImageBitmap {
+    // Fixed, not the screen's: on a phone the labels would cover the plan.
+    val density = Density(EXPORT_DENSITY)
     val frame = buildPngExportScene(project, presets)
     val image = ImageBitmap(frame.widthPx, frame.heightPx)
     val scaled = project.copy(pixelsPerMeter = frame.pixelsPerMeter)
@@ -124,7 +127,7 @@ internal fun renderCampPng(
             hiddenRopeIndices = SailJoins.hiddenRopeIndices(scaled, presets),
             origin = frame.parcel.topLeft,
             grassBrush = ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)),
-            textMeasurer = textMeasurer,
+            textMeasurer = TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr),
         )
     }
     return image

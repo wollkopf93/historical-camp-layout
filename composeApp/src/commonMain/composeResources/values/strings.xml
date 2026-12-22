@@ -188,6 +188,7 @@
     <string name="issue_near_path">Abstand zum Weg: %1$s unter %2$s m (%3$s m).</string>
     <string name="nav_plan">Plan</string>
     <string name="status_ok">Alles passt</string>
+    <string name="status_warning_one">1 Warnung</string>
     <string name="status_warnings">%1$d Warnungen</string>
     <string name="deleted_snack">Gelöscht</string>
     <string name="reset_confirm_title">Projekt zurücksetzen?</string>

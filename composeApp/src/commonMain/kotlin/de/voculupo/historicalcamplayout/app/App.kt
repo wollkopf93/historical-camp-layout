@@ -33,7 +33,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -87,8 +87,7 @@ fun App(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val presetNames = rememberPresetNames(state.presets)
     val copySuffix = stringResource(Res.string.copy_suffix)
-    val density = LocalDensity.current
-    val exportTextMeasurer = rememberTextMeasurer()
+    val fontFamilyResolver = LocalFontFamilyResolver.current
     val rootFocusRequester = remember { FocusRequester() }
     val presetDrag = remember { PresetDrag() }
     var shiftPressed by remember { mutableStateOf(false) }
@@ -124,7 +123,7 @@ fun App(
     val actions =
         ShellActions(
             onExportPng = {
-                viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, exportTextMeasurer, density))
+                viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver))
             },
             onOpenAutoSetup = { showAutoSetup = true },
             onOpenSpacing = { showSpacing = true },
@@ -230,7 +229,7 @@ fun App(
                 presets = state.presets,
                 onExportPng = {
                     val sketch = CampPlans.sketch(state.project, state.presets)
-                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, exportTextMeasurer, density))
+                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
                 },
                 onDismiss = { showApplication = false },
             )

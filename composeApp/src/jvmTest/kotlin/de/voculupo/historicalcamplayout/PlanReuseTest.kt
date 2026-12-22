@@ -178,6 +178,17 @@ class PlanReuseTest {
     }
 
     @Test
+    fun theNextCampHasTheMenuToo() {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val next = camp("Fair", 1, start = LocalDate(2999, 5, 1))
+            setContent { App(viewModel = PlannerViewModel(storage(next, camp("Market", 2)))) }
+            onNodeWithText("Next camp", substring = true).assertIsDisplayed()
+            onNodeWithContentDescription("More for Fair").performClick()
+            onNodeWithText("Save as template").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun startCardOffersEarlierPlans_andTheApplicationShowsTheFigures() {
         val storage = storage(camp("Market", 2), PlannerProject(id = "new", name = "Autumn"))
         runDesktopComposeUiTest(width = 1280, height = 900) {

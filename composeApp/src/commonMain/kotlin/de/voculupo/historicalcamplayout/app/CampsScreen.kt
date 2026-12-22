@@ -151,7 +151,7 @@ internal fun CampsScreen(
                 PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan)
                 ExtendedFloatingActionButton(
                     onClick = newCamp,
-                    icon = { Icon(painterResource(Res.drawable.ic_add), null) },
+                    icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
                     text = { Text(stringResource(Res.string.camp_new)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -243,27 +243,28 @@ private fun CampList(
     var showPast by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlannerProject?>(null) }
     var templateFromId by rememberSaveable { mutableStateOf<String?>(null) }
+    val menu: @Composable (PlannerProject) -> Unit = { camp ->
+        CampMenu(
+            camp,
+            viewModel,
+            onEdit = { onEditCamp(camp.id) },
+            onNewWithPlan = { onNewWithPlan(camp.id) },
+            onSaveTemplate = { templateFromId = camp.id },
+            onDelete = { deleting = camp },
+        )
+    }
     val group: @Composable (List<PlannerProject>, Boolean) -> Unit = { camps, withYear ->
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
                 camps.forEachIndexed { i, camp ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CampRow(
-                        camp,
-                        state.presets,
-                        withYear,
-                        viewModel,
-                        onEdit = { onEditCamp(camp.id) },
-                        onNewWithPlan = { onNewWithPlan(camp.id) },
-                        onSaveTemplate = { templateFromId = camp.id },
-                        onDelete = { deleting = camp },
-                    )
+                    CampRow(camp, state.presets, withYear, onOpen = { viewModel.openCamp(camp.id) }, menu = { menu(camp) })
                 }
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        overview.next?.let { NextCampCard(it, state.presets, today) { viewModel.openCamp(it.id) } }
+        overview.next?.let { NextCampCard(it, state.presets, today, onOpen = { viewModel.openCamp(it.id) }, menu = { menu(it) }) }
         overview.years.forEach { (year, camps) ->
             GroupHeading(year.toString(), camps.size)
             group(camps, false)
@@ -341,6 +342,7 @@ private fun NextCampCard(
     presets: List<TentPreset>,
     today: LocalDate,
     onOpen: () -> Unit,
+    menu: @Composable () -> Unit,
 ) {
     val days = today.daysUntil(camp.startDate!!)
     Surface(
@@ -351,7 +353,7 @@ private fun NextCampCard(
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             PlanPreview(camp, presets, Modifier.size(width = 112.dp, height = 96.dp))
-            Column(modifier = Modifier.padding(start = 16.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
                 Text(
                     when {
                         days <= 0 -> stringResource(Res.string.camp_next_today)
@@ -371,6 +373,7 @@ private fun NextCampCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            menu()
         }
     }
 }
@@ -380,14 +383,11 @@ private fun CampRow(
     camp: PlannerProject,
     presets: List<TentPreset>,
     withYear: Boolean,
-    viewModel: PlannerViewModel,
-    onEdit: () -> Unit,
-    onNewWithPlan: () -> Unit,
-    onSaveTemplate: () -> Unit,
-    onDelete: () -> Unit,
+    onOpen: () -> Unit,
+    menu: @Composable () -> Unit,
 ) {
     Row(
-        modifier = Modifier.clickable { viewModel.openCamp(camp.id) }.heightIn(min = 60.dp).padding(start = 16.dp),
+        modifier = Modifier.clickable(onClick = onOpen).heightIn(min = 60.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -414,39 +414,52 @@ private fun CampRow(
                 modifier = Modifier.dashedBorder(MaterialTheme.colorScheme.primary).padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            val copySuffix = stringResource(Res.string.copy_suffix)
+        menu()
+    }
+}
 
-            fun run(action: () -> Unit): () -> Unit =
-                {
-                    menu = false
-                    action()
-                }
-            IconButton(onClick = { menu = true }) {
-                Icon(
-                    painterResource(Res.drawable.ic_more),
-                    stringResource(Res.string.camp_more, camp.name),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+/** What can be done with a camp from the overview. */
+@Composable
+private fun CampMenu(
+    camp: PlannerProject,
+    viewModel: PlannerViewModel,
+    onEdit: () -> Unit,
+    onNewWithPlan: () -> Unit,
+    onSaveTemplate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Box {
+        var menu by remember { mutableStateOf(false) }
+        val copySuffix = stringResource(Res.string.copy_suffix)
+
+        fun run(action: () -> Unit): () -> Unit =
+            {
+                menu = false
+                action()
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
-                Column(modifier = Modifier.width(328.dp)) {
-                    if (camp.assets.isNotEmpty()) {
-                        MenuRow(Res.drawable.ic_add, Res.string.camp_with_plan, run(onNewWithPlan))
-                        if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
-                    }
-                    MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
-                    MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
-                    if (camp.startDate != null) {
-                        MenuRow(
-                            Res.drawable.ic_check,
-                            if (camp.draft) Res.string.camp_settle else Res.string.camp_to_draft,
-                            run { viewModel.saveCampDetails(camp.copy(draft = !camp.draft)) },
-                        )
-                    }
-                    MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
+        IconButton(onClick = { menu = true }) {
+            Icon(
+                painterResource(Res.drawable.ic_more),
+                stringResource(Res.string.camp_more, camp.name),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
+            Column(modifier = Modifier.width(328.dp)) {
+                if (camp.assets.isNotEmpty()) {
+                    MenuRow(Res.drawable.ic_add, Res.string.camp_with_plan, run(onNewWithPlan))
+                    if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
                 }
+                MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
+                MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
+                if (camp.startDate != null) {
+                    MenuRow(
+                        Res.drawable.ic_check,
+                        if (camp.draft) Res.string.camp_settle else Res.string.camp_to_draft,
+                        run { viewModel.saveCampDetails(camp.copy(draft = !camp.draft)) },
+                    )
+                }
+                MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
             }
         }
     }

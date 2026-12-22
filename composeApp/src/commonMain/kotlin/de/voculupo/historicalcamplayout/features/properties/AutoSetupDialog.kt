@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -118,6 +119,8 @@ internal fun AutoSetupDialog(
     var widthInput by rememberSaveable { mutableStateOf(fmt(req.parcel.widthMeters)) }
     var heightInput by rememberSaveable { mutableStateOf(fmt(req.parcel.heightMeters)) }
     var step by rememberSaveable { mutableIntStateOf(0) }
+    // Its own per step: a new step starts at the top.
+    val stepScroll = key(step) { rememberScrollState() }
     val userZones = remember(project) { project.blockZones.filterNot { it.isAuto } }
     val kept = if (req.replaceExisting) emptyList() else project.assets
     // Computed off the main thread: the optimizer needs a moment on phones, taps must stay smooth.
@@ -255,7 +258,7 @@ internal fun AutoSetupDialog(
                     if (wide) {
                         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             Column(
-                                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                                modifier = Modifier.weight(1f).verticalScroll(stepScroll),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) { content() }
                             // No scroll here: a swipe on the preview would fight its block drag.
@@ -271,7 +274,7 @@ internal fun AutoSetupDialog(
                         // Phones: preview fixed on top so + taps show their effect and dragging in it doesn't scroll.
                         preview(Modifier.fillMaxWidth().height(200.dp).clip(MaterialTheme.shapes.medium))
                         Column(
-                            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            modifier = Modifier.weight(1f).verticalScroll(stepScroll),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) { content() }
                     }

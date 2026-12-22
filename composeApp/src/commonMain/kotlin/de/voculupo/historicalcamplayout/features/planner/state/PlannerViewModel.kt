@@ -101,7 +101,9 @@ class PlannerViewModel(
 
     // --- Tools and selection
 
-    fun setTool(tool: PlannerToolMode) = _uiState.update { it.copy(currentTool = tool, pendingBlockZoneStart = null) }
+    /** Also ends a measurement: its line would otherwise stay on the plan. */
+    fun setTool(tool: PlannerToolMode) =
+        _uiState.update { it.copy(currentTool = tool, pendingBlockZoneStart = null, measurementStart = null, measurementEnd = null) }
 
     fun setShowNames(show: Boolean) = _uiState.update { it.copy(showNames = show) }
 

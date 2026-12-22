@@ -78,4 +78,14 @@ class GeometryEngineBoundsTest {
         assertTrue(scene.widthPx <= 6000 && scene.heightPx <= 6000)
         assertTrue(scene.parcel.right <= scene.widthPx && scene.parcel.bottom <= scene.heightPx)
     }
+
+    @Test
+    fun pngExport_doesNotDependOnTheZoom_andThePlanFillsTheImage() {
+        val project = PlannerProject(parcel = Parcel(21.5f, 17.5f))
+        val scene = buildPngExportScene(project.copy(pixelsPerMeter = 12f), presets)
+        assertEquals(scene, buildPngExportScene(project.copy(pixelsPerMeter = 180f), presets))
+        val margin = scene.pixelsPerMeter
+        assertEquals(scene.widthPx.toFloat(), scene.parcel.right + margin, absoluteTolerance = 1.5f)
+        assertEquals(scene.heightPx.toFloat(), scene.parcel.bottom + margin, absoluteTolerance = 1.5f)
+    }
 }

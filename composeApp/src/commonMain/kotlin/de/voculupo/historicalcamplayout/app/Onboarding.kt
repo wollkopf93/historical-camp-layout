@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -168,8 +169,9 @@ internal fun StartCard(
             Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
             if (onTakePlan == null) StartText(Res.string.start_text)
             var name by remember { mutableStateOf(state.project.name) }
-            // Follows a rename in the camp's details, but not the trimming of what is being typed.
-            LaunchedEffect(state.project.name) { if (name.trim().take(80) != state.project.name) name = state.project.name }
+            var typing by remember { mutableStateOf(false) }
+            // Follows a rename in the camp's details. Not while typing: the plan lags behind fast input and would eat letters.
+            LaunchedEffect(state.project.name, typing) { if (!typing) name = state.project.name }
             OutlinedTextField(
                 value = name,
                 onValueChange = {
@@ -178,7 +180,7 @@ internal fun StartCard(
                 },
                 singleLine = true,
                 label = { Text(stringResource(Res.string.project_name)) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
             )
             if (onTakePlan != null) {
                 StartText(Res.string.plan_take_hint)
@@ -254,8 +256,9 @@ private fun SizeField(
     modifier: Modifier = Modifier,
 ) {
     var text by remember { mutableStateOf(value.asInput()) }
-    // Follows changes from elsewhere (project menu, import) without reformatting what is being typed.
-    LaunchedEffect(value) { if (parsePositive(text) != value) text = value.asInput() }
+    var typing by remember { mutableStateOf(false) }
+    // Follows changes from elsewhere (project menu, import), but not while typing, like the name.
+    LaunchedEffect(value, typing) { if (!typing && parsePositive(text) != value) text = value.asInput() }
     val number = parsePositive(text)?.takeIf { it > 0.5f }
     OutlinedTextField(
         value = text,
@@ -268,7 +271,7 @@ private fun SizeField(
         supportingText = if (number == null) ({ Text(stringResource(Res.string.invalid_number)) }) else null,
         label = { Text(stringResource(label)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { typing = it.isFocused },
     )
 }
 

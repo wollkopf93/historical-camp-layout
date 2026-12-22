@@ -188,6 +188,7 @@
     <string name="issue_near_path">Gap to path: %1$s under %2$s m (%3$s m).</string>
     <string name="nav_plan">Plan</string>
     <string name="status_ok">All good</string>
+    <string name="status_warning_one">1 warning</string>
     <string name="status_warnings">%1$d warnings</string>
     <string name="deleted_snack">Deleted</string>
     <string name="reset_confirm_title">Reset project?</string>
