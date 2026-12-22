@@ -29,6 +29,9 @@ jobs:
           - runner: macos-15-intel
             arch: x64
     runs-on: ${{ matrix.runner }}
+    # GitHub often has no Apple silicon runner free and gives up after 15 minutes; that must not fail the whole run.
+    # A missing installer can be added later with "Re-run jobs".
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
