@@ -145,8 +145,8 @@ private fun BoxScope.WideIntro(onDone: () -> Unit) {
                 }
             }
         }
-        Button(onClick = onDone, modifier = Modifier.padding(top = 40.dp).widthIn(min = 200.dp).heightIn(min = 52.dp)) {
-            Text(stringResource(Res.string.intro_start))
+        Button(onClick = onDone, modifier = Modifier.padding(top = 40.dp).widthIn(min = 320.dp).heightIn(min = 64.dp)) {
+            Text(stringResource(Res.string.intro_start), style = MaterialTheme.typography.titleLarge)
         }
     }
 }
