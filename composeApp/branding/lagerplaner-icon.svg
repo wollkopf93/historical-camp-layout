@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">
+<defs>
+<clipPath id="c">
+<rect x="18" y="18" width="72" height="72" rx="16"/>
+</clipPath>
+</defs>
+<g clip-path="url(#c)">
+<rect width="108" height="108" fill="#4C6B32"/>
+<polygon points="79.70,64.08 73.62,74.62 63.08,80.70 50.92,80.70 40.38,74.62 34.30,64.08 34.30,51.92 40.38,41.38 50.92,35.30 63.08,35.30 73.62,41.38 79.70,51.92" fill="#38522A"/>
+<line x1="68.14" y1="68.14" x2="76.63" y2="76.63" stroke="#F3ECDA" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="76.63" cy="76.63" r="1.9" fill="#1F231D"/>
+<line x1="39.86" y1="68.14" x2="31.37" y2="76.63" stroke="#F3ECDA" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="31.37" cy="76.63" r="1.9" fill="#1F231D"/>
+<line x1="39.86" y1="39.86" x2="31.37" y2="31.37" stroke="#F3ECDA" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="31.37" cy="31.37" r="1.9" fill="#1F231D"/>
+<line x1="68.14" y1="39.86" x2="76.63" y2="31.37" stroke="#F3ECDA" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="76.63" cy="31.37" r="1.9" fill="#1F231D"/>
+<polygon points="54.00,54.00 76.70,47.92 76.70,60.08" fill="#BFAD8F" stroke="#BFAD8F" stroke-width="0.3"/>
+<polygon points="54.00,54.00 76.70,60.08 70.62,70.62" fill="#B6A182" stroke="#B6A182" stroke-width="0.3"/>
+<polygon points="54.00,54.00 70.62,70.62 60.08,76.70" fill="#B6A182" stroke="#B6A182" stroke-width="0.3"/>
+<polygon points="54.00,54.00 60.08,76.70 47.92,76.70" fill="#BFAD8F" stroke="#BFAD8F" stroke-width="0.3"/>
+<polygon points="54.00,54.00 47.92,76.70 37.38,70.62" fill="#CFC0A7" stroke="#CFC0A7" stroke-width="0.3"/>
+<polygon points="54.00,54.00 37.38,70.62 31.30,60.08" fill="#E1D6C2" stroke="#E1D6C2" stroke-width="0.3"/>
+<polygon points="54.00,54.00 31.30,60.08 31.30,47.92" fill="#F1E9DA" stroke="#F1E9DA" stroke-width="0.3"/>
+<polygon points="54.00,54.00 31.30,47.92 37.38,37.38" fill="#FAF5E7" stroke="#FAF5E7" stroke-width="0.3"/>
+<polygon points="54.00,54.00 37.38,37.38 47.92,31.30" fill="#FAF5E7" stroke="#FAF5E7" stroke-width="0.3"/>
+<polygon points="54.00,54.00 47.92,31.30 60.08,31.30" fill="#F1E9DA" stroke="#F1E9DA" stroke-width="0.3"/>
+<polygon points="54.00,54.00 60.08,31.30 70.62,37.38" fill="#E1D6C2" stroke="#E1D6C2" stroke-width="0.3"/>
+<polygon points="54.00,54.00 70.62,37.38 76.70,47.92" fill="#CFC0A7" stroke="#CFC0A7" stroke-width="0.3"/>
+<polygon points="54.00,65.00 47.90,76.80 60.10,76.80" fill="#E3A93B"/>
+<circle cx="54.00" cy="54.00" r="2.4" fill="#1F231D"/>
+</g>
+</svg>
