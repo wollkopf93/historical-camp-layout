@@ -53,10 +53,12 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.rememberWarningTexts
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.application
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.camp_edit
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
+import lagerplaner.composeapp.generated.resources.ic_application
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_download
@@ -127,6 +129,7 @@ internal fun ExpandedLayout(
                     state,
                     viewModel,
                     onAutoSetup = actions.onOpenAutoSetup,
+                    onTakePlan = actions.onTakePlan,
                     onAddTent = {
                         viewModel.dismissStartCard()
                         tentsOpen = true
@@ -314,6 +317,9 @@ private fun ProjectMenu(
                         action()
                     }
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
+                if (state.project.assets.isNotEmpty()) {
+                    MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
+                }
                 MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))

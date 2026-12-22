@@ -22,26 +22,11 @@ fun buildPngExportScene(
     presets: List<TentPreset>,
     paddingMeters: Float = 1.0f,
 ): PngExportScene {
-    val presetsById = presets.associateBy { it.id }
-    val hidden = SailJoins.hiddenRopeIndices(project, presets)
-    var minX = 0f
-    var minY = 0f
-    var maxX = project.parcel.widthMeters
-    var maxY = project.parcel.heightMeters
-    project.assets.forEach { asset ->
-        val preset = presetsById[asset.presetId] ?: return@forEach
-        val body = GeometryEngine.assetBodyAabb(asset, preset)
-        minX = min(minX, body.left)
-        minY = min(minY, body.top)
-        maxX = max(maxX, body.right)
-        maxY = max(maxY, body.bottom)
-        GeometryEngine.visibleRopeSegments(asset, hidden[asset.id].orEmpty()).forEach { (_, rope) ->
-            minX = min(minX, min(rope.start.x, rope.end.x))
-            minY = min(minY, min(rope.start.y, rope.end.y))
-            maxX = max(maxX, max(rope.start.x, rope.end.x))
-            maxY = max(maxY, max(rope.start.y, rope.end.y))
-        }
-    }
+    val assets = CampPlans.assetBounds(project, presets)
+    var minX = min(0f, assets?.left ?: 0f)
+    var minY = min(0f, assets?.top ?: 0f)
+    var maxX = max(project.parcel.widthMeters, assets?.right ?: 0f)
+    var maxY = max(project.parcel.heightMeters, assets?.bottom ?: 0f)
     minX -= paddingMeters
     minY -= paddingMeters
     maxX += paddingMeters

@@ -48,6 +48,7 @@ import lagerplaner.composeapp.generated.resources.depth_m
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_calendar
+import lagerplaner.composeapp.generated.resources.ic_copy
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
@@ -69,8 +70,11 @@ import lagerplaner.composeapp.generated.resources.intro_tents_text
 import lagerplaner.composeapp.generated.resources.intro_title
 import lagerplaner.composeapp.generated.resources.invalid_number
 import lagerplaner.composeapp.generated.resources.no_tents_yet
+import lagerplaner.composeapp.generated.resources.plan_take
+import lagerplaner.composeapp.generated.resources.plan_take_hint
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.start_text
+import lagerplaner.composeapp.generated.resources.start_text_new
 import lagerplaner.composeapp.generated.resources.width_m
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -141,7 +145,7 @@ private fun Feature(
     }
 }
 
-/** While the plan is empty: name and site size, then the two ways to begin. */
+/** While the plan is empty: name and site size, then the ways to begin. [onTakePlan] is null while there is no other plan to take. */
 @Composable
 internal fun StartCard(
     state: PlannerUiState,
@@ -149,6 +153,7 @@ internal fun StartCard(
     onAutoSetup: () -> Unit,
     onAddTent: () -> Unit,
     modifier: Modifier = Modifier,
+    onTakePlan: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),
@@ -161,11 +166,7 @@ internal fun StartCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                stringResource(Res.string.start_text),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (onTakePlan == null) StartText(Res.string.start_text)
             var name by remember { mutableStateOf(state.project.name) }
             // Follows a rename in the camp's details, but not the trimming of what is being typed.
             LaunchedEffect(state.project.name) { if (name.trim().take(80) != state.project.name) name = state.project.name }
@@ -179,6 +180,15 @@ internal fun StartCard(
                 label = { Text(stringResource(Res.string.project_name)) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (onTakePlan != null) {
+                StartText(Res.string.plan_take_hint)
+                Button(onClick = onTakePlan, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Icon(painterResource(Res.drawable.ic_copy), null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(Res.string.plan_take))
+                }
+                StartText(Res.string.start_text_new)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SizeField(
                     Res.string.width_m,
@@ -193,22 +203,45 @@ internal fun StartCard(
                     Modifier.weight(1f),
                 )
             }
-            Button(onClick = onAutoSetup, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(Res.string.auto_setup))
+            // One filled button only: the earlier plan when there is one.
+            if (onTakePlan == null) {
+                Button(onClick = onAutoSetup, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(Res.string.auto_setup))
+                }
+            } else {
+                SecondaryStart(Res.drawable.ic_auto_setup, Res.string.auto_setup, onAutoSetup)
             }
-            OutlinedButton(
-                onClick = onAddTent,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            ) {
-                Icon(painterResource(Res.drawable.ic_add), null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(Res.string.add_tent))
-            }
+            SecondaryStart(Res.drawable.ic_add, Res.string.add_tent, onAddTent)
         }
+    }
+}
+
+@Composable
+private fun StartText(text: StringResource) {
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SecondaryStart(
+    icon: DrawableResource,
+    label: StringResource,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Icon(painterResource(icon), null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(label))
     }
 }
 

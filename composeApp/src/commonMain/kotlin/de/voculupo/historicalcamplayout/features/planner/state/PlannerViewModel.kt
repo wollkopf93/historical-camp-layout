@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OnboardingHint
@@ -65,14 +66,15 @@ class PlannerViewModel(
         val presets = PlannerDomainOps.mergePresets(storage.loadInventory(), defaultPresets())
         val camps = storage.loadProjects().map { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) }
         // One camp opens right away; with several the user picks.
-        val project = camps.singleOrNull() ?: PlannerProject(id = newId())
+        val only = camps.filterNot { it.template }.singleOrNull()
+        val project = only ?: PlannerProject(id = newId())
         val seen = storage.loadSeenHints().orEmpty()
         _uiState.update {
             it.copy(
                 presets = presets,
                 project = project,
                 camps = camps,
-                showCamps = camps.size > 1,
+                showCamps = camps.isNotEmpty() && only == null,
                 // Someone who already has tents on the plan needs no welcome.
                 showIntro = OnboardingHint.INTRO !in seen && camps.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
@@ -342,8 +344,11 @@ class PlannerViewModel(
         _uiState.update { it.copy(showCamps = false) }
     }
 
-    /** Name, place, dates, draft and notes of [details]; an empty id creates a camp and opens it. */
-    fun saveCampDetails(details: PlannerProject) {
+    /** Name, place, dates, draft and notes of [details]; an empty id creates a camp, with the plan of [planFromId], and opens it. */
+    fun saveCampDetails(
+        details: PlannerProject,
+        planFromId: String? = null,
+    ) {
         val state = _uiState.value
         val clean =
             details.copy(
@@ -357,7 +362,9 @@ class PlannerViewModel(
         when (clean.id) {
             "" -> {
                 saveProject()
-                val camp = PlannerProject(id = newId()).withDetails(clean)
+                val source = _uiState.value.camps.firstOrNull { it.id == planFromId }
+                val blank = PlannerProject(id = newId()).withDetails(clean)
+                val camp = if (source == null) blank else CampPlans.withPlanOf(blank, source)
                 store(camp)
                 openCamp(camp.id)
             }
@@ -371,6 +378,24 @@ class PlannerViewModel(
                 state.camps.firstOrNull { it.id == clean.id }?.let { store(it.withDetails(clean)) }
             }
         }
+    }
+
+    /** Replaces the open camp's plan with a copy of another one's, as one undo step. */
+    fun takePlan(fromId: String) {
+        val source = _uiState.value.camps.firstOrNull { it.id == fromId } ?: return
+        mutateProject { CampPlans.withPlanOf(this, source) }
+        _uiState.update { it.copy(selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+    }
+
+    /** Keeps a copy of the camp's plan to start others from; later changes to either don't touch the other. */
+    fun saveAsTemplate(
+        id: String,
+        name: String,
+    ) {
+        val camp = _uiState.value.camps.firstOrNull { it.id == id } ?: return
+        val clean = name.trim().take(80)
+        if (clean.isBlank()) return
+        store(CampPlans.withPlanOf(PlannerProject(id = newId(), name = clean, template = true), camp))
     }
 
     /** The copy is next year's camp: same plan and notes, no date yet. */

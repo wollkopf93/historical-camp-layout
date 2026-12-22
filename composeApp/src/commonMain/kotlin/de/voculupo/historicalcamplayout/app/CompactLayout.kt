@@ -71,10 +71,12 @@ import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import de.voculupo.historicalcamplayout.rememberWarningTexts
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.application
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
+import lagerplaner.composeapp.generated.resources.ic_application
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
 import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_close
@@ -183,6 +185,7 @@ internal fun CompactLayout(
                 state,
                 viewModel,
                 onAutoSetup = actions.onOpenAutoSetup,
+                onTakePlan = actions.onTakePlan,
                 onAddTent = {
                     viewModel.dismissStartCard()
                     tentsOpen = true
@@ -523,6 +526,9 @@ private fun MoreSheetContent(
         MenuHeading(Res.string.labels_title)
         LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth())
         MenuHeading(Res.string.section_file)
+        if (state.project.assets.isNotEmpty()) {
+            MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
+        }
         MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel::exportProjectFile))
         MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importProjectFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))

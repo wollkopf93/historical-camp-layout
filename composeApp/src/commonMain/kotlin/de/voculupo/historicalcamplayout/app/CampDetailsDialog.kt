@@ -51,20 +51,24 @@ import lagerplaner.composeapp.generated.resources.camp_notes_hint
 import lagerplaner.composeapp.generated.resources.camp_place
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.ic_close
+import lagerplaner.composeapp.generated.resources.plan_from
 import lagerplaner.composeapp.generated.resources.save
 import lagerplaner.composeapp.generated.resources.take_over
+import lagerplaner.composeapp.generated.resources.template_edit
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val DAY_MS = 86_400_000L
 
-/** Name, place, dates, draft and notes; [camp] null creates one. */
+/** Name, place, dates, draft and notes; [camp] null creates one, with the plan of [planName]. A template has only name and notes. */
 @Composable
 internal fun CampDetailsDialog(
     camp: PlannerProject?,
     onConfirm: (PlannerProject) -> Unit,
     onDismiss: () -> Unit,
+    planName: String? = null,
 ) {
+    val template = camp?.template == true
     // Saveable one by one: a rotation must not lose what was typed.
     var name by rememberSaveable { mutableStateOf(camp?.name.orEmpty()) }
     var place by rememberSaveable { mutableStateOf(camp?.place.orEmpty()) }
@@ -78,9 +82,26 @@ internal fun CampDetailsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (camp == null) Res.string.camp_new else Res.string.camp_details)) },
+        title = {
+            Text(
+                stringResource(
+                    when {
+                        camp == null -> Res.string.camp_new
+                        template -> Res.string.template_edit
+                        else -> Res.string.camp_details
+                    },
+                ),
+            )
+        },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                planName?.let {
+                    Text(
+                        stringResource(Res.string.plan_from, it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -88,16 +109,18 @@ internal fun CampDetailsDialog(
                     label = { Text(stringResource(Res.string.camp_name)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = place,
-                    onValueChange = { place = it },
-                    singleLine = true,
-                    label = { Text(stringResource(Res.string.camp_place)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                DateRow(start, end, onPick = { pickDates = true }) {
-                    startDay = null
-                    endDay = null
+                if (!template) {
+                    OutlinedTextField(
+                        value = place,
+                        onValueChange = { place = it },
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.camp_place)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DateRow(start, end, onPick = { pickDates = true }) {
+                        startDay = null
+                        endDay = null
+                    }
                 }
                 OutlinedTextField(
                     value = notes,
@@ -108,7 +131,7 @@ internal fun CampDetailsDialog(
                     placeholder = { Text(stringResource(Res.string.camp_notes_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                DraftSwitch(checked = draft || start == null, enabled = start != null) { draft = it }
+                if (!template) DraftSwitch(checked = draft || start == null, enabled = start != null) { draft = it }
             }
         },
         confirmButton = {

@@ -8,12 +8,13 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
-/** The overview list: the next settled camp on top, the rest by year, undated ones, then the past. */
+/** The overview list: the next settled camp on top, the rest by year, undated ones, templates, then the past. */
 data class CampOverview(
     val next: PlannerProject?,
     val years: List<Pair<Int, List<PlannerProject>>>,
     val undated: List<PlannerProject>,
     val past: List<PlannerProject>,
+    val templates: List<PlannerProject>,
 )
 
 /** A camp's stretch within one calendar week; columns 0 (Monday) to 6, [lane] stacks overlapping camps. */
@@ -36,7 +37,8 @@ object CampSchedule {
         camps: List<PlannerProject>,
         today: LocalDate,
     ): CampOverview {
-        val (dated, undated) = camps.partition { it.startDate != null }
+        val (templates, real) = camps.partition { it.template }
+        val (dated, undated) = real.partition { it.startDate != null }
         val (past, coming) = dated.sortedBy { it.startDate }.partition { it.lastDay!! < today }
         val next = coming.firstOrNull { !it.draft }
         return CampOverview(
@@ -44,6 +46,7 @@ object CampSchedule {
             years = (coming - setOfNotNull(next)).groupBy { it.startDate!!.year }.toList(),
             undated = undated.sortedBy { it.name },
             past = past.reversed(),
+            templates = templates.sortedBy { it.name },
         )
     }
 

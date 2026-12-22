@@ -41,6 +41,8 @@ or let the auto setup draft the whole camp for you. Manage all your camps with d
 
 **Camp management**
 - An overview of every camp as a list or a calendar, with place, dates and notes. The next camp is counted down.
+- Start a new camp from an earlier plan, or keep typical setups as templates. Plans with a fitting number of tents come first.
+- For the application to a market: number of tents, width and depth including guy ropes, and a sketch to that size.
 - Camps stay drafts until date and attendance are settled. Each camp is a file of its own, and importing a file adds a camp.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 

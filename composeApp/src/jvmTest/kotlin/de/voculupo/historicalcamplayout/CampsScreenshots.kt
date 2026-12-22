@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,10 +10,12 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.voculupo.historicalcamplayout.app.ApplicationDialog
 import de.voculupo.historicalcamplayout.app.CampDetailsDialog
 import de.voculupo.historicalcamplayout.app.CampsScreen
 import de.voculupo.historicalcamplayout.app.CompactLayout
@@ -21,6 +24,7 @@ import de.voculupo.historicalcamplayout.app.FeldbuchDarkColorScheme
 import de.voculupo.historicalcamplayout.app.FeldbuchLightColorScheme
 import de.voculupo.historicalcamplayout.app.FeldbuchShapes
 import de.voculupo.historicalcamplayout.app.IntroScreen
+import de.voculupo.historicalcamplayout.app.PlanPickerDialog
 import de.voculupo.historicalcamplayout.app.ShellActions
 import de.voculupo.historicalcamplayout.app.feldbuchTypography
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
@@ -97,6 +101,7 @@ class CampsScreenshots {
         form: String? = null,
         camps: List<PlannerProject> = this.camps,
         intro: Boolean = false,
+        overlay: @Composable () -> Unit = {},
         action: DesktopComposeUiTest.() -> Unit = {},
     ) {
         assumeTrue("SCREENSHOT_DIR not set", outDir != null)
@@ -115,13 +120,14 @@ class CampsScreenshots {
                     ) {
                         val drag = remember { PresetDrag() }
                         val state by vm.uiState.collectAsState()
-                        val actions = ShellActions({}, {}, {}, {}, {})
+                        val actions = ShellActions({}, {}, {}, {}, {}, onTakePlan = if (camps.size > 1) ({}) else null)
                         when {
                             state.showCamps -> CampsScreen(state, vm, LocalDate(2026, 12, 21), {})
                             phone -> CompactLayout(state, vm, drag, actions)
                             else -> ExpandedLayout(state, vm, drag, actions, false, dark)
                         }
                         if (intro) IntroScreen {}
+                        overlay()
                         form?.let { id -> CampDetailsDialog(camps.firstOrNull { it.id == id }, {}, {}) }
                     }
                 }
@@ -159,6 +165,47 @@ class CampsScreenshots {
     fun phoneDates() = shoot("camps-phone-dates", phone = true, form = "Burgfest") { onNodeWithText("28.–30. Mai 2027").performClick() }
 
     private val newCamp = PlannerProject(id = "new", name = "Herbstlager", notes = "Zusage fehlt")
+
+    private val withTemplates =
+        listOf(
+            newCamp,
+            camp("Typisches Lager", "", null, null).copy(template = true),
+            camp("Kleine Besetzung", "", null, null).let { it.copy(template = true, assets = it.assets.take(3)) },
+            camp("Burgfest", "Vorburg", "2025-05-28", "2025-05-30").let { it.copy(assets = it.assets.drop(1)) },
+        )
+
+    @Test
+    fun phoneTemplates() =
+        shoot("camps-phone-templates", phone = true, camps = withTemplates) {
+            onNodeWithContentDescription("Mehr zu Typisches Lager").performClick()
+        }
+
+    @Test
+    fun phoneTakePlan() = shoot("camps-phone-take-plan", phone = true, camps = withTemplates, open = "new")
+
+    @Test
+    fun desktopTakePlan() = shoot("camps-desktop-take-plan", phone = false, camps = withTemplates, open = "new")
+
+    private val picker = @Composable { PlanPickerDialog(withTemplates.drop(1), defaultPresets(), {}, {}) }
+
+    @Test
+    fun phonePicker() =
+        shoot(
+            "camps-phone-picker",
+            phone = true,
+            overlay = picker,
+        ) { onNodeWithContentDescription("Mindestens ein Zelt mehr").performClick() }
+
+    @Test
+    fun desktopPicker() = shoot("camps-desktop-picker", phone = false, overlay = picker)
+
+    private val application = @Composable { ApplicationDialog(plan, defaultPresets(), {}, {}) }
+
+    @Test
+    fun phoneApplication() = shoot("camps-phone-application", phone = true, overlay = application)
+
+    @Test
+    fun desktopApplication() = shoot("camps-desktop-application", phone = false, dark = false, overlay = application)
 
     @Test
     fun phoneEmpty() = shoot("camps-phone-empty", phone = true, camps = emptyList())

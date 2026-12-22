@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampSchedule
+import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
@@ -69,9 +71,11 @@ import lagerplaner.composeapp.generated.resources.camp_next_today
 import lagerplaner.composeapp.generated.resources.camp_next_tomorrow
 import lagerplaner.composeapp.generated.resources.camp_no_date
 import lagerplaner.composeapp.generated.resources.camp_settle
+import lagerplaner.composeapp.generated.resources.camp_size
 import lagerplaner.composeapp.generated.resources.camp_tents
 import lagerplaner.composeapp.generated.resources.camp_tents_one
 import lagerplaner.composeapp.generated.resources.camp_to_draft
+import lagerplaner.composeapp.generated.resources.camp_with_plan
 import lagerplaner.composeapp.generated.resources.camps_calendar
 import lagerplaner.composeapp.generated.resources.camps_empty
 import lagerplaner.composeapp.generated.resources.camps_empty_title
@@ -96,10 +100,13 @@ import lagerplaner.composeapp.generated.resources.ic_delete
 import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_more
+import lagerplaner.composeapp.generated.resources.ic_template
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.no_tents_yet
+import lagerplaner.composeapp.generated.resources.template_save
+import lagerplaner.composeapp.generated.resources.templates
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
@@ -113,6 +120,7 @@ internal fun CampsScreen(
     viewModel: PlannerViewModel,
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
+    onNewWithPlan: (id: String) -> Unit = {},
 ) {
     val newCamp = { onEditCamp("") }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -132,7 +140,7 @@ internal fun CampsScreen(
                     }
                     Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                         Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                            CampList(state, viewModel, today, onEditCamp)
+                            CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
                         }
                         Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                             CampCalendar(state.camps, today, viewModel::openCamp, listMonth = false)
@@ -140,7 +148,7 @@ internal fun CampsScreen(
                     }
                 }
             } else {
-                PhoneCamps(state, viewModel, today, onEditCamp)
+                PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan)
                 ExtendedFloatingActionButton(
                     onClick = newCamp,
                     icon = { Icon(painterResource(Res.drawable.ic_add), null) },
@@ -189,6 +197,7 @@ private fun PhoneCamps(
     viewModel: PlannerViewModel,
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
+    onNewWithPlan: (id: String) -> Unit,
 ) {
     var calendar by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -216,7 +225,7 @@ private fun PhoneCamps(
             if (calendar) {
                 CampCalendar(state.camps, today, viewModel::openCamp, listMonth = true)
             } else {
-                CampList(state, viewModel, today, onEditCamp)
+                CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
             }
         }
     }
@@ -228,16 +237,27 @@ private fun CampList(
     viewModel: PlannerViewModel,
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
+    onNewWithPlan: (id: String) -> Unit,
 ) {
     val overview = remember(state.camps, today) { CampSchedule.overview(state.camps, today) }
     var showPast by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlannerProject?>(null) }
+    var templateFromId by rememberSaveable { mutableStateOf<String?>(null) }
     val group: @Composable (List<PlannerProject>, Boolean) -> Unit = { camps, withYear ->
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
                 camps.forEachIndexed { i, camp ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CampRow(camp, withYear, viewModel, onEdit = { onEditCamp(camp.id) }, onDelete = { deleting = camp })
+                    CampRow(
+                        camp,
+                        state.presets,
+                        withYear,
+                        viewModel,
+                        onEdit = { onEditCamp(camp.id) },
+                        onNewWithPlan = { onNewWithPlan(camp.id) },
+                        onSaveTemplate = { templateFromId = camp.id },
+                        onDelete = { deleting = camp },
+                    )
                 }
             }
         }
@@ -252,10 +272,23 @@ private fun CampList(
             GroupHeading(stringResource(Res.string.camps_undated), overview.undated.size)
             group(overview.undated, false)
         }
+        if (overview.templates.isNotEmpty()) {
+            GroupHeading(stringResource(Res.string.templates), overview.templates.size)
+            group(overview.templates, false)
+        }
         if (overview.past.isNotEmpty()) {
             GroupHeading(stringResource(Res.string.camps_past), overview.past.size, open = showPast) { showPast = !showPast }
             if (showPast) group(overview.past, true)
         }
+    }
+    templateFromId?.let { id ->
+        TemplateNameDialog(
+            onConfirm = {
+                templateFromId = null
+                viewModel.saveAsTemplate(id, it)
+            },
+            onDismiss = { templateFromId = null },
+        )
     }
     deleting?.let { camp ->
         DangerDialog(
@@ -331,7 +364,7 @@ private fun NextCampCard(
                 Text(camp.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(campDates(camp), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    campFacts(camp),
+                    campFacts(camp, presets),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -345,9 +378,12 @@ private fun NextCampCard(
 @Composable
 private fun CampRow(
     camp: PlannerProject,
+    presets: List<TentPreset>,
     withYear: Boolean,
     viewModel: PlannerViewModel,
     onEdit: () -> Unit,
+    onNewWithPlan: () -> Unit,
+    onSaveTemplate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -355,11 +391,15 @@ private fun CampRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShortDates(camp, Modifier.width(76.dp))
+        if (camp.template) {
+            PlanPreview(camp, presets, Modifier.padding(vertical = 8.dp).size(width = 68.dp, height = 52.dp))
+        } else {
+            ShortDates(camp, Modifier.width(76.dp))
+        }
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(camp.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(camp.startDate?.year?.takeIf { withYear }, campFacts(camp)).joinToString(" · "),
+                listOfNotNull(camp.startDate?.year?.takeIf { withYear }, campFacts(camp, presets)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -391,7 +431,11 @@ private fun CampRow(
                 )
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
-                Column(modifier = Modifier.width(260.dp)) {
+                Column(modifier = Modifier.width(328.dp)) {
+                    if (camp.assets.isNotEmpty()) {
+                        MenuRow(Res.drawable.ic_add, Res.string.camp_with_plan, run(onNewWithPlan))
+                        if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
+                    }
                     MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
                     MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicateCamp(camp.id, copySuffix) })
                     if (camp.startDate != null) {
@@ -461,25 +505,45 @@ internal fun campDates(
 }
 
 @Composable
-private fun campFacts(camp: PlannerProject): String {
-    val count = camp.assets.size
-    return listOfNotNull(
+private fun campFacts(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): String =
+    listOfNotNull(
         camp.place.ifBlank { null },
-        when (count) {
-            0 -> stringResource(Res.string.no_tents_yet)
-            1 -> stringResource(Res.string.camp_tents_one)
-            else -> stringResource(Res.string.camp_tents, count)
-        },
+        planFacts(camp, presets),
         if (camp.notes.isBlank()) null else stringResource(Res.string.camp_has_notes),
     ).joinToString(" · ")
+
+/** "8 Zelte · 24 × 18 m": what tells one plan from another. The size is what the camp needs, not the site it stood on. */
+@Composable
+internal fun planFacts(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): String {
+    val needs = remember(camp, presets) { CampPlans.needs(camp, presets) }
+    val tents =
+        when {
+            needs.area == null -> stringResource(Res.string.no_tents_yet)
+            needs.tents == 1 -> stringResource(Res.string.camp_tents_one)
+            else -> stringResource(Res.string.camp_tents, needs.tents)
+        }
+    return listOfNotNull(tents, needs.area?.let { areaText(it) }).joinToString(" · ")
+}
+
+@Composable
+internal fun areaText(area: Parcel): String {
+    fun meters(v: Float) = if (v % 1f == 0f) v.toInt().toString() else "%.1f".format(v)
+    return stringResource(Res.string.camp_size, meters(area.widthMeters), meters(area.heightMeters))
 }
 
 /** The site with its tents, too small for labels. */
 @Composable
-private fun PlanPreview(
+internal fun PlanPreview(
     camp: PlannerProject,
     presets: List<TentPreset>,
     modifier: Modifier = Modifier,
+    showRopes: Boolean = false,
 ) {
     val presetsById = remember(presets) { presets.associateBy { it.id } }
     Canvas(modifier = modifier.clip(MaterialTheme.shapes.small).background(Color(0xFF4E6B3A))) {
@@ -490,7 +554,7 @@ private fun PlanPreview(
         drawRect(Color(0xCCF4EBD0), origin, site, style = Stroke(1.dp.toPx()))
         camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach
-            drawAsset(asset.copy(showRopes = false), preset, ppm, false, false, false, origin, null, emptySet())
+            drawAsset(asset.copy(showRopes = showRopes && asset.showRopes), preset, ppm, false, false, false, origin, null, emptySet())
         }
     }
 }

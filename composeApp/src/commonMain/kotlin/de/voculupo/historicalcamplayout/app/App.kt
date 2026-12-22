@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
@@ -73,6 +74,9 @@ internal class ShellActions(
     val onEditPreset: (presetId: String) -> Unit,
     val onToggleTheme: () -> Unit,
     val onEditCamp: () -> Unit = {},
+    /** Null while no other camp has a plan to take. */
+    val onTakePlan: (() -> Unit)? = null,
+    val onOpenApplication: () -> Unit = {},
 )
 
 @Composable
@@ -96,6 +100,12 @@ fun App(
     var editingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
     // Empty for a new camp.
     var editingCampId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // The camp whose plan the new camp starts with.
+    var planFromId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPlanPicker by rememberSaveable { mutableStateOf(false) }
+    var showApplication by rememberSaveable { mutableStateOf(false) }
+    val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     val systemDarkTheme = isSystemInDarkTheme()
     var darkThemeEnabled by remember { mutableStateOf(systemDarkTheme) }
@@ -121,6 +131,8 @@ fun App(
             onEditPreset = { editingPresetId = it },
             onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
             onEditCamp = { editingCampId = state.project.id },
+            onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
+            onOpenApplication = { showApplication = true },
         )
 
     MaterialTheme(
@@ -145,7 +157,16 @@ fun App(
                     .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state.selectedAssetIds.isNotEmpty(), copySuffix) },
         ) {
             if (state.showCamps) {
-                CampsScreen(state, viewModel, Clock.System.todayIn(TimeZone.currentSystemDefault()), onEditCamp = { editingCampId = it })
+                CampsScreen(
+                    state,
+                    viewModel,
+                    Clock.System.todayIn(TimeZone.currentSystemDefault()),
+                    onEditCamp = { editingCampId = it },
+                    onNewWithPlan = {
+                        planFromId = it
+                        editingCampId = ""
+                    },
+                )
             } else if (AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value)) {
                 CompactLayout(state, viewModel, presetDrag, actions)
             } else {
@@ -181,10 +202,37 @@ fun App(
             CampDetailsDialog(
                 camp = if (id == state.project.id) state.project else state.camps.firstOrNull { it.id == id },
                 onConfirm = {
+                    viewModel.saveCampDetails(it, planFromId)
                     editingCampId = null
-                    viewModel.saveCampDetails(it)
+                    planFromId = null
                 },
-                onDismiss = { editingCampId = null },
+                onDismiss = {
+                    editingCampId = null
+                    planFromId = null
+                },
+                planName = state.camps.firstOrNull { it.id == planFromId }?.name,
+            )
+        }
+        if (showPlanPicker) {
+            PlanPickerDialog(
+                sources = planSources,
+                presets = state.presets,
+                onPick = {
+                    showPlanPicker = false
+                    viewModel.takePlan(it)
+                },
+                onDismiss = { showPlanPicker = false },
+            )
+        }
+        if (showApplication) {
+            ApplicationDialog(
+                project = state.project,
+                presets = state.presets,
+                onExportPng = {
+                    val sketch = CampPlans.sketch(state.project, state.presets)
+                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, exportTextMeasurer, density))
+                },
+                onDismiss = { showApplication = false },
             )
         }
         state.notice?.let { notice ->

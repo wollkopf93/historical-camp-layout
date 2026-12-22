@@ -220,11 +220,13 @@ data class PlannerProject(
     val endDate: LocalDate? = null,
     val draft: Boolean = false,
     val notes: String = "",
+    /** A plan kept to start new camps from; it has no place and no dates. */
+    val template: Boolean = false,
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
     /** Without a date nothing is settled yet. */
-    val isDraft: Boolean get() = draft || startDate == null
+    val isDraft: Boolean get() = !template && (draft || startDate == null)
 }
 
 /** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
