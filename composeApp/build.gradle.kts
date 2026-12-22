@@ -118,8 +118,17 @@ compose.desktop {
             copyright = "(c) Benedikt Konrad"
             vendor = "Benedikt Konrad"
 
+            macOS {
+                bundleID = "de.voculupo.historicalcamplayout"
+                iconFile.set(project.file("branding/macos/lagerplaner.icns"))
+            }
+
             linux {
                 debMaintainer = "Benedikt Konrad"
+                // Application menu entry; without it the installed app can only be started from a terminal.
+                shortcut = true
+                menuGroup = "Graphics"
+                iconFile.set(project.file("branding/windows/lagerplaner-icon.png"))
             }
 
             windows {

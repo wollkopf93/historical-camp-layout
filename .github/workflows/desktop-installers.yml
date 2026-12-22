@@ -1,0 +1,127 @@
+# Builds the macOS and Linux installers and checks that each one installs and starts.
+# release.yml calls this for a release tag; pushes to a branch that touch the packaging run it without publishing anything.
+name: Desktop installers
+
+on:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/desktop-installers.yml
+      - .github/scripts/check_*_installer.sh
+      - composeApp/build.gradle.kts
+      - composeApp/branding/**
+      - gradle/**
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The app bundles a Java runtime for the machine it is built on, so each processor type needs its own build.
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the DMG
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export APP_VERSION="${GITHUB_REF_NAME#v}"; fi
+          ./gradlew :composeApp:packageDmg
+          mkdir installers
+          # Both builds produce the same file name; the suffix keeps them apart on the release page.
+          for dmg in composeApp/build/compose/binaries/main/dmg/*.dmg; do
+            cp "$dmg" "installers/$(basename "$dmg" .dmg)-macos-${{ matrix.arch }}.dmg"
+          done
+      - name: Install and start the app
+        run: bash .github/scripts/check_macos_installer.sh installers/*.dmg ${{ matrix.arch }} check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-${{ matrix.arch }}
+          path: installers/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-macos-${{ matrix.arch }}
+          path: check
+
+  linux:
+    name: Linux (x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The .deb depends on the library packages of the system it is built on. Packages built on Ubuntu 24.04 or later
+    # name libraries that Debian 12 and Ubuntu 22.04 do not have; the other way round works.
+    container:
+      image: debian:12
+      volumes:
+        - /usr/local/lib/android:/usr/local/lib/android
+      env:
+        ANDROID_HOME: /usr/local/lib/android/sdk
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the packaging tools and the libraries the app links to
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git fakeroot binutils xdg-utils \
+            fontconfig libasound2 libfreetype6 libgl1 libx11-6 libxext6 libxi6 libxrender1 libxtst6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the DEB
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export APP_VERSION="${GITHUB_REF_NAME#v}"; fi
+          ./gradlew :composeApp:packageDeb
+          mkdir installers
+          cp composeApp/build/compose/binaries/main/deb/*.deb installers/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux-x64
+          path: installers/*
+          if-no-files-found: error
+
+  linux-check:
+    name: Install and start on ${{ matrix.image }}
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-linux-x64
+          path: installers
+      - name: Install and start the app
+        run: bash .github/scripts/check_linux_installer.sh installers/*.deb check
+      - name: Name the check result
+        if: always()
+        run: echo "IMAGE_NAME=$(echo '${{ matrix.image }}' | tr ':' '-')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-linux-${{ env.IMAGE_NAME }}
+          path: check
