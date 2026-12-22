@@ -24,7 +24,7 @@ jobs:
       matrix:
         # The app bundles a Java runtime for the machine it is built on, so each processor type needs its own build.
         include:
-          - runner: macos-latest
+          - runner: macos-15
             arch: arm64
           - runner: macos-15-intel
             arch: x64
