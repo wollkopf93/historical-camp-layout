@@ -2,6 +2,7 @@ name: Update end to end (temporary)
 on:
   push:
     branches: ["claude/project-thread-81cqxn"]
+concurrency: { group: e2e, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
@@ -41,7 +42,7 @@ jobs:
           ls -l feed old
       - name: Describe the release
         run: |
-          python3 - <<'P' || python - <<'P'
+          $(command -v python3 || command -v python) - <<'P'
           import hashlib, json, os
           a = [{"name": n, "size": os.path.getsize("feed/" + n), "browser_download_url": "http://127.0.0.1:8765/" + n,
                 "digest": "sha256:" + hashlib.sha256(open("feed/" + n, "rb").read()).hexdigest()} for n in os.listdir("feed")]
