@@ -1,8 +1,8 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -11,8 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import java.util.Locale
@@ -40,8 +38,8 @@ class OnboardingUiTest {
         runDesktopComposeUiTest(width = 1280, height = 800) {
             val vm = PlannerViewModel(storage)
             setContent { App(viewModel = vm) }
-            onNodeWithText("Welcome to Lagerplaner").assertIsDisplayed()
-            onNodeWithText("Get started").performClick()
+            onNodeWithText("Plan your camp before you stand on the field").assertIsDisplayed()
+            onNodeWithText("Plan your first camp").performClick()
             onNodeWithText("No tents yet").assertIsDisplayed()
             onNodeWithText("Width (m)").performTextReplacement("40")
             onNodeWithText("Depth (m)").performTextReplacement("")
@@ -54,23 +52,27 @@ class OnboardingUiTest {
     }
 
     @Test
-    fun intro_usesTwoColumnsOnlyInAWideWindow() {
-        fun tops(width: Int): Pair<Dp, Dp> {
-            var tops = 0.dp to 0.dp
-            runDesktopComposeUiTest(width = width, height = 800) {
-                val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
-                setContent { App(viewModel = vm) }
-                onNodeWithText("Get started").assertIsDisplayed()
-                tops =
-                    onNodeWithText("Place tents to scale").getUnclippedBoundsInRoot().top to
-                    onNodeWithText("Set up a camp automatically").getUnclippedBoundsInRoot().top
-            }
-            return tops
+    fun intro_showsTheExampleCampOnlyInAWideWindow() {
+        fun intro(
+            width: Int,
+            height: Int,
+            check: DesktopComposeUiTest.() -> Unit,
+        ) = runDesktopComposeUiTest(width = width, height = height) {
+            val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
+            setContent { App(viewModel = vm) }
+            check()
         }
-        val (wideFirst, wideSecond) = tops(1280)
-        assertEquals(wideFirst, wideSecond, "side by side on the desktop")
-        val (narrowFirst, narrowSecond) = tops(420)
-        assertTrue(narrowSecond > narrowFirst, "below each other on the phone")
+        // The smallest wide window: the button stays in view, the text above it scrolls.
+        listOf(1440 to 780, 840 to 500).forEach { (width, height) ->
+            intro(width, height) {
+                onNodeWithText("Plan your first camp").assertIsDisplayed()
+                onNodeWithText("Welcome to Lagerplaner").assertDoesNotExist()
+            }
+        }
+        intro(420, 800) {
+            onNodeWithText("Welcome to Lagerplaner").assertIsDisplayed()
+            onNodeWithText("Get started").assertIsDisplayed()
+        }
     }
 
     @Test

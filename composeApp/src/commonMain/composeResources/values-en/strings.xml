@@ -264,6 +264,9 @@
     <string name="camps_empty">Create your first camp with a place, dates, notes and its own plan. Or open a project file someone sent you.</string>
     <string name="intro_camps">All your camps at a glance</string>
     <string name="intro_camps_text">Each camp has its plan, dates and notes, also as a draft. List and calendar show the season.</string>
+    <string name="intro_camps_short">Plans, dates and notes for the whole season.</string>
+    <string name="intro_headline">Plan your camp before you stand on the field</string>
+    <string name="intro_begin">Plan your first camp</string>
     <string name="camps_month_empty">No camp this month.</string>
     <string name="camps_back">Back to my camps</string>
     <string name="year_previous">Previous year</string>

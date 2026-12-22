@@ -10,8 +10,8 @@ out=$(realpath "$2")
 export DEBIAN_FRONTEND=noninteractive
 dpkg-deb --info "$deb"
 apt-get update -q
-# xdg-utils registers the menu entry and needs this folder, which a desktop system has.
-mkdir -p /usr/share/desktop-directories
+# Every Ubuntu and Debian desktop has these menu folders; a bare image does not, and the menu entry needs them.
+apt-get install -y -q --no-install-recommends gnome-menus
 apt-get install -y -q "$deb"
 apt-get install -y -q xvfb xdotool imagemagick
 
