@@ -60,6 +60,8 @@ class UpdaterTest {
         val updater =
             Updater(app, scope, prepare = { _, _, file ->
                 prepared = file.readBytes()
+                // In the app, the process started at the end deletes the download.
+                file.parentFile.deleteRecursively()
                 steps += "prepare"
                 nothing
             })

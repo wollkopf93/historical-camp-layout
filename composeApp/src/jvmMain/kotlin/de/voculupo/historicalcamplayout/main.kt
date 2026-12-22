@@ -51,7 +51,8 @@ fun main() =
                         onInstall = { updater.install(it, save = viewModel::saveProject, exit = ::exitApplication) },
                         onOpenPage = { runCatching { Desktop.getDesktop().browse(URI(it.page)) } },
                         onLater = updater::later,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+                        // Above the zoom buttons in the corner.
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 80.dp),
                     )
                 }
             }
