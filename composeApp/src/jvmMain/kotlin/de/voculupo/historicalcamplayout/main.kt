@@ -15,20 +15,25 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.di.startAppKoin
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.update.InstalledApp
 import de.voculupo.historicalcamplayout.update.UpdateNotice
 import de.voculupo.historicalcamplayout.update.Updater
+import org.koin.core.parameter.parametersOf
+import org.koin.mp.KoinPlatform
 import java.awt.Desktop
 import java.net.URI
 
-fun main() =
+fun main() {
+    startAppKoin()
+    val koin = KoinPlatform.getKoin()
     application {
         // Created here (not inside App) so the close handler can flush the last edits to disk.
-        val viewModel = remember { PlannerViewModel() }
+        val viewModel = remember { koin.get<PlannerViewModel>() }
         var warnedUnsaved by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        val updater = remember { InstalledApp.current()?.let { Updater(it, scope) } }
+        val updater = remember { InstalledApp.current()?.let { app -> koin.get<Updater> { parametersOf(app, scope) } } }
         LaunchedEffect(updater) { updater?.check() }
         Window(
             onCloseRequest = {
@@ -58,3 +63,4 @@ fun main() =
             }
         }
     }
+}

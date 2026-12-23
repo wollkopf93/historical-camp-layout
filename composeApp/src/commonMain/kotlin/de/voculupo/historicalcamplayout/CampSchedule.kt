@@ -50,6 +50,12 @@ object CampSchedule {
         )
     }
 
+    /** Where the calendar begins: the month of the oldest camp, or this month without past camps. */
+    fun firstMonth(
+        camps: List<PlannerProject>,
+        today: LocalDate,
+    ): LocalDate = (camps.mapNotNull { it.startDate } + today).min().let { LocalDate(it.year, it.month, 1) }
+
     fun inMonth(
         camps: List<PlannerProject>,
         firstOfMonth: LocalDate,

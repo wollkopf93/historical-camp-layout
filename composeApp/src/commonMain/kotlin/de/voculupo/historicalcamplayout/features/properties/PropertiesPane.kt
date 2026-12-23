@@ -1,5 +1,7 @@
 ﻿package de.voculupo.historicalcamplayout.features.properties
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.app.SelectionActions
 import de.voculupo.historicalcamplayout.app.appSliderColors
 import de.voculupo.historicalcamplayout.app.appSwitchColors
@@ -192,7 +195,9 @@ private fun ColumnScope.SelectedAssetEditor(
         expanded = showRopes,
         onClick = { showRopes = !showRopes },
     )
-    if (showRopes) RopeEditor(asset, state.selectedRopeIndex, viewModel)
+    AnimatedVisibility(showRopes, enter = Motion.unfold, exit = Motion.fold) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { RopeEditor(asset, state.selectedRopeIndex, viewModel) }
+    }
     ExpandRow(title = stringResource(Res.string.edit_tent_type), detail = presetName.orEmpty(), expanded = false) {
         onEditPreset(asset.presetId)
     }
@@ -226,7 +231,7 @@ private fun ExpandRow(
                 painterResource(Res.drawable.ic_chevron_right),
                 null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.rotate(if (expanded) 90f else 0f),
+                modifier = Modifier.rotate(animateFloatAsState(if (expanded) 90f else 0f).value),
             )
         }
     }

@@ -1,5 +1,10 @@
 package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,15 +166,17 @@ internal fun StatusPill(
                     warningCount > 0 -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.secondary
                 }
-            Box(Modifier.size(8.dp).background(dot, CircleShape))
-            Text(
-                when (warningCount) {
-                    0 -> stringResource(Res.string.status_ok)
-                    1 -> stringResource(Res.string.status_warning_one)
-                    else -> stringResource(Res.string.status_warnings, warningCount)
-                },
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Box(Modifier.size(8.dp).background(animateColorAsState(dot).value, CircleShape))
+            AnimatedContent(warningCount, transitionSpec = { fadeIn() togetherWith fadeOut() }) { count ->
+                Text(
+                    when (count) {
+                        0 -> stringResource(Res.string.status_ok)
+                        1 -> stringResource(Res.string.status_warning_one)
+                        else -> stringResource(Res.string.status_warnings, count)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
             Icon(
                 painterResource(Res.drawable.ic_chevron_right),
                 null,
@@ -186,10 +193,21 @@ internal fun ToolHint(
     state: PlannerUiState,
     viewModel: PlannerViewModel,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
+) {
+    val active = state.currentTool != PlannerToolMode.Select && state.currentTool != PlannerToolMode.PlaceTent
+    AnimatedValue(state.takeIf { visible && active }, modifier, enter = Motion.fromTop, exit = Motion.toTop) {
+        ToolHintCard(it, viewModel)
+    }
+}
+
+@Composable
+private fun ToolHintCard(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
 ) {
     val tool = state.currentTool
-    if (tool == PlannerToolMode.Select || tool == PlannerToolMode.PlaceTent) return
-    FloatingSurface(modifier = modifier.widthIn(max = 560.dp), shape = MaterialTheme.shapes.large) {
+    FloatingSurface(modifier = Modifier.widthIn(max = 560.dp), shape = MaterialTheme.shapes.large) {
         Row(
             modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -582,7 +600,7 @@ internal fun PillToggle(
                         .weight(1f)
                         .heightIn(min = 40.dp)
                         .clip(CircleShape)
-                        .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                        .background(animateColorAsState(colors.secondaryContainer.copy(alpha = if (selected) 1f else 0f)).value)
                         .selectable(selected, role = Role.RadioButton, onClick = { onChange(value) })
                         .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,

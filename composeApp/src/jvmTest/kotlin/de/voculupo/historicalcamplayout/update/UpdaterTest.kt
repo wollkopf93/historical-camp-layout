@@ -33,6 +33,8 @@ class UpdaterTest {
             start()
         }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val client = releaseHttpClient()
+    private val releases = ReleaseDownload(client)
     private val app = InstalledApp("1.0.3", File("/opt/lagerplaner/bin/Lagerplaner"), DesktopSystem.LINUX)
 
     // Does nothing and exists on every system the tests run on.
@@ -42,6 +44,7 @@ class UpdaterTest {
     fun stop() {
         server.stop(0)
         scope.cancel()
+        client.close()
     }
 
     private fun update(digest: String = sha256) =
@@ -58,7 +61,7 @@ class UpdaterTest {
         var prepared: ByteArray? = null
         val steps = mutableListOf<String>()
         val updater =
-            Updater(app, scope, prepare = { _, _, file ->
+            Updater(app, scope, releases, prepare = { _, _, file ->
                 prepared = file.readBytes()
                 // In the app, the process started at the end deletes the download.
                 file.parentFile.deleteRecursively()
@@ -79,7 +82,7 @@ class UpdaterTest {
     fun aDamagedDownloadIsNotInstalled() {
         var installed = false
         val updater =
-            Updater(app, scope, prepare = { _, _, _ ->
+            Updater(app, scope, releases, prepare = { _, _, _ ->
                 installed = true
                 nothing
             })
@@ -91,11 +94,11 @@ class UpdaterTest {
     @Test
     fun staysOpenWhenTheInstallerFailsOrSavingFails() {
         var exited = false
-        val failing = Updater(app, scope, prepare = { _, _, _ -> throw IOException("cancelled") })
+        val failing = Updater(app, scope, releases, prepare = { _, _, _ -> throw IOException("cancelled") })
         failing.install(update(), save = { true }, exit = { exited = true })
         failing.await<UpdateState.Failed>()
 
-        val unsaved = Updater(app, scope, prepare = { _, _, _ -> nothing })
+        val unsaved = Updater(app, scope, releases, prepare = { _, _, _ -> nothing })
         unsaved.install(update(), save = { false }, exit = { exited = true })
         unsaved.await<UpdateState.Available>()
         assertFalse(exited)
@@ -105,7 +108,7 @@ class UpdaterTest {
     fun laterStopsTheDownloadAndDeletesIt() {
         var folder: File? = null
         val updater =
-            Updater(app, scope, download = { _, file, onProgress ->
+            Updater(app, scope, releases, download = { _, file, onProgress ->
                 folder = file.parentFile
                 onProgress(0.5f)
                 try {
@@ -123,7 +126,7 @@ class UpdaterTest {
 
     @Test
     fun theCheckIsSilentWhenOffline() {
-        val updater = Updater(app, scope, latestRelease = { throw IOException("offline") })
+        val updater = Updater(app, scope, releases, latestRelease = { throw IOException("offline") })
         runBlocking { updater.check() }
         assertEquals(UpdateState.None, updater.state.value)
     }

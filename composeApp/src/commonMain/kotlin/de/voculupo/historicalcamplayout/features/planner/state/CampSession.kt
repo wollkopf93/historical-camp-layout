@@ -1,0 +1,134 @@
+package de.voculupo.historicalcamplayout.features.planner.state
+
+import de.voculupo.historicalcamplayout.PlanChecker
+import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.PlannerToolMode
+import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * The model behind both screens: the saved camps, the open one and its undo steps. [PlannerViewModel] and
+ * [CampsViewModel] share one, so neither needs to know the other.
+ *
+ * Undo model:
+ * - [mutateProject]: discrete edit, becomes its own undo step.
+ * - [updateProjectLive]: continuous edit (slider, drag, pinch); no undo step yet.
+ *   Pending live edits become one step on [commitHistory], before the next discrete edit, or before undo.
+ * - Zoom ([PlannerProject.pixelsPerMeter]) is a view setting: never an undo step and never restored by undo.
+ */
+class CampSession internal constructor(
+    storage: ProjectStorage,
+) {
+    internal val state = MutableStateFlow(PlannerUiState())
+    private val history = UndoHistory()
+
+    /** The saved camps, their templates and files. */
+    val camps = CampLibrary(state, storage, show = ::show, editOpen = { mutateProject(transform = it) })
+
+    internal val lastCommitted: PlannerProject? get() = history.lastCommitted
+
+    /** Opens [project] with a clean slate: nothing selected, no undo steps. */
+    internal fun show(project: PlannerProject) {
+        state.update {
+            it.copy(
+                project = project,
+                startCardDismissed = false,
+                siteTooTight = false,
+                selectedAssetIds = emptySet(),
+                selectedRopeIndex = null,
+                selectedZoneId = null,
+                dragHints = null,
+                currentTool = PlannerToolMode.Select,
+                activePresetId = null,
+                recentPresetIds = emptyList(),
+                measurementStart = null,
+                measurementEnd = null,
+                pendingBlockZoneStart = null,
+            )
+        }
+        resetHistory(state.value.project)
+    }
+
+    // --- Undo
+
+    internal fun undo() {
+        commitHistory()
+        history.undo()?.let(::restoreFromHistory)
+    }
+
+    internal fun redo() {
+        commitHistory()
+        history.redo()?.let(::restoreFromHistory)
+    }
+
+    /**
+     * Turns pending live edits into one undo step. Called when a slider is released, and implicitly
+     * before every discrete edit and before undo/redo. No-op if nothing changed (zoom is ignored).
+     */
+    internal fun commitHistory() {
+        val current = state.value.project
+        val lastCommitted = history.lastCommitted
+        if (lastCommitted != null && sameIgnoringZoom(lastCommitted, current)) return
+        history.push(current)
+        publishUndoFlags()
+    }
+
+    private fun restoreFromHistory(snapshot: PlannerProject) {
+        state.update {
+            it.copy(
+                // Undo restores content, not the view: keep the current zoom.
+                project = snapshot.copy(pixelsPerMeter = it.project.pixelsPerMeter),
+                selectedAssetIds = emptySet(),
+                selectedRopeIndex = null,
+            )
+        }
+        publishUndoFlags()
+        recomputeWarnings()
+    }
+
+    internal fun resetHistory(project: PlannerProject) {
+        history.reset(project)
+        publishUndoFlags()
+        recomputeWarnings()
+    }
+
+    private fun publishUndoFlags() = state.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) }
+
+    // --- Edit plumbing
+
+    /**
+     * @param foldLiveEdits true when [transform] finishes the pending live edit (drag end + grid snap),
+     * so both become one undo step. Otherwise pending live edits stay a separate step.
+     */
+    internal fun mutateProject(
+        foldLiveEdits: Boolean = false,
+        transform: PlannerProject.() -> PlannerProject,
+    ) {
+        if (!foldLiveEdits) commitHistory()
+        updateProjectLive(transform)
+        commitHistory()
+    }
+
+    internal fun updateProjectLive(transform: PlannerProject.() -> PlannerProject) {
+        val current = state.value.project
+        val next = current.transform()
+        if (next == current) return
+        state.update { it.copy(project = next) }
+        recomputeWarnings()
+    }
+
+    internal fun recomputeWarnings() {
+        val report = state.value.let { PlanChecker.evaluate(it.project, it.presets) }
+        state.update {
+            it.copy(
+                warnings = report.issues,
+                warningAssetIds = report.warningCollisions,
+                hardCollisionAssetIds = report.hardCollisions,
+                hiddenRopeIndices = report.hiddenRopeIndices,
+            )
+        }
+    }
+}

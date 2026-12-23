@@ -1,6 +1,8 @@
 package de.voculupo.historicalcamplayout.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -134,7 +136,8 @@ internal fun ExpandedLayout(
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val (leftInset, rightInset) = planInsets(maxWidth, tentsOpen)
+        val (left, rightInset) = planInsets(maxWidth, tentsOpen)
+        val leftInset by animateDpAsState(left)
         PlannerCanvas(
             modifier = Modifier.fillMaxSize(),
             state = state,
@@ -148,7 +151,12 @@ internal fun ExpandedLayout(
         )
 
         Box(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
-            if (state.showStartCard) {
+            AnimatedVisibility(
+                visible = state.showStartCard,
+                enter = Motion.cardIn,
+                exit = Motion.cardOut,
+                modifier = Modifier.align(Alignment.Center),
+            ) {
                 StartCard(
                     state,
                     viewModel,
@@ -160,7 +168,7 @@ internal fun ExpandedLayout(
                         tentsOpen = true
                     },
                     // Right of the rail and the tent list.
-                    modifier = Modifier.align(Alignment.Center).padding(start = 360.dp, top = 68.dp, bottom = 60.dp),
+                    modifier = Modifier.padding(start = 360.dp, top = 68.dp, bottom = 60.dp),
                 )
             }
 
@@ -242,20 +250,20 @@ internal fun ExpandedLayout(
             }
 
             // Right: the selection, only while there is one.
-            AnimatedVisibility(
-                visible = state.selectedAssetIds.isNotEmpty() || state.selectedZone != null,
+            AnimatedValue(
+                state.takeIf { it.selectedAssetIds.isNotEmpty() || it.selectedZone != null },
                 enter = fadeIn() + slideInHorizontally { it / 4 },
                 exit = fadeOut() + slideOutHorizontally { it / 4 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, bottom = 60.dp),
-            ) {
+            ) { shown ->
                 FloatingSurface(shape = MaterialTheme.shapes.large) {
-                    val zone = state.selectedZone
+                    val zone = shown.selectedZone
                     if (zone != null) {
                         ZoneEditor(zone, viewModel, onDelete = deleteWithUndo, modifier = Modifier.width(328.dp).padding(16.dp))
                     } else {
                         PropertiesPane(
                             modifier = Modifier.padding(16.dp),
-                            state = state,
+                            state = shown,
                             viewModel = viewModel,
                             onEditPreset = actions.onEditPreset,
                             onDelete = deleteWithUndo,
@@ -270,10 +278,14 @@ internal fun ExpandedLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AnimatedVisibility(visible = showWarnings && state.warnings.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                AnimatedValue(
+                    state.takeIf { showWarnings && it.warnings.isNotEmpty() },
+                    enter = Motion.fromBottom,
+                    exit = Motion.toBottom,
+                ) { shown ->
                     WarningsCard(
-                        warnings = state.warnings,
-                        texts = rememberWarningTexts(state),
+                        warnings = shown.warnings,
+                        texts = rememberWarningTexts(shown),
                         maxShown = 8,
                         onClick = { showWarnings = false },
                         onIssueClick = { viewModel.setSelection(it.assetIds.toSet()) },
@@ -293,13 +305,12 @@ internal fun ExpandedLayout(
                     }
                 }
             }
-            if (state.project.notes.isNotBlank() && state.selectedAssetIds.isEmpty() && state.selectedZone == null) {
-                NotesCard(
-                    state.project.notes,
-                    actions.onEditCamp,
-                    Modifier.align(Alignment.BottomEnd).padding(bottom = 60.dp).widthIn(max = 300.dp),
-                )
-            }
+            AnimatedValue(
+                state.project.notes.takeIf { it.isNotBlank() && state.selectedAssetIds.isEmpty() && state.selectedZone == null },
+                enter = Motion.fromBottom,
+                exit = Motion.toBottom,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 60.dp),
+            ) { NotesCard(it, actions.onEditCamp, Modifier.widthIn(max = 300.dp)) }
             FloatingSurface(modifier = Modifier.align(Alignment.BottomEnd)) {
                 Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val zoomOut = stringResource(Res.string.zoom_out)
@@ -383,10 +394,9 @@ private fun RailButton(
 ) {
     val container =
         when {
-            !selected -> Color.Transparent
             panel -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.inverseSurface
-        }
+        }.copy(alpha = if (selected) 1f else 0f) // not Color.Transparent: fading from its black turns grey
     val content =
         when {
             !selected -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -397,8 +407,8 @@ private fun RailButton(
         onClick = onClick,
         modifier = Modifier.size(width = 60.dp, height = 58.dp).semantics { this.selected = selected },
         shape = MaterialTheme.shapes.small,
-        color = container,
-        contentColor = content,
+        color = animateColorAsState(container).value,
+        contentColor = animateColorAsState(content).value,
     ) {
         Column(
             modifier = Modifier.heightIn(min = 58.dp),

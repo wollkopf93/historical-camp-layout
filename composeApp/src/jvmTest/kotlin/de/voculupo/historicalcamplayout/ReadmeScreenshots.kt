@@ -25,6 +25,8 @@ import de.voculupo.historicalcamplayout.app.FeldbuchShapes
 import de.voculupo.historicalcamplayout.app.ShellActions
 import de.voculupo.historicalcamplayout.app.feldbuchTypography
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
+import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
+import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
 import kotlinx.coroutines.runBlocking
@@ -184,7 +186,7 @@ class ReadmeScreenshots {
                             typography = feldbuchTypography(),
                         ) {
                             val state by vm.uiState.collectAsState()
-                            CampsScreen(state, vm, LocalDate(2027, 4, 22), {})
+                            CampsScreen(CampsUiState(state.camps, state.presets), CampsViewModel(vm.session), LocalDate(2027, 4, 22), {})
                         }
                     }
                 }

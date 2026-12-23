@@ -1,5 +1,8 @@
 package de.voculupo.historicalcamplayout.features.properties
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +58,7 @@ import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
@@ -255,38 +259,48 @@ internal fun AutoSetupDialog(
                                         i == step -> MaterialTheme.colorScheme.primary
                                         else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                     }
-                                Box(Modifier.weight(1f).height(4.dp).background(color, CircleShape))
+                                Box(Modifier.weight(1f).height(4.dp).background(animateColorAsState(color).value, CircleShape))
                             }
                         }
                     }
                     val content: @Composable () -> Unit = {
-                        when (step) {
-                            0 -> {
-                                StepPlace(widthInput, heightInput, req, ::setParcel, areaButton) { req = it }
-                            }
+                        AnimatedContent(step, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                when (shown) {
+                                    0 -> {
+                                        StepPlace(widthInput, heightInput, req, ::setParcel, areaButton) { req = it }
+                                    }
 
-                            1 -> {
-                                StepSailsAndAreas(req, presets) { req = it }
-                            }
+                                    1 -> {
+                                        StepSailsAndAreas(req, presets) { req = it }
+                                    }
 
-                            2 -> {
-                                StepTents(req, presets, presetsById) { req = it }
-                            }
+                                    2 -> {
+                                        StepTents(req, presets, presetsById) { req = it }
+                                    }
 
-                            else -> {
-                                StepArrange(
-                                    req,
-                                    areaButton,
-                                    suggestions = { ShapeSuggestions(suggestions, req, presetsById) { req = req.copy(shape = it) } },
-                                ) { req = it }
+                                    else -> {
+                                        StepArrange(
+                                            req,
+                                            areaButton,
+                                            suggestions = {
+                                                ShapeSuggestions(
+                                                    suggestions,
+                                                    req,
+                                                    presetsById,
+                                                ) { req = req.copy(shape = it) }
+                                            },
+                                        ) { req = it }
+                                    }
+                                }
+                                AnimatedVisibility(shown >= 2 && !canGenerate, enter = Motion.unfold, exit = Motion.fold) {
+                                    Text(
+                                        stringResource(Res.string.nothing_chosen),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                        }
-                        if (step >= 2 && !canGenerate) {
-                            Text(
-                                stringResource(Res.string.nothing_chosen),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                     val preview: @Composable (Modifier) -> Unit = { canvasModifier ->

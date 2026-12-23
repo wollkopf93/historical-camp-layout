@@ -1,5 +1,7 @@
 ﻿package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -19,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,14 +44,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
+import de.voculupo.historicalcamplayout.features.planner.canvas.grassTexture
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
+import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
@@ -76,6 +85,7 @@ import lagerplaner.composeapp.generated.resources.site_tight_title
 import lagerplaner.composeapp.generated.resources.undo
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Clock
 
 /** What the layouts need from the app shell besides the view model: dialogs, theme and PNG export. */
@@ -102,7 +112,8 @@ internal class ShellActions(
 @Composable
 fun App(
     modifier: Modifier = Modifier,
-    viewModel: PlannerViewModel = viewModel { PlannerViewModel() },
+    viewModel: PlannerViewModel = koinViewModel(),
+    campsViewModel: CampsViewModel = viewModel { CampsViewModel(viewModel.session) },
     today: LocalDate? = null,
     isAndroid: Boolean = remember { getPlatform().name.startsWith("Android") },
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -142,6 +153,7 @@ fun App(
         }
     }
     LaunchedEffect(Unit) { rootFocusRequester.requestFocus() }
+    LaunchedEffect(Unit) { withContext(Dispatchers.Default) { grassTexture() } }
     // Autosave waits for a quiet moment; leaving the app (Back, home, task switch) must not drop those edits.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveProject() }
 
@@ -173,6 +185,8 @@ fun App(
             onPlanPress = { rootFocusRequester.requestFocus() },
         )
 
+    val currentActions by rememberUpdatedState(actions)
+
     MaterialTheme(
         colorScheme = if (darkThemeEnabled) FeldbuchDarkColorScheme else FeldbuchLightColorScheme,
         shapes = FeldbuchShapes,
@@ -194,24 +208,44 @@ fun App(
                     // Not a preview handler: a focused text field must get Delete first (it deletes a character there).
                     .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state, copySuffix) },
         ) {
-            if (state.showCamps) {
-                CampsScreen(
-                    state,
-                    viewModel,
-                    today ?: Clock.System.todayIn(TimeZone.currentSystemDefault()),
-                    onEditCamp = { editingCampId = it },
-                    onNewWithPlan = {
-                        planFromId = it
-                        editingCampId = ""
+            val compact by rememberUpdatedState(AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value))
+            NavDisplay(
+                backStack = state.backStack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = viewModel.camps::showOverview,
+                transitionSpec = { if (compact) Motion.openScreen else Motion.step(forward = true) },
+                popTransitionSpec = { if (compact) Motion.closeScreen else Motion.step(forward = false) },
+                predictivePopTransitionSpec = { edge -> Motion.backGesture(toRight = edge != NavigationEvent.EDGE_RIGHT) },
+                // Navigation keeps an entry while the back stack is the same: read changing values as state in here.
+                entryProvider =
+                    entryProvider {
+                        entry<Screen.Camps> {
+                            val camps by campsViewModel.uiState.collectAsStateWithLifecycle(campsViewModel.currentState)
+                            CampsScreen(
+                                camps,
+                                campsViewModel,
+                                today ?: Clock.System.todayIn(TimeZone.currentSystemDefault()),
+                                onEditCamp = { editingCampId = it },
+                                onNewWithPlan = {
+                                    planFromId = it
+                                    editingCampId = ""
+                                },
+                            )
+                        }
+                        entry<Screen.Plan> {
+                            if (compact) {
+                                CompactLayout(state, viewModel, presetDrag, currentActions)
+                            } else {
+                                ExpandedLayout(state, viewModel, presetDrag, currentActions, shiftPressed, darkThemeEnabled)
+                            }
+                        }
                     },
-                )
-            } else if (AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value)) {
-                CompactLayout(state, viewModel, presetDrag, actions)
-            } else {
-                ExpandedLayout(state, viewModel, presetDrag, actions, shiftPressed, darkThemeEnabled)
-            }
+            )
             presetDrag.dragged?.let { DragLabel(it) }
-            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro) else overlay()
+            if (!state.showIntro) overlay()
+            AnimatedVisibility(visible = state.showIntro, enter = fadeIn(), exit = Motion.cardOut) {
+                IntroScreen(onDone = viewModel::finishIntro)
+            }
         }
         if (showAutoSetup) {
             AutoSetupDialog(
@@ -247,7 +281,7 @@ fun App(
             CampDetailsDialog(
                 camp = if (id == state.project.id) state.project else state.camps.firstOrNull { it.id == id },
                 onConfirm = {
-                    viewModel.camps.saveDetails(it, planFromId)
+                    campsViewModel.saveDetails(it, planFromId)
                     editingCampId = null
                     planFromId = null
                 },

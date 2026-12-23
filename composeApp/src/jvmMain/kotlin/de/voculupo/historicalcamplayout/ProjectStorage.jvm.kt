@@ -16,29 +16,21 @@ import java.awt.Frame
 import java.io.File
 import javax.imageio.ImageIO
 
-/** The one project of versions before the camp overview; see [CampFiles]. */
-private const val PROJECT_FILE = "historical_camp_project.json"
-private const val CAMPS_DIR = "camps"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
-private const val INVENTORY_FILE = "historical_camp_inventory.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
 private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
-actual object ProjectStorageProvider {
-    actual fun create(): ProjectStorage = JvmProjectStorage()
-}
+internal class JvmProjectStorage(
+    private val baseDir: File = File(System.getProperty("user.home"), "Lagerplaner"),
+) : ProjectStorage {
+    private val store = CampStore(baseDir)
 
-private class JvmProjectStorage : ProjectStorage {
-    private val baseDir: File = File(System.getProperty("user.home"), "Lagerplaner").also { it.mkdirs() }
+    override fun saveProject(project: PlannerProject) = store.saveCamp(project)
 
-    private val camps = CampFiles(File(baseDir, CAMPS_DIR), File(baseDir, PROJECT_FILE))
+    override fun loadProjects(): List<PlannerProject> = store.loadCamps()
 
-    override fun saveProject(project: PlannerProject) = camps.save(project)
-
-    override fun loadProjects(): List<PlannerProject> = camps.load()
-
-    override fun deleteProject(id: String) = camps.delete(id)
+    override fun deleteProject(id: String) = store.deleteCamp(id)
 
     override fun exportProjectFile(
         project: PlannerProject,
@@ -55,12 +47,9 @@ private class JvmProjectStorage : ProjectStorage {
         onImported(runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull())
     }
 
-    override fun saveInventory(presets: List<TentPreset>) {
-        SafeFiles.write(File(baseDir, INVENTORY_FILE), PlannerJson.json.encodeToString(presets))
-    }
+    override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)
 
-    override fun loadInventory(): List<TentPreset>? =
-        SafeFiles.read(File(baseDir, INVENTORY_FILE)) { PlannerJson.json.decodeFromString<List<TentPreset>>(it) }
+    override fun loadInventory(): List<TentPreset>? = store.loadTentTypes()
 
     override fun saveSeenHints(hints: Set<String>) {
         SafeFiles.write(File(baseDir, HINTS_FILE), PlannerJson.json.encodeToString(hints))

@@ -146,13 +146,13 @@ internal fun CompactLayout(
     val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
-    PlatformBackHandler(enabled = true) {
+    // With nothing open here, Back is the navigation's and leads to the overview.
+    PlatformBackHandler(enabled = sheet != null || showWarnings || tentsOpen || hasSelection) {
         when {
             sheet != null -> sheet = null
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
-            hasSelection -> viewModel.setSelection(emptySet())
-            else -> viewModel.camps.showOverview()
+            else -> viewModel.setSelection(emptySet())
         }
     }
 
@@ -182,7 +182,12 @@ internal fun CompactLayout(
             onPress = actions.onPlanPress,
         )
 
-        if (state.showStartCard && !tentsOpen && sheet == null) {
+        AnimatedVisibility(
+            visible = state.showStartCard && !tentsOpen && sheet == null,
+            enter = Motion.cardIn,
+            exit = Motion.cardOut,
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             StartCard(
                 state,
                 viewModel,
@@ -196,7 +201,6 @@ internal fun CompactLayout(
                 // Clear of the status row above and the navigation below; scrolls when the keyboard is up.
                 modifier =
                     Modifier
-                        .align(Alignment.Center)
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .imePadding()
@@ -239,16 +243,16 @@ internal fun CompactLayout(
                     onClick = { showWarnings = !showWarnings },
                 )
             }
-            if (sheet == null) ToolHint(state, viewModel)
-            AnimatedVisibility(
-                visible = state.warnings.isNotEmpty() && showWarnings && sheet == null,
-                enter = fadeIn() + slideInVertically { -it / 4 },
-                exit = fadeOut(),
+            ToolHint(state, viewModel, visible = sheet == null)
+            AnimatedValue(
+                state.takeIf { it.warnings.isNotEmpty() && showWarnings && sheet == null },
+                enter = Motion.fromTop,
+                exit = Motion.toTop,
                 modifier = Modifier.align(Alignment.End).widthIn(max = 380.dp).zIndex(1f),
-            ) {
+            ) { shown ->
                 WarningsCard(
-                    warnings = state.warnings,
-                    texts = rememberWarningTexts(state),
+                    warnings = shown.warnings,
+                    texts = rememberWarningTexts(shown),
                     maxShown = 6,
                     onClick = { showWarnings = false },
                     // Closes too: the list would cover the tents it just selected.
@@ -308,17 +312,16 @@ internal fun CompactLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SnackbarHost(snackbar)
-            if (state.project.notes.isNotBlank() && !hasSelection && sheet == null && !tentsOpen && !state.showStartCard) {
-                NotesCard(state.project.notes, actions.onEditCamp, Modifier.fillMaxWidth())
-            }
-            AnimatedVisibility(
-                visible = hasSelection && sheet == null && !tentsOpen,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
-            ) {
-                val zone = state.selectedZone
+            val free = sheet == null && !tentsOpen
+            AnimatedValue(
+                state.project.notes.takeIf { it.isNotBlank() && !hasSelection && free && !state.showStartCard },
+                enter = Motion.fromBottom,
+                exit = Motion.toBottom,
+            ) { NotesCard(it, actions.onEditCamp, Modifier.fillMaxWidth()) }
+            AnimatedValue(state.takeIf { hasSelection && free }, enter = Motion.fromBottom, exit = Motion.toBottom) { shown ->
+                val zone = shown.selectedZone
                 if (zone == null) {
-                    SelectionCard(state, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
+                    SelectionCard(shown, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
                 } else {
                     FloatingSurface(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                         ZoneEditor(zone, viewModel, onDelete = deleteWithUndo, modifier = Modifier.padding(16.dp))

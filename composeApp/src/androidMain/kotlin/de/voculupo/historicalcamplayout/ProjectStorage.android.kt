@@ -16,23 +16,14 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.OutputStream
 
-/** The one project of versions before the camp overview; see [CampFiles]. */
-private const val PROJECT_FILE = "historical_camp_project.json"
-private const val CAMPS_DIR = "camps"
-
 /** In the cache; the only folder other apps get to read, see share_paths.xml. */
 private const val SHARE_DIR = "share"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
-private const val INVENTORY_FILE = "historical_camp_inventory.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
 private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
 private const val DAY_MS = 24 * 60 * 60 * 1000L
-
-object AndroidContextHolder {
-    var appContext: Context? = null
-}
 
 /**
  * The system file picker. Pickers must be registered before the activity starts, so MainActivity calls
@@ -79,24 +70,16 @@ object AndroidFilePicker {
     }
 }
 
-actual object ProjectStorageProvider {
-    actual fun create(): ProjectStorage = AndroidProjectStorage()
-}
+class AndroidProjectStorage(
+    private val context: Context,
+) : ProjectStorage {
+    private val store = CampStore(context.filesDir)
 
-private class AndroidProjectStorage : ProjectStorage {
-    private fun baseDir(): File? = AndroidContextHolder.appContext?.filesDir
+    override fun saveProject(project: PlannerProject) = store.saveCamp(project)
 
-    private fun camps(): CampFiles? = baseDir()?.let { CampFiles(File(it, CAMPS_DIR), File(it, PROJECT_FILE)) }
+    override fun loadProjects(): List<PlannerProject> = store.loadCamps()
 
-    override fun saveProject(project: PlannerProject) {
-        camps()?.save(project)
-    }
-
-    override fun loadProjects(): List<PlannerProject> = camps()?.load().orEmpty()
-
-    override fun deleteProject(id: String) {
-        camps()?.delete(id)
-    }
+    override fun deleteProject(id: String) = store.deleteCamp(id)
 
     override fun exportProjectFile(
         project: PlannerProject,
@@ -113,11 +96,8 @@ private class AndroidProjectStorage : ProjectStorage {
             val project =
                 runCatching {
                     val text =
-                        AndroidContextHolder.appContext!!
-                            .contentResolver
-                            .openInputStream(
-                                uri,
-                            )!!
+                        context.contentResolver
+                            .openInputStream(uri)!!
                             .bufferedReader()
                             .use { it.readText() }
                     PlannerJson.json.decodeFromString<PlannerProject>(text)
@@ -126,35 +106,21 @@ private class AndroidProjectStorage : ProjectStorage {
         }
     }
 
-    override fun saveInventory(presets: List<TentPreset>) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, INVENTORY_FILE), PlannerJson.json.encodeToString(presets))
-    }
+    override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)
 
-    override fun loadInventory(): List<TentPreset>? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, INVENTORY_FILE)) { PlannerJson.json.decodeFromString<List<TentPreset>>(it) }
-    }
+    override fun loadInventory(): List<TentPreset>? = store.loadTentTypes()
 
-    override fun saveSeenHints(hints: Set<String>) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, HINTS_FILE), PlannerJson.json.encodeToString(hints))
-    }
+    override fun saveSeenHints(hints: Set<String>) = SafeFiles.write(hintsFile(), PlannerJson.json.encodeToString(hints))
 
-    override fun loadSeenHints(): Set<String>? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
-    }
+    override fun loadSeenHints(): Set<String>? = SafeFiles.read(hintsFile()) { PlannerJson.json.decodeFromString<Set<String>>(it) }
 
-    override fun saveSettings(settings: AppSettings) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, SETTINGS_FILE), PlannerJson.json.encodeToString(settings))
-    }
+    private fun hintsFile() = File(context.filesDir, HINTS_FILE)
 
-    override fun loadSettings(): AppSettings? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, SETTINGS_FILE)) { PlannerJson.json.decodeFromString<AppSettings>(it) }
-    }
+    override fun saveSettings(settings: AppSettings) = SafeFiles.write(settingsFile(), PlannerJson.json.encodeToString(settings))
+
+    override fun loadSettings(): AppSettings? = SafeFiles.read(settingsFile()) { PlannerJson.json.decodeFromString<AppSettings>(it) }
+
+    private fun settingsFile() = File(context.filesDir, SETTINGS_FILE)
 
     override val canShare: Boolean get() = true
 
@@ -181,7 +147,6 @@ private class AndroidProjectStorage : ProjectStorage {
         body: (OutputStream) -> Unit,
     ) {
         runCatching {
-            val context = AndroidContextHolder.appContext!!
             val dir = File(context.cacheDir, SHARE_DIR).apply { mkdirs() }
             // Files of earlier shares are done with after a day; a slow app may still read a newer one.
             dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() }
@@ -215,8 +180,7 @@ private class AndroidProjectStorage : ProjectStorage {
     ) {
         // A failed write (storage full, provider gone) must not crash the app; the user is told and can export again.
         runCatching {
-            AndroidContextHolder.appContext!!
-                .contentResolver
+            context.contentResolver
                 .openOutputStream(uri, "wt")!!
                 .use(body)
         }.onFailure { onFailed() }

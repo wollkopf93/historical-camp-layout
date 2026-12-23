@@ -18,7 +18,7 @@ import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.ProjectStorage
-import de.voculupo.historicalcamplayout.ProjectStorageProvider
+import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
@@ -45,23 +45,18 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
-/**
- * Undo model:
- * - [mutateProject]: discrete edit, becomes its own undo step.
- * - [updateProjectLive]: continuous edit (slider, drag, pinch); no undo step yet.
- *   Pending live edits become one step on [commitHistory], before the next discrete edit, or before undo.
- * - Zoom ([PlannerProject.pixelsPerMeter]) is a view setting: never an undo step and never restored by undo.
- */
+/** The plan screen: everything the user does to the open camp's plan. The overview has its own [CampsViewModel]. */
 class PlannerViewModel(
-    private val storage: ProjectStorage = ProjectStorageProvider.create(),
+    private val storage: ProjectStorage,
 ) : ViewModel() {
-    private val history = UndoHistory()
+    /** Shared with [CampsViewModel]. */
+    val session = CampSession(storage)
 
-    private val _uiState = MutableStateFlow(PlannerUiState())
+    private val _uiState = session.state
     val uiState: StateFlow<PlannerUiState> = _uiState.asStateFlow()
 
-    /** The saved camps, their templates and files; the plan of the open one is edited here. */
-    val camps = CampLibrary(_uiState, storage, show = ::show, editOpen = { mutateProject(transform = it) })
+    /** The saved camps, for what the plan screen does with them: saving, taking over a plan, going back. */
+    val camps: CampLibrary get() = session.camps
 
     private val presetsById: Map<String, TentPreset> get() = _uiState.value.presets.associateBy { it.id }
 
@@ -77,14 +72,14 @@ class PlannerViewModel(
                 presets = presets,
                 project = project,
                 camps = saved,
-                showCamps = saved.isNotEmpty() && only == null,
+                backStack = if (saved.isNotEmpty() && only == null) Screen.CAMPS_ONLY else Screen.WITH_PLAN,
                 // Someone who already has tents on the plan needs no welcome.
                 showIntro = OnboardingHint.INTRO !in seen && saved.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
                 darkTheme = storage.loadSettings()?.darkTheme,
             )
         }
-        resetHistory(project)
+        session.resetHistory(project)
 
         viewModelScope.launch(Dispatchers.Default) {
             var lastSaveWorked = true
@@ -372,28 +367,7 @@ class PlannerViewModel(
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
 
     /** Takes tents and zones off the plan; the camp keeps its details, site size and gaps, a template stays one. */
-    fun resetProject() = show(_uiState.value.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))
-
-    private fun show(project: PlannerProject) {
-        _uiState.update {
-            it.copy(
-                project = project,
-                startCardDismissed = false,
-                siteTooTight = false,
-                selectedAssetIds = emptySet(),
-                selectedRopeIndex = null,
-                selectedZoneId = null,
-                dragHints = null,
-                currentTool = PlannerToolMode.Select,
-                activePresetId = null,
-                recentPresetIds = emptyList(),
-                measurementStart = null,
-                measurementEnd = null,
-                pendingBlockZoneStart = null,
-            )
-        }
-        resetHistory(_uiState.value.project)
-    }
+    fun resetProject() = session.show(_uiState.value.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))
 
     // --- Notices, image export and tent types
 
@@ -501,7 +475,7 @@ class PlannerViewModel(
     }
 
     private fun committedPositions(): Map<String, Vec2> =
-        history.lastCommitted
+        session.lastCommitted
             ?.assets
             ?.associate { it.id to it.position }
             .orEmpty()
@@ -741,84 +715,23 @@ class PlannerViewModel(
 
     // --- Undo
 
-    fun undo() {
-        commitHistory()
-        history.undo()?.let(::restoreFromHistory)
-    }
+    fun undo() = session.undo()
 
-    fun redo() {
-        commitHistory()
-        history.redo()?.let(::restoreFromHistory)
-    }
+    fun redo() = session.redo()
 
-    /**
-     * Turns pending live edits into one undo step. Called when a slider is released, and implicitly
-     * before every discrete edit and before undo/redo. No-op if nothing changed (zoom is ignored).
-     */
-    fun commitHistory() {
-        val current = _uiState.value.project
-        val lastCommitted = history.lastCommitted
-        if (lastCommitted != null && sameIgnoringZoom(lastCommitted, current)) return
-        history.push(current)
-        publishUndoFlags()
-    }
+    /** Ends a live edit; called when a slider is released. */
+    fun commitHistory() = session.commitHistory()
 
-    private fun restoreFromHistory(snapshot: PlannerProject) {
-        _uiState.update {
-            it.copy(
-                // Undo restores content, not the view: keep the current zoom.
-                project = snapshot.copy(pixelsPerMeter = it.project.pixelsPerMeter),
-                selectedAssetIds = emptySet(),
-                selectedRopeIndex = null,
-            )
-        }
-        publishUndoFlags()
-        recomputeWarnings()
-    }
+    // --- Edit plumbing, see [CampSession]
 
-    private fun resetHistory(project: PlannerProject) {
-        history.reset(project)
-        publishUndoFlags()
-        recomputeWarnings()
-    }
-
-    private fun publishUndoFlags() = _uiState.update { it.copy(canUndo = history.canUndo, canRedo = history.canRedo) }
-
-    // --- Edit plumbing
-
-    /**
-     * @param foldLiveEdits true when [transform] finishes the pending live edit (drag end + grid snap),
-     * so both become one undo step. Otherwise pending live edits stay a separate step.
-     */
     private fun mutateProject(
         foldLiveEdits: Boolean = false,
         transform: PlannerProject.() -> PlannerProject,
-    ) {
-        if (!foldLiveEdits) commitHistory()
-        updateProjectLive(transform)
-        commitHistory()
-    }
+    ) = session.mutateProject(foldLiveEdits, transform)
 
-    private fun updateProjectLive(transform: PlannerProject.() -> PlannerProject) {
-        val current = _uiState.value.project
-        val next = current.transform()
-        if (next == current) return
-        _uiState.update { it.copy(project = next) }
-        recomputeWarnings()
-    }
+    private fun updateProjectLive(transform: PlannerProject.() -> PlannerProject) = session.updateProjectLive(transform)
 
-    private fun recomputeWarnings() {
-        val state = _uiState.value
-        val report = PlanChecker.evaluate(state.project, state.presets)
-        _uiState.update {
-            it.copy(
-                warnings = report.issues,
-                warningAssetIds = report.warningCollisions,
-                hardCollisionAssetIds = report.hardCollisions,
-                hiddenRopeIndices = report.hiddenRopeIndices,
-            )
-        }
-    }
+    private fun recomputeWarnings() = session.recomputeWarnings()
 
     /** Applies [transform] to every selected asset that isn't locked. */
     private fun updateSelectedUnlocked(

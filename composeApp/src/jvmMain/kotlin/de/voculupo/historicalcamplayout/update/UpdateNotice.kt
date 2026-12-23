@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.update
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.app.AnimatedValue
+import de.voculupo.historicalcamplayout.app.Motion
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.update_available
@@ -38,15 +41,25 @@ internal fun UpdateNotice(
     onLater: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (state == UpdateState.None) return
+    AnimatedValue(state.takeIf { it != UpdateState.None }, modifier, enter = Motion.fromBottom, exit = Motion.toBottom) {
+        UpdateCard(state = it, onInstall = onInstall, onOpenPage = onOpenPage, onLater = onLater)
+    }
+}
+
+@Composable
+private fun UpdateCard(
+    state: UpdateState,
+    onInstall: (Update) -> Unit,
+    onOpenPage: (Update) -> Unit,
+    onLater: () -> Unit,
+) {
     Surface(
-        modifier = modifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
     ) {
         Column(
-            modifier = Modifier.width(380.dp).padding(20.dp),
+            modifier = Modifier.width(380.dp).animateContentSize().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (state) {

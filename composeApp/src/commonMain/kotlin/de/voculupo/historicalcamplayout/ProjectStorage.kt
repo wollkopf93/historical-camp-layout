@@ -85,10 +85,6 @@ fun PlannerProject.fileName(): String =
         .trim()
         .ifBlank { "Lagerplaner" }
 
-expect object ProjectStorageProvider {
-    fun create(): ProjectStorage
-}
-
 object PlannerJson {
     val json =
         Json {

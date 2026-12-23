@@ -70,18 +70,19 @@ class ProjectStorageDeviceTest {
         dir.mkdirs()
         rule.scenario.onActivity { activity ->
             activity.setContent { }
-            AndroidContextHolder.appContext = FilesIn(dir, activity.applicationContext)
         }
-        storage = ProjectStorageProvider.create()
+        storage = newStorage()
         instrumentation.addMonitor(picker)
     }
 
     @After
     fun tearDown() {
         instrumentation.removeMonitor(picker)
-        AndroidContextHolder.appContext = instrumentation.targetContext.applicationContext
         dir.deleteRecursively()
     }
+
+    /** What the app has after a start: the same folder, read again. */
+    private fun newStorage(): ProjectStorage = AndroidProjectStorage(FilesIn(dir, instrumentation.targetContext.applicationContext))
 
     /** Runs [action] on the UI thread and waits until the picker's answer has been handled. */
     private fun pick(
@@ -104,15 +105,14 @@ class ProjectStorageDeviceTest {
         storage.saveProject(camp.copy(name = "Sommerlager"))
         assertEquals(
             setOf("Sommerlager", "Herbstlager"),
-            ProjectStorageProvider
-                .create()
+            newStorage()
                 .loadProjects()
                 .map { it.name }
                 .toSet(),
         )
 
         storage.deleteProject("camp-1")
-        assertEquals(listOf("camp-2"), ProjectStorageProvider.create().loadProjects().map { it.id })
+        assertEquals(listOf("camp-2"), newStorage().loadProjects().map { it.id })
     }
 
     @Test
@@ -135,7 +135,7 @@ class ProjectStorageDeviceTest {
         storage.saveInventory(types)
         storage.saveSeenHints(setOf(OnboardingHint.INTRO))
 
-        val restarted = ProjectStorageProvider.create()
+        val restarted = newStorage()
         assertEquals(types, restarted.loadInventory())
         assertEquals(setOf(OnboardingHint.INTRO), restarted.loadSeenHints())
     }
@@ -205,10 +205,8 @@ class ProjectStorageDeviceTest {
     fun picker_stillWorksAfterRotation() {
         val file = File(dir, "export.json")
         rule.scenario.recreate()
-        // onCreate has put the real context back.
         rule.scenario.onActivity { activity ->
             activity.setContent { }
-            AndroidContextHolder.appContext = FilesIn(dir, activity.applicationContext)
         }
         pick(file) { storage.exportProjectFile(camp) { } }
         assertTrue(file.exists())
