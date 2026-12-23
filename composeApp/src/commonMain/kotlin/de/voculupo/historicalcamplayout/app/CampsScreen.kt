@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -224,6 +225,8 @@ private fun PhoneCamps(
     onNewWithPlan: (id: String) -> Unit,
 ) {
     var calendar by rememberSaveable { mutableStateOf(false) }
+    // Keeps the chosen month and the unfolded past while the other tab is shown.
+    val tabs = rememberSaveableStateHolder()
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(modifier = Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -247,10 +250,12 @@ private fun PhoneCamps(
         // The space at the end keeps the last row clear of the floating button.
         Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
             AnimatedContent(calendar, transitionSpec = { Motion.step(forward = targetState) }) { showCalendar ->
-                if (showCalendar) {
-                    CampCalendar(state.camps, today, viewModel::open, listMonth = true)
-                } else {
-                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                tabs.SaveableStateProvider(showCalendar) {
+                    if (showCalendar) {
+                        CampCalendar(state.camps, today, viewModel::open, listMonth = true)
+                    } else {
+                        CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                    }
                 }
             }
         }
