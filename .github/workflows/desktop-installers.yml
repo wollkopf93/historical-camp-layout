@@ -23,13 +23,14 @@ jobs:
       fail-fast: false
       matrix:
         # The app bundles a Java runtime for the machine it is built on, so each processor type needs its own build.
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
+        # Apple silicon only for release tags and runs started by hand: GitHub often has no such runner free, gives up
+        # after 15 minutes and mails a failure, even with continue-on-error.
+        include: >-
+          ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+          && '[{"runner":"macos-15","arch":"arm64"},{"runner":"macos-15-intel","arch":"x64"}]'
+          || '[{"runner":"macos-15-intel","arch":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
-    # GitHub often has no Apple silicon runner free and gives up after 15 minutes; that must not fail the whole run.
+    # A missing Apple silicon runner must not stop the other installers.
     # A missing installer can be added later with "Re-run jobs".
     continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 45
