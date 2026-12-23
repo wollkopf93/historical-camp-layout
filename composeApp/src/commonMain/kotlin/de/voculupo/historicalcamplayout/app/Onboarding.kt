@@ -83,7 +83,7 @@ import lagerplaner.composeapp.generated.resources.intro_subtitle
 import lagerplaner.composeapp.generated.resources.intro_tents
 import lagerplaner.composeapp.generated.resources.intro_tents_text
 import lagerplaner.composeapp.generated.resources.intro_title
-import lagerplaner.composeapp.generated.resources.invalid_number
+import lagerplaner.composeapp.generated.resources.invalid_size
 import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.plan_take
 import lagerplaner.composeapp.generated.resources.plan_take_hint
@@ -365,7 +365,7 @@ private fun SizeField(
     var typing by remember { mutableStateOf(false) }
     // Follows changes from elsewhere (project menu, import), but not while typing, like the name.
     LaunchedEffect(value, typing) { if (!typing && parsePositive(text) != value) text = value.asInput() }
-    val number = parsePositive(text)?.takeIf { it > 0.5f }
+    val number = parseSiteSide(text)
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -374,7 +374,7 @@ private fun SizeField(
         },
         singleLine = true,
         isError = number == null,
-        supportingText = if (number == null) ({ Text(stringResource(Res.string.invalid_number)) }) else null,
+        supportingText = if (number == null) ({ Text(stringResource(Res.string.invalid_size)) }) else null,
         label = { Text(stringResource(label)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier.onFocusChanged { typing = it.isFocused },

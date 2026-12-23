@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import de.voculupo.historicalcamplayout.GeometryEngine
@@ -18,6 +19,7 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
 import kotlin.math.abs
 import kotlin.math.atan2
 
@@ -35,6 +37,15 @@ internal class CanvasViewState(
 
     /** detectDragGestures starts after the touch slop; moves are measured from here so the tent stays under the finger. */
     var fingerDownPx by mutableStateOf<Offset?>(null)
+
+    /** A finger or mouse button is down. */
+    var pressed by mutableStateOf(false)
+
+    /** Opposite corners (metres) of what is being dragged out: a zone, a measurement or a selection frame. */
+    var stretch by mutableStateOf<Pair<Vec2, Vec2>?>(null)
+
+    /** The mouse over the plan; previews the second corner after the first click. */
+    var hoverPx by mutableStateOf<Offset?>(null)
 
     /** The canvas in root coordinates, for preset drops. */
     var rootRect by mutableStateOf(Rect.Zero)
@@ -66,6 +77,7 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
     view: CanvasViewState,
     current: () -> PlannerUiState,
     viewModel: PlannerViewModel,
+    onPress: () -> Unit,
 ) = awaitPointerEventScope {
     var prevDistance: Float? = null
     var prevCentroid: Offset? = null
@@ -75,6 +87,15 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
     while (true) {
         val event = awaitPointerEvent()
         val pressed = event.changes.filter { it.pressed }
+        if (pressed.isNotEmpty() && !view.pressed) onPress()
+        view.pressed = pressed.isNotEmpty()
+        if (pressed.isEmpty()) {
+            view.hoverPx =
+                event.changes
+                    .first()
+                    .position
+                    .takeIf { event.type != PointerEventType.Exit }
+        }
         if (pressed.size == 1 && pressed[0].changedToDownIgnoreConsumed()) view.fingerDownPx = pressed[0].position
         if (pressed.size < 2) {
             if (view.multiTouchActive && rotateMode) viewModel.finishInteractionWithGridSnap()
@@ -176,11 +197,22 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
                 viewModel.onBlockZoneTap(tapMeters)
             }
 
+            PlannerToolMode.MultiSelect -> {
+                // A tap beside the tents keeps what is picked so far.
+                hitAssetAtMeters(tapMeters, state, touchAssetSlopPx())?.let { viewModel.toggleSelection(it.id) }
+            }
+
             PlannerToolMode.Select -> {
                 val ropeIndex = tappedRope(tap, view, state)
                 if (ropeIndex != null) return@detectTapGestures viewModel.selectRopeIndex(ropeIndex)
-                val hit = hitAssetAtMeters(tapMeters, state, touchAssetSlopPx())
-                if (shiftPressed()) viewModel.toggleSelection(hit?.id) else viewModel.setSelection(setOfNotNull(hit?.id))
+                // A zone counts only where no tent stands, but before the slop around the tents.
+                val zone = if (hitAssetAtMeters(tapMeters, state, 0f) == null) ZoneOps.zoneAt(state.project.blockZones, tapMeters) else null
+                val hit = if (zone == null) hitAssetAtMeters(tapMeters, state, touchAssetSlopPx()) else null
+                when {
+                    shiftPressed() -> viewModel.toggleSelection(hit?.id)
+                    zone != null -> viewModel.selectZone(zone.id)
+                    else -> viewModel.setSelection(setOfNotNull(hit?.id))
+                }
             }
         }
     },
@@ -209,92 +241,161 @@ private fun PointerInputScope.tappedRope(
         ?: pickRopeByLineHit(selected, tap, ppm, origin, guardRadius.coerceAtLeast(30f))
 }
 
-/** One-finger drags in the select tool: a rope handle, the selection (with its groups), or else the map. */
+/** What a one-finger drag does, decided where it starts. */
+private sealed interface PlanDrag {
+    data class Rope(
+        val handle: RopeHandleHit,
+    ) : PlanDrag
+
+    data class ZoneCorner(
+        val index: Int,
+    ) : PlanDrag
+
+    data object Zone : PlanDrag
+
+    data object Assets : PlanDrag
+
+    data object Map : PlanDrag
+
+    /** Pulls up a rectangle or a line: a zone, a measurement or a selection frame. */
+    data object Stretch : PlanDrag
+}
+
+/** One-finger drags: a rope handle, the selection (with its groups), a zone, a new rectangle, or else the map. */
 internal suspend fun PointerInputScope.detectCanvasDrags(
     view: CanvasViewState,
     current: () -> PlannerUiState,
     viewModel: PlannerViewModel,
+    shiftPressed: () -> Boolean,
 ) {
-    var ropeDrag: RopeHandleHit? = null
-    var assetDrag = false
-    var mapPan = false
+    var drag: PlanDrag? = null
     var lastDragPx = Offset.Zero
 
-    fun reset() {
-        ropeDrag = null
-        assetDrag = false
-        mapPan = false
-    }
     detectDragGestures(
         onDragStart = { slopPosition ->
-            val state = current()
-            if (state.currentTool != PlannerToolMode.Select || view.multiTouchActive) return@detectDragGestures
             val start = view.fingerDownPx ?: slopPosition
             lastDragPx = start
-            reset()
-            val selected = state.project.assets.firstOrNull { it.id in state.selectedAssetIds }
-            if (selected != null && state.presets.any { it.id == selected.presetId }) {
-                val origin = view.parcelOriginPx(canvasSize(), state.project)
-                val handles = ropeHandleHits(selected, state.project.pixelsPerMeter, origin, state.hiddenRopeIndices[selected.id].orEmpty())
-                // Zoomed out the handles reach the middle of the tent; there the finger means the tent.
-                val toCenter =
-                    (
-                        GeometryEngine.metersToOffset(
-                            selected.position,
-                            state.project.pixelsPerMeter,
-                        ) + origin - start
-                    ).getDistance()
-                val closer = handles.filter { (it.pointPx - start).getDistance() < toCenter }
-                ropeDrag = pickRopeHandleHit(closer, start, 28f * ropeUiScalePx(state))
-                ropeDrag?.let { return@detectDragGestures viewModel.selectRopeIndex(it.ropeIndex) }
-            }
-            // Grab slop only around the selection; in a dense camp it would otherwise turn every pan into a move.
-            val startMeters = metersAt(start, view, state)
-            val hit =
-                hitAssetAtMeters(startMeters, state, 0f)
-                    ?: hitAssetAtMeters(startMeters, state, touchAssetSlopPx())?.takeIf { it.id in state.selectedAssetIds }
-            if (hit != null) {
-                if (hit.id !in state.selectedAssetIds) viewModel.setSelection(setOf(hit.id))
-                assetDrag = true
-            } else {
-                mapPan = true
-            }
+            drag = if (view.multiTouchActive) null else dragAt(start, view, current(), viewModel, shiftPressed())
+            view.stretch = if (drag == PlanDrag.Stretch) metersAt(start, view, current()).let { it to it } else null
         },
         onDrag = { change, dragAmount ->
             val state = current()
-            if (view.multiTouchActive || state.currentTool != PlannerToolMode.Select) return@detectDragGestures
-            val rope = ropeDrag
-            when {
-                rope != null -> {
-                    val meters = metersAt(change.position, view, state)
-                    if (rope.part == RopeDragPart.Stake) {
-                        viewModel.updateRopeStakeWorld(rope.ropeIndex, meters)
+            val moving = drag
+            if (view.multiTouchActive || moving == null) return@detectDragGestures
+            val meters = metersAt(change.position, view, state)
+            val delta = GeometryEngine.offsetToMeters(change.position - lastDragPx, state.project.pixelsPerMeter)
+            when (moving) {
+                is PlanDrag.Rope -> {
+                    if (moving.handle.part == RopeDragPart.Stake) {
+                        viewModel.updateRopeStakeWorld(moving.handle.ropeIndex, meters)
                     } else {
-                        viewModel.updateRopeAnchorWorld(rope.ropeIndex, meters)
+                        viewModel.updateRopeAnchorWorld(moving.handle.ropeIndex, meters)
                     }
                 }
 
-                assetDrag -> {
-                    viewModel.dragSelection(GeometryEngine.offsetToMeters(change.position - lastDragPx, state.project.pixelsPerMeter))
-                    lastDragPx = change.position
+                is PlanDrag.ZoneCorner -> {
+                    viewModel.editSelectedZone { ZoneOps.resized(it, moving.index, meters) }
                 }
 
-                mapPan -> {
+                PlanDrag.Zone -> {
+                    viewModel.editSelectedZone { ZoneOps.moved(it, delta, parcel) }
+                }
+
+                PlanDrag.Assets -> {
+                    viewModel.dragSelection(delta)
+                }
+
+                PlanDrag.Map -> {
                     view.panPx = clampCanvasPan(view.panPx + dragAmount, canvasSize(), parcelSizePx(state.project))
                 }
 
-                else -> {
-                    return@detectDragGestures
+                PlanDrag.Stretch -> {
+                    view.stretch = view.stretch?.copy(second = meters)
                 }
             }
+            lastDragPx = change.position
             change.consume()
         },
         onDragEnd = {
-            // A map pan must not snap or commit the selection.
-            val movedSomething = assetDrag || ropeDrag != null
-            reset()
-            if (movedSomething) viewModel.finishInteractionWithGridSnap()
+            val stretch = view.stretch
+            when (drag) {
+                // A map pan must not snap or commit the selection.
+                PlanDrag.Map, null -> Unit
+
+                PlanDrag.Assets, is PlanDrag.Rope -> viewModel.finishInteractionWithGridSnap()
+
+                PlanDrag.Zone, is PlanDrag.ZoneCorner -> viewModel.commitHistory()
+
+                PlanDrag.Stretch -> stretch?.let { (a, b) -> finishStretch(a, b, current().currentTool, viewModel) }
+            }
+            view.stretch = null
+            drag = null
         },
-        onDragCancel = ::reset,
+        onDragCancel = {
+            view.stretch = null
+            viewModel.clearDragHints()
+            drag = null
+        },
     )
+}
+
+private fun finishStretch(
+    a: Vec2,
+    b: Vec2,
+    tool: PlannerToolMode,
+    viewModel: PlannerViewModel,
+) = when (tool) {
+    PlannerToolMode.Measure -> viewModel.setMeasurement(a, b)
+    PlannerToolMode.BlockZone -> viewModel.addBlockZone(a, b)
+    else -> viewModel.selectInFrame(a, b)
+}
+
+/** What a drag from [start] takes hold of; selects the tent or rope it grabs. */
+private fun PointerInputScope.dragAt(
+    start: Offset,
+    view: CanvasViewState,
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    shiftPressed: Boolean,
+): PlanDrag {
+    val startMeters = metersAt(start, view, state)
+    val exactHit = hitAssetAtMeters(startMeters, state, 0f)
+    when (state.currentTool) {
+        PlannerToolMode.PlaceTent -> return PlanDrag.Map
+        PlannerToolMode.Measure, PlannerToolMode.BlockZone -> return PlanDrag.Stretch
+        PlannerToolMode.MultiSelect -> return if (exactHit?.id in state.selectedAssetIds) PlanDrag.Assets else PlanDrag.Stretch
+        PlannerToolMode.Select -> Unit
+    }
+    ropeHandleAt(start, view, state)?.let {
+        viewModel.selectRopeIndex(it.ropeIndex)
+        return PlanDrag.Rope(it)
+    }
+    state.selectedZone?.let { zone ->
+        val origin = view.parcelOriginPx(canvasSize(), state.project)
+        val corners = ZoneOps.corners(zone).map { (it.toOffsetPx(state.project.pixelsPerMeter, origin) - start).getDistance() }
+        val nearest = corners.indices.minByOrNull { corners[it] }
+        if (nearest != null && corners[nearest] <= 24f * density) return PlanDrag.ZoneCorner(nearest)
+        if (exactHit == null && ZoneOps.zoneAt(listOf(zone), startMeters) != null) return PlanDrag.Zone
+    }
+    // Grab slop only around the selection; in a dense camp it would otherwise turn every pan into a move.
+    val hit = exactHit ?: hitAssetAtMeters(startMeters, state, touchAssetSlopPx())?.takeIf { it.id in state.selectedAssetIds }
+    if (hit == null) return if (shiftPressed) PlanDrag.Stretch else PlanDrag.Map
+    if (hit.id !in state.selectedAssetIds) viewModel.setSelection(setOf(hit.id))
+    return PlanDrag.Assets
+}
+
+/** Handle of a rope of the selected tent under [start], unless the finger means the tent itself. */
+private fun PointerInputScope.ropeHandleAt(
+    start: Offset,
+    view: CanvasViewState,
+    state: PlannerUiState,
+): RopeHandleHit? {
+    val selected = state.project.assets.firstOrNull { it.id in state.selectedAssetIds } ?: return null
+    if (state.presets.none { it.id == selected.presetId }) return null
+    val ppm = state.project.pixelsPerMeter
+    val origin = view.parcelOriginPx(canvasSize(), state.project)
+    val handles = ropeHandleHits(selected, ppm, origin, state.hiddenRopeIndices[selected.id].orEmpty())
+    // Zoomed out the handles reach the middle of the tent; there the finger means the tent.
+    val toCenter = (GeometryEngine.metersToOffset(selected.position, ppm) + origin - start).getDistance()
+    return pickRopeHandleHit(handles.filter { (it.pointPx - start).getDistance() < toCenter }, start, 28f * ropeUiScalePx(state))
 }

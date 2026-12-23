@@ -1,5 +1,6 @@
 ﻿package de.voculupo.historicalcamplayout.features.planner.canvas
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -8,8 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -28,10 +32,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.platform.platformScrollZoom
 import de.voculupo.historicalcamplayout.rememberPresetNames
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 /** The plan: draws the camp and turns taps, drags, pinches and preset drops into view model calls. */
@@ -42,16 +50,24 @@ internal fun PlannerCanvas(
     presetDrag: PresetDrag,
     shiftPressed: Boolean,
     modifier: Modifier = Modifier,
-    /** Horizontal shift of the plan's resting centre, for panels floating over one side. */
-    centerShift: Dp = 0.dp,
+    /** What panels cover on either side; the plan rests in the middle of what is left. */
+    leftInset: Dp = 0.dp,
+    rightInset: Dp = 0.dp,
+    /** Width of the panel that opens on the right with a selection. */
+    selectionPanel: Dp = 0.dp,
+    onPress: () -> Unit = {},
 ) {
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
     val textMeasurer = rememberTextMeasurer()
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
-    val centerShiftPx = with(LocalDensity.current) { centerShift.toPx() }
-    SideEffect { view.centerShiftPx = Offset(centerShiftPx, 0f) }
+    val density = LocalDensity.current
+    val leftPx = with(density) { leftInset.toPx() }
+    val rightPx = with(density) { rightInset.toPx() }
+    val selectionPanelPx = with(density) { selectionPanel.toPx() }
+    SideEffect { view.centerShiftPx = Offset((leftPx - rightPx) / 2f, 0f) }
+    val currentOnPress by rememberUpdatedState(onPress)
     // Gesture coroutines outlive recompositions; they read everything through these so hit tests use the current plan and zoom.
     val currentState by rememberUpdatedState(state)
     val currentShiftPressed by rememberUpdatedState(shiftPressed)
@@ -62,10 +78,35 @@ internal fun PlannerCanvas(
     // A site wider or taller than the screen (phones, auto setup) zooms out once so all of it is in view.
     LaunchedEffect(state.project.parcel, view.rootRect.isEmpty) {
         if (view.rootRect.isEmpty) return@LaunchedEffect
-        val parcel = parcelSizePx(state.project)
-        val freeWidth = view.rootRect.width - 2f * view.centerShiftPx.x
-        val fit = minOf(freeWidth / parcel.width, view.rootRect.height / parcel.height) * FIT_MARGIN
-        if (fit < 1f) viewModel.setZoomLive(state.project.pixelsPerMeter * fit)
+        val fit = fittingZoom(state.project, view.rootRect.size, leftPx + rightPx)
+        if (fit < state.project.pixelsPerMeter) viewModel.setZoomLive(fit)
+    }
+    // Requests from before this canvas was there are done with.
+    var handledFits by remember { mutableIntStateOf(state.fitRequests) }
+    LaunchedEffect(state.fitRequests) {
+        if (state.fitRequests == handledFits || view.rootRect.isEmpty) return@LaunchedEffect
+        handledFits = state.fitRequests
+        view.panPx = Offset.Zero
+        viewModel.setZoomLive(fittingZoom(state.project, view.rootRect.size, leftPx + rightPx))
+    }
+    // What was just selected must not end up under the panel that opens for it.
+    LaunchedEffect(state.selectedAssetIds, state.selectedZone?.id, view.rootRect.isEmpty) {
+        if (selectionPanelPx == 0f || view.rootRect.isEmpty) return@LaunchedEffect
+        snapshotFlow { view.pressed }.first { !it }
+        // Not the composed state: the zoom may just have been fitted above.
+        val live = viewModel.uiState.value
+        val box = selectionBounds(live) ?: return@LaunchedEffect
+        val canvasSize = view.rootRect.size
+        val origin = view.parcelOriginPx(canvasSize, live.project)
+        val ppm = live.project.pixelsPerMeter
+        val limit = canvasSize.width - selectionPanelPx - with(density) { 24.dp.toPx() }
+        // Never further than the left panels allow, for selections wider than the gap between them.
+        val hidden = minOf(origin.x + box.right * ppm - limit, origin.x + box.left * ppm - leftPx)
+        if (hidden <= 0f) return@LaunchedEffect
+        val from = view.panPx
+        animate(0f, hidden) { moved, _ ->
+            view.panPx = clampCanvasPan(from - Offset(moved, 0f), canvasSize, parcelSizePx(live.project))
+        }
     }
     // Zoom changed elsewhere (buttons, wheel): the pinch continues from there.
     LaunchedEffect(state.project.pixelsPerMeter) {
@@ -95,10 +136,10 @@ internal fun PlannerCanvas(
                         view.rootRect = Rect(p.x, p.y, p.x + coords.size.width, p.y + coords.size.height)
                     }.background(Color(0xFFE9DCBF))
                     .platformScrollZoom(onZoomIn = viewModel::zoomIn, onZoomOut = viewModel::zoomOut)
-                    .pointerInput(Unit) { detectTwoFingerGestures(view, { currentState }, viewModel) }
+                    .pointerInput(Unit) { detectTwoFingerGestures(view, { currentState }, viewModel) { currentOnPress() } }
                     .pointerInput(Unit) {
                         detectCanvasTaps(view, { currentState }, viewModel, { currentShiftPressed }, { currentSuppressTap })
-                    }.pointerInput(Unit) { detectCanvasDrags(view, { currentState }, viewModel) },
+                    }.pointerInput(Unit) { detectCanvasDrags(view, { currentState }, viewModel) { currentShiftPressed } },
         ) {
             val origin = view.parcelOriginPx(Size(size.width, size.height), state.project)
             drawCampPlan(
@@ -115,12 +156,51 @@ internal fun PlannerCanvas(
                 warningAssetIds = state.warningAssetIds,
                 showNames = state.showNames,
             )
+            val ppm = state.project.pixelsPerMeter
+            state.selectedZone?.let { drawZoneSelection(it, ppm, origin) }
+            state.dragHints?.let { drawDragHints(it, state.project, origin, textMeasurer) }
             drawMeasurement(state.project.pixelsPerMeter, state.measurementStart, state.measurementEnd, origin, textMeasurer)
-            state.pendingBlockZoneStart?.let { start ->
-                drawCircle(color = Color(0xFFAA3333), radius = 6f, center = start.toOffsetPx(state.project.pixelsPerMeter, origin))
+            state.pendingBlockZoneStart?.let { drawCircle(ZONE_INK, radius = 6f, center = it.toOffsetPx(ppm, origin)) }
+            if (state.measurementEnd == null) {
+                state.measurementStart?.let { drawCircle(MEASURE_INK, radius = 5f, center = it.toOffsetPx(ppm, origin)) }
+            }
+            // Being dragged out, or the first corner clicked and the mouse on its way to the second.
+            val tapped = state.pendingBlockZoneStart ?: state.measurementStart.takeIf { state.measurementEnd == null }
+            val stretch =
+                view.stretch ?: tapped?.let { start ->
+                    view.hoverPx?.let { start to GeometryEngine.offsetToMeters(it - origin, ppm) }
+                }
+            stretch?.let { (a, b) ->
+                when (state.currentTool) {
+                    PlannerToolMode.Measure -> drawMeasurement(ppm, a, b, origin, textMeasurer)
+                    PlannerToolMode.BlockZone -> drawZonePreview(a, b, ppm, origin, textMeasurer)
+                    else -> drawSelectionFrame(a, b, ppm, origin)
+                }
             }
         }
     }
+}
+
+/** Pixels per metre at which the whole site fits beside panels of [coveredPx] in total. */
+private fun fittingZoom(
+    project: PlannerProject,
+    canvas: Size,
+    coveredPx: Float,
+): Float {
+    // A window hardly wider than its panels: better a plan partly under them than a tiny one.
+    val freeWidth = maxOf(canvas.width - coveredPx, canvas.width * 0.4f)
+    return minOf(freeWidth / project.parcel.widthMeters, canvas.height / project.parcel.heightMeters) * FIT_MARGIN
+}
+
+/** The box around the selected tents or zone, in metres. */
+private fun selectionBounds(state: PlannerUiState): Rect? {
+    val presetsById = state.presets.associateBy { it.id }
+    val points =
+        state.selectedZone?.points
+            ?: state.selectedAssets.flatMap { asset ->
+                presetsById[asset.presetId]?.let { GeometryEngine.assetWorldOutline(asset, it) }.orEmpty()
+            }
+    return if (points.isEmpty()) null else Polygons.boundsOf(points)
 }
 
 /** Share of the screen a zoomed-to-fit site takes, leaving room for the dimension labels. */

@@ -161,6 +161,11 @@ class CampLibrary internal constructor(
         storage.exportProjectFile(PlannerDomainOps.withCustomPresets(state.project, state.presets)) { uiState.tell(Notice.EXPORT_FAILED) }
     }
 
+    fun shareFile() {
+        val state = uiState.value
+        storage.shareProjectFile(PlannerDomainOps.withCustomPresets(state.project, state.presets)) { uiState.tell(Notice.EXPORT_FAILED) }
+    }
+
     /** Adds the camp in a file the user picks and opens it, with the tent types the file brings along. */
     fun importFile() {
         storage.importProjectFile { imported ->

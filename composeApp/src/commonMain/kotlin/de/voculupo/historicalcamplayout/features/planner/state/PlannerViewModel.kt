@@ -3,9 +3,11 @@
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.voculupo.historicalcamplayout.AppSettings
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OnboardingHint
@@ -27,6 +29,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.rememberRecentPreset
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
+import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +76,7 @@ class PlannerViewModel(
                 // Someone who already has tents on the plan needs no welcome.
                 showIntro = OnboardingHint.INTRO !in seen && saved.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
+                darkTheme = storage.loadSettings()?.darkTheme,
             )
         }
         session.resetHistory(project)
@@ -100,23 +104,73 @@ class PlannerViewModel(
     fun setTool(tool: PlannerToolMode) =
         _uiState.update { it.copy(currentTool = tool, pendingBlockZoneStart = null, measurementStart = null, measurementEnd = null) }
 
+    fun setDarkTheme(dark: Boolean) {
+        _uiState.update { it.copy(darkTheme = dark) }
+        // Not worth a message: the choice still holds until the app closes.
+        runCatching { storage.saveSettings(AppSettings(darkTheme = dark)) }
+    }
+
     fun setShowNames(show: Boolean) = _uiState.update { it.copy(showNames = show) }
 
     fun selectPreset(id: String) =
         _uiState.update { it.copy(activePresetId = id, recentPresetIds = rememberRecentPreset(it.recentPresetIds, id)) }
 
     fun setSelection(selection: Set<String>) {
-        _uiState.update { it.copy(selectedAssetIds = selection, selectedRopeIndex = null, currentTool = PlannerToolMode.Select) }
+        _uiState.update {
+            it.copy(
+                selectedAssetIds = selection,
+                selectedRopeIndex = null,
+                selectedZoneId = null,
+                currentTool = PlannerToolMode.Select,
+            )
+        }
     }
 
     /** Adds or removes [assetId] from the selection; null clears it. */
     fun toggleSelection(assetId: String?) {
-        if (assetId == null) return _uiState.update { it.copy(selectedAssetIds = emptySet()) }
+        if (assetId == null) return _uiState.update { it.copy(selectedAssetIds = emptySet(), selectedZoneId = null) }
         _uiState.update { state ->
             val selection = if (assetId in state.selectedAssetIds) state.selectedAssetIds - assetId else state.selectedAssetIds + assetId
-            state.copy(selectedAssetIds = selection, selectedRopeIndex = null, currentTool = PlannerToolMode.Select)
+            state.copy(
+                selectedAssetIds = selection,
+                selectedRopeIndex = null,
+                selectedZoneId = null,
+                // Picking several goes on until the user ends it.
+                currentTool = state.currentTool.takeIf { it == PlannerToolMode.MultiSelect } ?: PlannerToolMode.Select,
+            )
         }
     }
+
+    /** Adds every tent that reaches into the rectangle between [a] and [b]. */
+    fun selectInFrame(
+        a: Vec2,
+        b: Vec2,
+    ) = _uiState.update { state ->
+        val framed = PlannerDomainOps.assetsInFrame(state.project, state.presets.associateBy { it.id }, a, b)
+        state.copy(selectedAssetIds = state.selectedAssetIds + framed, selectedRopeIndex = null, selectedZoneId = null)
+    }
+
+    fun selectAll() =
+        _uiState.update { state ->
+            state.copy(
+                selectedAssetIds =
+                    state.project.assets
+                        .map { it.id }
+                        .toSet(),
+                selectedRopeIndex = null,
+                selectedZoneId = null,
+            )
+        }
+
+    fun selectZone(id: String) =
+        _uiState.update {
+            it.copy(
+                selectedAssetIds = emptySet(),
+                selectedRopeIndex = null,
+                selectedZoneId = id,
+                currentTool = PlannerToolMode.Select,
+            )
+        }
 
     fun selectRopeIndex(index: Int?) {
         _uiState.update { it.copy(selectedRopeIndex = index) }
@@ -211,17 +265,34 @@ class PlannerViewModel(
         }
     }
 
-    /** Two taps span a rectangular no-go zone; a too-thin one is dropped. */
+    /** A measurement drawn in one drag. */
+    fun setMeasurement(
+        start: Vec2,
+        end: Vec2,
+    ) = _uiState.update { it.copy(measurementStart = start, measurementEnd = end) }
+
+    /** Two taps span a rectangular no-go zone. */
     fun onBlockZoneTap(point: Vec2) {
         val start = _uiState.value.pendingBlockZoneStart ?: return _uiState.update { it.copy(pendingBlockZoneStart = point) }
-        val minX = minOf(start.x, point.x)
-        val maxX = maxOf(start.x, point.x)
-        val minY = minOf(start.y, point.y)
-        val maxY = maxOf(start.y, point.y)
-        if (maxX - minX < 0.1f || maxY - minY < 0.1f) return _uiState.update { it.copy(pendingBlockZoneStart = null) }
-        val zone = BlockZone(id = newId("zone-"), points = listOf(Vec2(minX, minY), Vec2(maxX, minY), Vec2(maxX, maxY), Vec2(minX, maxY)))
+        addBlockZone(start, point)
+    }
+
+    /** A rectangular no-go zone between two corners, selected so it can be named; a too-thin one is dropped. */
+    fun addBlockZone(
+        a: Vec2,
+        b: Vec2,
+    ) {
+        _uiState.update { it.copy(pendingBlockZoneStart = null) }
+        if (abs(a.x - b.x) < 0.1f || abs(a.y - b.y) < 0.1f) return
+        val zone = BlockZone(id = newId("zone-"), points = ZoneOps.rectangle(a, b))
         mutateProject { copy(blockZones = blockZones + zone) }
-        _uiState.update { it.copy(pendingBlockZoneStart = null, currentTool = PlannerToolMode.Select) }
+        selectZone(zone.id)
+    }
+
+    /** Moving, resizing (see [ZoneOps]) or renaming the selected zone; live until [commitHistory]. */
+    fun editSelectedZone(transform: PlannerProject.(BlockZone) -> BlockZone) {
+        val id = _uiState.value.selectedZone?.id ?: return
+        updateProjectLive { copy(blockZones = blockZones.map { if (it.id == id) transform(it) else it }) }
     }
 
     fun clearBlockZones() {
@@ -307,6 +378,13 @@ class PlannerViewModel(
         storage.exportProjectPng(image) { _uiState.tell(Notice.EXPORT_FAILED) }
     }
 
+    val canShare: Boolean get() = storage.canShare
+
+    /** Offers the [image] to other apps, named after the camp. */
+    fun sharePng(image: ImageBitmap) {
+        storage.shareProjectPng(_uiState.value.project.fileName(), image) { _uiState.tell(Notice.EXPORT_FAILED) }
+    }
+
     /** Adds or replaces a tent type (by id); marked as user-edited so built-in updates don't overwrite it. */
     fun savePreset(preset: TentPreset) {
         val saved = preset.copy(userModified = true)
@@ -343,7 +421,8 @@ class PlannerViewModel(
 
     fun zoomOut() = setZoomLive(_uiState.value.project.pixelsPerMeter / ZOOM_STEP)
 
-    fun resetZoom() = setZoomLive(PlannerDomainOps.DEFAULT_PIXELS_PER_METER)
+    /** Brings the whole site into view. */
+    fun fitPlan() = _uiState.update { it.copy(fitRequests = it.fitRequests + 1) }
 
     fun setZoomLive(pixelsPerMeter: Float) {
         val target = pixelsPerMeter.coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
@@ -355,6 +434,53 @@ class PlannerViewModel(
 
     /** Canvas drag; a live edit, committed by [finishInteractionWithGridSnap]. */
     fun dragSelection(deltaMeters: Vec2) {
+        moveLive(deltaMeters)
+        val state = _uiState.value
+        val movedIds = movableAssetIds(state)
+        if (movedIds.isEmpty()) return
+        val hints = DragAssist.hints(state.project, presetsById, movedIds)
+        // A small nudge falls back to where the tent stood, so there is nothing to align yet.
+        val moved = state.project.assets.first { it.id in movedIds }
+        val start = committedPositions()[moved.id] ?: moved.position
+        val half = state.project.gridMeters / 2f
+        _uiState.update {
+            it.copy(
+                dragHints =
+                    hints.copy(
+                        guideX = hints.guideX.takeIf { abs(moved.position.x - start.x) >= half },
+                        guideY = hints.guideY.takeIf { abs(moved.position.y - start.y) >= half },
+                    ),
+            )
+        }
+    }
+
+    /** Arrow keys: moves the selected tents or zone by exactly this much; live until [finishNudge]. */
+    fun nudgeSelection(deltaMeters: Vec2) {
+        if (_uiState.value.selectedZone != null) return editSelectedZone { ZoneOps.moved(it, deltaMeters, parcel) }
+        moveLive(deltaMeters)
+        val state = _uiState.value
+        val movedIds = movableAssetIds(state)
+        if (movedIds.isEmpty()) return
+        val gaps = DragAssist.hints(state.project, presetsById, movedIds).gaps
+        _uiState.update { it.copy(dragHints = DragHints(gaps = gaps)) }
+    }
+
+    fun finishNudge() {
+        clearDragHints()
+        commitHistory()
+    }
+
+    fun clearDragHints() {
+        if (_uiState.value.dragHints != null) _uiState.update { it.copy(dragHints = null) }
+    }
+
+    private fun committedPositions(): Map<String, Vec2> =
+        session.lastCommitted
+            ?.assets
+            ?.associate { it.id to it.position }
+            .orEmpty()
+
+    private fun moveLive(deltaMeters: Vec2) {
         val state = _uiState.value
         val movableIds = movableAssetIds(state)
         if (movableIds.isEmpty()) return
@@ -378,11 +504,9 @@ class PlannerViewModel(
         val state = _uiState.value
         val movedIds = movableAssetIds(state)
         val presets = presetsById
-        val committedPositions =
-            session.lastCommitted
-                ?.assets
-                ?.associate { it.id to it.position }
-                .orEmpty()
+        val committedPositions = committedPositions()
+        val hints = state.dragHints
+        clearDragHints()
         // The drag and its snap are one undo step; otherwise the first undo only "unsnaps" by millimetres.
         mutateProject(foldLiveEdits = true) {
             val snapped =
@@ -391,7 +515,14 @@ class PlannerViewModel(
                     if (asset.id !in movedIds || preset == null) return@map asset
                     // Snap the move, not the position: off-grid layouts (auto setup) keep their exact gaps.
                     val start = committedPositions[asset.id] ?: asset.position
-                    val delta = GeometryEngine.snapToGrid(Vec2(asset.position.x - start.x, asset.position.y - start.y), gridMeters)
+                    val raw = Vec2(asset.position.x - start.x, asset.position.y - start.y)
+                    val grid = GeometryEngine.snapToGrid(raw, gridMeters)
+                    // A guide line beats the grid: that is where the tent was shown to line up.
+                    val delta =
+                        Vec2(
+                            if (hints?.guideX != null) raw.x + hints.shiftX else grid.x,
+                            if (hints?.guideY != null) raw.y + hints.shiftY else grid.y,
+                        )
                     val target = Vec2(start.x + delta.x, start.y + delta.y)
                     asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
                 }
@@ -447,8 +578,13 @@ class PlannerViewModel(
         updateSelectedUnlocked { it.copy(groupId = null) }
     }
 
-    /** Deletes the selected assets except locked ones, which stay selected. False when nothing was deleted. */
+    /** Deletes the selected zone, or the selected assets except locked ones, which stay selected. False when nothing was deleted. */
     fun deleteSelection(): Boolean {
+        _uiState.value.selectedZone?.let { zone ->
+            mutateProject { copy(blockZones = blockZones.filterNot { it.id == zone.id }) }
+            _uiState.update { it.copy(selectedZoneId = null) }
+            return true
+        }
         val deletable =
             _uiState.value.selectedAssets
                 .filterNot { it.isLocked }

@@ -1,17 +1,17 @@
 # Builds the macOS and Linux installers and checks that each one installs and starts.
-# release.yml calls this for a release tag; pushes to a branch that touch the packaging run it without publishing anything.
+# release.yml calls this for a release tag. Pushes that touch the installer files themselves run it without publishing anything.
+# After changes to the build files or bigger updates, start it by hand ("Run workflow") before tagging a release.
 name: Desktop installers
 
 on:
   workflow_call:
+  workflow_dispatch:
   push:
     branches: ["**"]
     paths:
       - .github/workflows/desktop-installers.yml
       - .github/scripts/check_*_installer.sh
-      - composeApp/build.gradle.kts
       - composeApp/branding/**
-      - gradle/**
 
 permissions:
   contents: read

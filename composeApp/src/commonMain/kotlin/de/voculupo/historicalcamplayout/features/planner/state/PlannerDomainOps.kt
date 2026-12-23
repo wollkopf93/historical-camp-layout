@@ -253,6 +253,22 @@ internal object PlannerDomainOps {
         )
     }
 
+    /** The tents whose footprint reaches into the rectangle between [a] and [b]. */
+    fun assetsInFrame(
+        project: PlannerProject,
+        presetsById: Map<String, TentPreset>,
+        a: Vec2,
+        b: Vec2,
+    ): Set<String> {
+        val frame = ZoneOps.rectangle(a, b)
+        return project.assets
+            .filter { asset ->
+                val preset = presetsById[asset.presetId] ?: return@filter false
+                Polygons.polygonsIntersect(GeometryEngine.assetWorldOutline(asset, preset), frame)
+            }.map { it.id }
+            .toSet()
+    }
+
     fun clampAssetsToParcel(
         project: PlannerProject,
         presetsById: Map<String, TentPreset>,

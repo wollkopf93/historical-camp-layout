@@ -55,7 +55,6 @@ import lagerplaner.composeapp.generated.resources.depth_m
 import lagerplaner.composeapp.generated.resources.diameter_m
 import lagerplaner.composeapp.generated.resources.drag_preview_hint
 import lagerplaner.composeapp.generated.resources.free_areas
-import lagerplaner.composeapp.generated.resources.height_m
 import lagerplaner.composeapp.generated.resources.invalid_number
 import lagerplaner.composeapp.generated.resources.move_down
 import lagerplaner.composeapp.generated.resources.move_up
@@ -155,7 +154,7 @@ internal fun StepPlace(
                 singleLine = true,
                 isError = parsePositive(heightInput) == null,
                 supportingText = if (parsePositive(heightInput) == null) ({ Text(stringResource(Res.string.invalid_number)) }) else null,
-                label = { Text(stringResource(Res.string.height_m)) },
+                label = { Text(stringResource(Res.string.depth_m)) },
                 modifier = Modifier.weight(1f),
             )
         }

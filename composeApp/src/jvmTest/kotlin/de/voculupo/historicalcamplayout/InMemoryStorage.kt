@@ -48,6 +48,14 @@ class InMemoryStorage : ProjectStorage {
 
     override fun loadSeenHints(): Set<String> = seenHints
 
+    var settings: AppSettings? = null
+
+    override fun saveSettings(settings: AppSettings) {
+        this.settings = settings
+    }
+
+    override fun loadSettings(): AppSettings? = settings
+
     override fun exportProjectPng(
         image: ImageBitmap,
         onFailed: () -> Unit,

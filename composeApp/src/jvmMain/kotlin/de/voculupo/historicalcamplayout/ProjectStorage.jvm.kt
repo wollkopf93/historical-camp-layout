@@ -18,6 +18,7 @@ import javax.imageio.ImageIO
 
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
+private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
 internal class JvmProjectStorage(
@@ -56,6 +57,13 @@ internal class JvmProjectStorage(
 
     override fun loadSeenHints(): Set<String>? =
         SafeFiles.read(File(baseDir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
+
+    override fun saveSettings(settings: AppSettings) {
+        SafeFiles.write(File(baseDir, SETTINGS_FILE), PlannerJson.json.encodeToString(settings))
+    }
+
+    override fun loadSettings(): AppSettings? =
+        SafeFiles.read(File(baseDir, SETTINGS_FILE)) { PlannerJson.json.decodeFromString<AppSettings>(it) }
 
     override fun exportProjectPng(
         image: ImageBitmap,

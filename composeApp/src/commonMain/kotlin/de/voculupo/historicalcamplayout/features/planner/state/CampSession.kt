@@ -39,6 +39,8 @@ class CampSession internal constructor(
                 siteTooTight = false,
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
+                selectedZoneId = null,
+                dragHints = null,
                 currentTool = PlannerToolMode.Select,
                 activePresetId = null,
                 recentPresetIds = emptyList(),

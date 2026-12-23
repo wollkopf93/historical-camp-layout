@@ -21,8 +21,9 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.app.App
-import de.voculupo.historicalcamplayout.app.CENTER_SHIFT_TENTS_OPEN
+import de.voculupo.historicalcamplayout.app.planInsets
 import de.voculupo.historicalcamplayout.features.planner.canvas.PLANNER_CANVAS_TAG
 import de.voculupo.historicalcamplayout.features.planner.canvas.centeredParcelOriginPx
 import de.voculupo.historicalcamplayout.features.planner.canvas.parcelSizePx
@@ -71,8 +72,8 @@ class CoreFlowsUiTest {
     ): Offset {
         val bounds = onNodeWithTag(PLANNER_CANVAS_TAG).fetchSemanticsNode().boundsInRoot
         val project = vm.uiState.value.project
-        // The desktop layout shifts the plan right of the open tent list.
-        val shift = Offset(with(density) { CENTER_SHIFT_TENTS_OPEN.toPx() }, 0f)
+        // The desktop layout centres the plan between the tent list and the properties.
+        val shift = planInsets(1600.dp, tentsOpen = true).let { (l, r) -> Offset(with(density) { (l - r).toPx() / 2f }, 0f) }
         val origin = centeredParcelOriginPx(Size(bounds.width, bounds.height), parcelSizePx(project)) + shift
         return origin + Offset(meters.x * project.pixelsPerMeter, meters.y * project.pixelsPerMeter)
     }

@@ -142,6 +142,10 @@ private class MemoryStorage : ProjectStorage {
 
     override fun loadSeenHints(): Set<String> = setOf(OnboardingHint.INTRO, OnboardingHint.WARNING_LEGEND)
 
+    override fun saveSettings(settings: AppSettings) = Unit
+
+    override fun loadSettings(): AppSettings? = null
+
     override fun exportProjectPng(
         image: ImageBitmap,
         onFailed: () -> Unit,

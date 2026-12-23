@@ -55,6 +55,10 @@ private object PreviewStorage : ProjectStorage {
 
     override fun loadSeenHints(): Set<String>? = null
 
+    override fun saveSettings(settings: AppSettings) = Unit
+
+    override fun loadSettings(): AppSettings? = null
+
     override fun exportProjectPng(
         image: ImageBitmap,
         onFailed: () -> Unit,

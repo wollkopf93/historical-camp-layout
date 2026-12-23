@@ -215,7 +215,7 @@ class MonkeyViewModelTest {
                 when (rnd.nextInt(4)) {
                     0 -> vm.zoomIn()
                     1 -> vm.zoomOut()
-                    2 -> vm.resetZoom()
+                    2 -> vm.fitPlan()
                     else -> vm.setZoomLive(float(1f, 500f))
                 }
                 "zoom"
