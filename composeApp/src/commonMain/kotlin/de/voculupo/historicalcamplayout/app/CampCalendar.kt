@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -24,13 +27,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -46,14 +54,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CalendarBar
 import de.voculupo.historicalcamplayout.CalendarWeek
 import de.voculupo.historicalcamplayout.CampSchedule
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.PlannerProject
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camp_open
@@ -88,7 +99,13 @@ internal val CampStatus.color: Color
     @Composable get() =
         if (this == CampStatus.DECLINED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
 
-/** A year at a glance, and the camps of one month as bars; [listMonth] repeats them below as larger targets. */
+// The date picker ends here too.
+private val LastMonth = LocalDate(2100, 12, 1)
+
+/**
+ * A year at a glance, and the camps of one month as bars; a swipe turns to the next month.
+ * It goes back as far as there are camps. [listMonth] repeats the month's camps below as larger targets.
+ */
 @Composable
 internal fun CampCalendar(
     camps: List<PlannerProject>,
@@ -96,25 +113,36 @@ internal fun CampCalendar(
     onOpen: (id: String) -> Unit,
     listMonth: Boolean,
 ) {
-    // Opens where the next camp is, not on an empty month.
-    val start = remember { CampSchedule.overview(camps, today).next?.startDate ?: today }
-    var year by rememberSaveable { mutableStateOf(start.year) }
-    var month by rememberSaveable { mutableStateOf(start.month.ordinal + 1) }
-    val firstOfMonth = LocalDate(year, month, 1)
+    val firstMonth = remember(camps, today) { CampSchedule.firstMonth(camps, today) }
+    // Opens where the next camp is, not on an empty month. In months since year 0, as pages shift with the oldest camp.
+    var shown by rememberSaveable { mutableStateOf((CampSchedule.overview(camps, today).next?.startDate ?: today).monthNumber()) }
+    val pager =
+        key(firstMonth) {
+            rememberPagerState(initialPage = (shown - firstMonth.monthNumber()).coerceAtLeast(0)) {
+                (LastMonth.monthNumber() - firstMonth.monthNumber()).coerceAtLeast(0) + 1
+            }
+        }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { shown = firstMonth.monthNumber() + it } }
+    val scope = rememberCoroutineScope()
+    val goTo = { month: LocalDate ->
+        scope.launch { pager.animateScrollToPage((month.monthNumber() - firstMonth.monthNumber()).coerceIn(0, pager.pageCount - 1)) }
+        Unit
+    }
+    val month = firstMonth.plus(pager.targetPage, DateTimeUnit.MONTH)
     val monthNames = stringArrayResource(Res.array.months)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { year-- }) {
+            IconButton(onClick = { goTo(month.minus(1, DateTimeUnit.YEAR)) }, enabled = month.year > firstMonth.year) {
                 Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.year_previous), Modifier.rotate(180f))
             }
             Text(
-                year.toString(),
+                month.year.toString(),
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { year++ }) {
+            IconButton(onClick = { goTo(month.plus(1, DateTimeUnit.YEAR)) }, enabled = month.year < LastMonth.year) {
                 Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.year_next))
             }
         }
@@ -122,12 +150,13 @@ internal fun CampCalendar(
             for (row in (1..12).chunked(if (listMonth) 6 else 12)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { m ->
-                        val first = LocalDate(year, m, 1)
+                        val first = LocalDate(month.year, m, 1)
                         MonthButton(
                             name = monthNames.name(first),
                             camps = CampSchedule.inMonth(camps, first),
-                            selected = m == month,
-                            onClick = { month = m },
+                            selected = first == month,
+                            enabled = first >= firstMonth,
+                            onClick = { goTo(first) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -136,31 +165,50 @@ internal fun CampCalendar(
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
-                Text(
-                    "${monthNames.name(firstOfMonth)} $year",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
-                )
-                Row(modifier = Modifier.padding(bottom = 4.dp)) {
-                    stringArrayResource(Res.array.weekdays).forEach {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                // Months differ in height, so the content below glides instead of jumping.
+                HorizontalPager(pager, modifier = Modifier.animateContentSize(), verticalAlignment = Alignment.Top) { page ->
+                    val shownMonth = firstMonth.plus(page, DateTimeUnit.MONTH)
+                    MonthPage(camps, shownMonth, today, onOpen, minWeekHeight = if (listMonth) 60.dp else 92.dp)
                 }
-                CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Week(week, month, today, onOpen, minHeight = if (listMonth) 60.dp else 92.dp)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Legend()
             }
         }
-        if (listMonth) MonthList(CampSchedule.inMonth(camps, firstOfMonth), onOpen)
+        if (listMonth) MonthList(CampSchedule.inMonth(camps, month), onOpen)
+    }
+}
+
+private fun LocalDate.monthNumber() = year * 12 + month.ordinal
+
+@Composable
+private fun MonthPage(
+    camps: List<PlannerProject>,
+    firstOfMonth: LocalDate,
+    today: LocalDate,
+    onOpen: (id: String) -> Unit,
+    minWeekHeight: Dp,
+) {
+    Column {
+        Text(
+            "${stringArrayResource(Res.array.months).name(firstOfMonth)} ${firstOfMonth.year}",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
+        )
+        Row(modifier = Modifier.padding(bottom = 4.dp)) {
+            stringArrayResource(Res.array.weekdays).forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Week(week, firstOfMonth.month.ordinal + 1, today, onOpen, minHeight = minWeekHeight)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -169,13 +217,15 @@ private fun MonthButton(
     name: String,
     camps: List<PlannerProject>,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         modifier =
-            modifier.height(48.dp).semantics {
+            modifier.height(48.dp).alpha(if (enabled) 1f else 0.38f).semantics {
                 this.selected = selected
                 contentDescription = name
             },
@@ -209,7 +259,7 @@ private fun Week(
     month: Int,
     today: LocalDate,
     onOpen: (id: String) -> Unit,
-    minHeight: androidx.compose.ui.unit.Dp,
+    minHeight: Dp,
 ) {
     Column(modifier = Modifier.heightIn(min = minHeight).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {

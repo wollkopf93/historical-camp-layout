@@ -47,6 +47,13 @@ class CampScheduleTest {
     }
 
     @Test
+    fun theCalendarBeginsWithTheOldestCamp_orThisMonth() {
+        val today = LocalDate(2026, 12, 21)
+        assertEquals(LocalDate(2026, 7, 1), CampSchedule.firstMonth(camps, today))
+        assertEquals(LocalDate(2026, 12, 1), CampSchedule.firstMonth(camps.filter { "old" !in it.name }, today))
+    }
+
+    @Test
     fun weeks_startOnMonday_andSplitACampAcrossThem() {
         val july = CampSchedule.weeks(camps, LocalDate(2027, 7, 1))
         assertEquals(LocalDate(2027, 6, 28), july.first().monday)
