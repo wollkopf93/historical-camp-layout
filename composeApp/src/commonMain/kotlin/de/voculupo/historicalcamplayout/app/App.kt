@@ -1,8 +1,7 @@
 ﻿package de.voculupo.historicalcamplayout.app
 
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -47,12 +46,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
+import de.voculupo.historicalcamplayout.features.planner.canvas.grassTexture
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
 import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
@@ -97,8 +98,6 @@ internal class ShellActions(
     val onOpenApplication: () -> Unit = {},
 )
 
-private val NoTransition = ContentTransform(EnterTransition.None, ExitTransition.None)
-
 /** [overlay] lies over the app, for example for the desktop's update notice; the intro hides it. */
 @Composable
 fun App(
@@ -142,6 +141,7 @@ fun App(
         }
     }
     LaunchedEffect(Unit) { rootFocusRequester.requestFocus() }
+    LaunchedEffect(Unit) { withContext(Dispatchers.Default) { grassTexture() } }
     // Autosave waits for a quiet moment; leaving the app (Back, home, task switch) must not drop those edits.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveProject() }
 
@@ -194,9 +194,9 @@ fun App(
                 backStack = state.backStack,
                 modifier = Modifier.fillMaxSize(),
                 onBack = viewModel.camps::showOverview,
-                // The screens change at once; only Android's back gesture shows the way back while it is made.
-                transitionSpec = { NoTransition },
-                popTransitionSpec = { NoTransition },
+                transitionSpec = { if (compact) Motion.openScreen else Motion.step(forward = true) },
+                popTransitionSpec = { if (compact) Motion.closeScreen else Motion.step(forward = false) },
+                predictivePopTransitionSpec = { edge -> Motion.backGesture(toRight = edge != NavigationEvent.EDGE_RIGHT) },
                 // Navigation keeps an entry while the back stack is the same: read changing values as state in here.
                 entryProvider =
                     entryProvider {
@@ -223,7 +223,10 @@ fun App(
                     },
             )
             presetDrag.dragged?.let { DragLabel(it) }
-            if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro) else overlay()
+            if (!state.showIntro) overlay()
+            AnimatedVisibility(visible = state.showIntro, enter = fadeIn(), exit = Motion.cardOut) {
+                IntroScreen(onDone = viewModel::finishIntro)
+            }
         }
         if (showAutoSetup) {
             AutoSetupDialog(

@@ -51,6 +51,7 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.TentShapeType
+import de.voculupo.historicalcamplayout.app.AnimatedValue
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.rememberPresetNames
@@ -173,20 +174,22 @@ internal fun InventoryPane(
                     )
                 }
             }
-            if (recentPresets.isNotEmpty() && presetFilter.isBlank() && category == PresetCategory.ALL) {
-                Text(
-                    stringResource(Res.string.recently_used),
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    recentPresets.take(4).forEach { preset ->
-                        AssistChip(
-                            onClick = { onPresetSelect(preset.id) },
-                            label = { Text(presetNames.getValue(preset.id)) },
-                            shape = CircleShape,
-                        )
+            AnimatedValue(recentPresets.takeIf { it.isNotEmpty() && presetFilter.isBlank() && category == PresetCategory.ALL }) { recent ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        stringResource(Res.string.recently_used),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        recent.take(4).forEach { preset ->
+                            AssistChip(
+                                onClick = { onPresetSelect(preset.id) },
+                                label = { Text(presetNames.getValue(preset.id)) },
+                                shape = CircleShape,
+                            )
+                        }
                     }
                 }
             }

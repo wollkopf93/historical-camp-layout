@@ -180,7 +180,12 @@ internal fun CompactLayout(
             shiftPressed = false,
         )
 
-        if (state.showStartCard && !tentsOpen && sheet == null) {
+        AnimatedVisibility(
+            visible = state.showStartCard && !tentsOpen && sheet == null,
+            enter = Motion.cardIn,
+            exit = Motion.cardOut,
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             StartCard(
                 state,
                 viewModel,
@@ -194,7 +199,6 @@ internal fun CompactLayout(
                 // Clear of the status row above and the navigation below; scrolls when the keyboard is up.
                 modifier =
                     Modifier
-                        .align(Alignment.Center)
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .imePadding()
@@ -234,16 +238,16 @@ internal fun CompactLayout(
                 onClick = { showWarnings = !showWarnings },
                 modifier = Modifier.align(Alignment.End),
             )
-            if (sheet == null) ToolHint(state, viewModel)
-            AnimatedVisibility(
-                visible = state.warnings.isNotEmpty() && showWarnings && sheet == null,
-                enter = fadeIn() + slideInVertically { -it / 4 },
-                exit = fadeOut(),
+            ToolHint(state, viewModel, visible = sheet == null)
+            AnimatedValue(
+                state.takeIf { it.warnings.isNotEmpty() && showWarnings && sheet == null },
+                enter = Motion.fromTop,
+                exit = Motion.toTop,
                 modifier = Modifier.align(Alignment.End).widthIn(max = 380.dp).zIndex(1f),
-            ) {
+            ) { shown ->
                 WarningsCard(
-                    warnings = state.warnings,
-                    texts = rememberWarningTexts(state),
+                    warnings = shown.warnings,
+                    texts = rememberWarningTexts(shown),
                     maxShown = 6,
                     onClick = { showWarnings = false },
                     onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
@@ -296,15 +300,14 @@ internal fun CompactLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SnackbarHost(snackbar)
-            if (state.project.notes.isNotBlank() && !hasSelection && sheet == null && !tentsOpen && !state.showStartCard) {
-                NotesCard(state.project.notes, actions.onEditCamp, Modifier.fillMaxWidth())
-            }
-            AnimatedVisibility(
-                visible = hasSelection && sheet == null && !tentsOpen,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
-            ) {
-                SelectionCard(state, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
+            val free = sheet == null && !tentsOpen
+            AnimatedValue(
+                state.project.notes.takeIf { it.isNotBlank() && !hasSelection && free && !state.showStartCard },
+                enter = Motion.fromBottom,
+                exit = Motion.toBottom,
+            ) { NotesCard(it, actions.onEditCamp, Modifier.fillMaxWidth()) }
+            AnimatedValue(state.takeIf { hasSelection && free }, enter = Motion.fromBottom, exit = Motion.toBottom) { shown ->
+                SelectionCard(shown, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
             }
             BottomNavigation(
                 planActive = sheet == null && !tentsOpen,

@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.features.properties
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -170,7 +171,7 @@ internal fun StepSailsAndAreas(
     presets: List<TentPreset>,
     onChange: (AutoSetupRequest) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.auto_setup_sails), style = MaterialTheme.typography.titleSmall)
         presets.filter(GeometryEngine::isSunSailPreset).forEach { p ->
             CountRow(presetDisplayName(p), req.sailPresetIds.count { it == p.id }) { add ->
@@ -265,7 +266,7 @@ internal fun StepTents(
     presetsById: Map<String, TentPreset>,
     onChange: (AutoSetupRequest) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val ids = req.tentPresetIds
         val rings = req.tentRings.take(ids.size) + List((ids.size - req.tentRings.size).coerceAtLeast(0)) { null }
         presets.filterNot(GeometryEngine::isSunSailPreset).forEach { p ->

@@ -1,5 +1,11 @@
 package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,38 +140,47 @@ internal fun CampsScreen(
     val newCamp = { onEditCamp("") }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            if (state.camps.isEmpty()) {
-                NoCamps(onNew = newCamp, onImport = viewModel::importFile, modifier = Modifier.align(Alignment.Center))
-            } else if (maxWidth >= WideCampsWidth) {
-                Column(modifier = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            stringResource(Res.string.camps_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            modifier = Modifier.weight(1f),
+            val wide = maxWidth >= WideCampsWidth
+            AnimatedContent(
+                state.camps.isEmpty(),
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                contentAlignment = Alignment.TopCenter,
+            ) { none ->
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    if (none) {
+                        NoCamps(onNew = newCamp, onImport = viewModel::importFile, modifier = Modifier.align(Alignment.Center))
+                    } else if (wide) {
+                        Column(modifier = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    stringResource(Res.string.camps_title),
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = viewModel::importFile) { Text(stringResource(Res.string.import_file)) }
+                                Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
+                            }
+                            Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                                Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                                }
+                                Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                                    CampCalendar(state.camps, today, viewModel::open, listMonth = false)
+                                }
+                            }
+                        }
+                    } else {
+                        PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan)
+                        ExtendedFloatingActionButton(
+                            onClick = newCamp,
+                            icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
+                            text = { Text(stringResource(Res.string.camp_new)) },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                         )
-                        TextButton(onClick = viewModel::importFile) { Text(stringResource(Res.string.import_file)) }
-                        Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
-                    }
-                    Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                        Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                            CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
-                        }
-                        Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                            CampCalendar(state.camps, today, viewModel::open, listMonth = false)
-                        }
                     }
                 }
-            } else {
-                PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan)
-                ExtendedFloatingActionButton(
-                    onClick = newCamp,
-                    icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
-                    text = { Text(stringResource(Res.string.camp_new)) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                )
             }
         }
     }
@@ -231,10 +246,12 @@ private fun PhoneCamps(
         }
         // The space at the end keeps the last row clear of the floating button.
         Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            if (calendar) {
-                CampCalendar(state.camps, today, viewModel::open, listMonth = true)
-            } else {
-                CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+            AnimatedContent(calendar, transitionSpec = { Motion.step(forward = targetState) }) { showCalendar ->
+                if (showCalendar) {
+                    CampCalendar(state.camps, today, viewModel::open, listMonth = true)
+                } else {
+                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                }
             }
         }
     }
@@ -273,8 +290,8 @@ private fun CampList(
     }
     val group: @Composable (List<PlannerProject>, Boolean) -> Unit = { camps, withYear ->
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column {
-                camps.forEachIndexed { i, camp ->
+            AnimatedRows(camps, key = { it.id }) { i, camp ->
+                Column {
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     // A template is there to start camps from; its own plan is edited through the menu, not by accident.
                     val open = { if (camp.template && camp.assets.isNotEmpty()) onNewWithPlan(camp.id) else viewModel.open(camp.id) }
@@ -284,22 +301,32 @@ private fun CampList(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        overview.next?.let { NextCampCard(it, state.presets, today, onOpen = { viewModel.open(it.id) }, menu = { menu(it) }) }
-        overview.years.forEach { (year, camps) ->
-            GroupHeading(year.toString(), camps.size)
-            group(camps, false)
+        AnimatedValue(overview.next) { NextCampCard(it, state.presets, today, onOpen = { viewModel.open(it.id) }, menu = { menu(it) }) }
+        AnimatedValue(overview.years.ifEmpty { null }) { years ->
+            AnimatedRows(years, key = { (year, _) -> year }) { i, (year, camps) ->
+                Column(modifier = Modifier.padding(top = if (i > 0) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GroupHeading(year.toString(), camps.size)
+                    group(camps, false)
+                }
+            }
         }
-        if (overview.undated.isNotEmpty()) {
-            GroupHeading(stringResource(Res.string.camps_undated), overview.undated.size)
-            group(overview.undated, false)
+        AnimatedValue(overview.undated.ifEmpty { null }) { camps ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupHeading(stringResource(Res.string.camps_undated), camps.size)
+                group(camps, false)
+            }
         }
-        if (overview.templates.isNotEmpty()) {
-            GroupHeading(stringResource(Res.string.templates), overview.templates.size)
-            group(overview.templates, false)
+        AnimatedValue(overview.templates.ifEmpty { null }) { templates ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupHeading(stringResource(Res.string.templates), templates.size)
+                group(templates, false)
+            }
         }
-        if (overview.past.isNotEmpty()) {
-            GroupHeading(stringResource(Res.string.camps_past), overview.past.size, open = showPast) { showPast = !showPast }
-            if (showPast) group(overview.past, true)
+        AnimatedValue(overview.past.ifEmpty { null }) { past ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GroupHeading(stringResource(Res.string.camps_past), past.size, open = showPast) { showPast = !showPast }
+                AnimatedVisibility(showPast, enter = Motion.unfold, exit = Motion.fold) { group(past, true) }
+            }
         }
     }
     templateFromId?.let { id ->
@@ -364,7 +391,7 @@ private fun GroupHeading(
             Icon(
                 painterResource(Res.drawable.ic_chevron_right),
                 null,
-                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(if (open) 270f else 90f),
+                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(animateFloatAsState(if (open) 270f else 90f).value),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

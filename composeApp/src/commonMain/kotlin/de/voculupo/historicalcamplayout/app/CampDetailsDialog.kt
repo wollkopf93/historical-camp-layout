@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -221,7 +222,7 @@ private fun StatusChoice(
                 )
             }
         }
-        if (!dated) {
+        AnimatedVisibility(!dated, enter = Motion.unfold, exit = Motion.fold) {
             Text(
                 stringResource(Res.string.camp_status_undated),
                 style = MaterialTheme.typography.bodySmall,

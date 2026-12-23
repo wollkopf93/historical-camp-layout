@@ -1,0 +1,12 @@
+# Compiled ahead of time instead of while the first screen transition runs. The libraries bring only part of
+# what the app uses, so the UI toolkit is listed as a whole too.
+HSPLde/voculupo/historicalcamplayout/**->**(**)**
+Lde/voculupo/historicalcamplayout/**;
+HSPLandroidx/compose/**->**(**)**
+HSPLandroidx/navigation3/**->**(**)**
+HSPLandroidx/navigationevent/**->**(**)**
+HSPLandroidx/lifecycle/**->**(**)**
+HSPLandroidx/collection/**->**(**)**
+HSPLorg/jetbrains/compose/resources/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLkotlin/**->**(**)**

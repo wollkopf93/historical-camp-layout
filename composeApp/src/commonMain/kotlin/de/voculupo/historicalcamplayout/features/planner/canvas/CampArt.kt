@@ -374,8 +374,16 @@ internal fun DrawScope.drawCampfire(
 internal const val GRASS_TILE_PX = 256
 internal const val GRASS_TILE_METERS = 4f
 
-/** Seamless top-down meadow tile, painted once: mottled patches plus thousands of short blades. */
-internal fun grassTexture(): ImageBitmap {
+private val grass by lazy(::paintGrass)
+
+/**
+ * Seamless top-down meadow tile, painted once per app start. The first call takes long enough to stall a screen
+ * transition, so the app makes it early and off the main thread.
+ */
+internal fun grassTexture(): ImageBitmap = grass
+
+/** Mottled patches plus thousands of short blades. */
+private fun paintGrass(): ImageBitmap {
     val n = GRASS_TILE_PX
     val image = ImageBitmap(n, n)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(n.toFloat(), n.toFloat())) {

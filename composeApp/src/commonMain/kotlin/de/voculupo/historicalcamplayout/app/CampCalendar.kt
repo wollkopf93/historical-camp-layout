@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -135,32 +136,40 @@ internal fun CampCalendar(
             }
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
-                Text(
-                    "${monthNames.name(firstOfMonth)} $year",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
-                )
-                Row(modifier = Modifier.padding(bottom = 4.dp)) {
-                    stringArrayResource(Res.array.weekdays).forEach {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
+            AnimatedContent(firstOfMonth, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
+                    Text(
+                        "${monthNames.name(shown)} ${shown.year}",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
+                    )
+                    Row(modifier = Modifier.padding(bottom = 4.dp)) {
+                        stringArrayResource(Res.array.weekdays).forEach {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
-                }
-                CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
+                    CampSchedule.weeks(camps, shown).forEach { week ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Week(week, shown.month.ordinal + 1, today, onOpen, minHeight = if (listMonth) 60.dp else 92.dp)
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Week(week, month, today, onOpen, minHeight = if (listMonth) 60.dp else 92.dp)
+                    Legend()
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Legend()
             }
         }
-        if (listMonth) MonthList(CampSchedule.inMonth(camps, firstOfMonth), onOpen)
+        if (listMonth) {
+            AnimatedContent(firstOfMonth, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MonthList(CampSchedule.inMonth(camps, shown), onOpen)
+                }
+            }
+        }
     }
 }
 
