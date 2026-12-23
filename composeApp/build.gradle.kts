@@ -142,9 +142,11 @@ compose.desktop {
     }
 }
 
-// The monkey UI test runs 150 random steps per seed over a UI with floating, shadowed panels; in the
-// software renderer that takes about a minute here, the coroutine test default, and longer on CI runners.
+// The monkey UI tests run 150 random steps each over a UI with floating, shadowed panels; in the
+// software renderer that can take longer than a minute, the coroutine test default, on CI runners.
 tasks.withType<Test>().configureEach {
+    // Test classes run side by side; half the cores, because rendering and the JVMs need some themselves.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     systemProperty("kotlinx.coroutines.test.default_timeout", "10m")
     // The UI tests look for German texts; without this they depend on the machine's language (CI runners are English).
     systemProperty("user.language", "de")

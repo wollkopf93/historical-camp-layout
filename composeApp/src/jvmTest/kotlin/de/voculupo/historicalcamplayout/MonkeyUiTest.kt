@@ -1,7 +1,9 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.Density
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.canvas.PLANNER_CANVAS_TAG
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
@@ -34,9 +37,12 @@ import kotlin.test.assertTrue
  * Monkey test on the real desktop UI: random clicks on anything clickable (buttons, chips, menu items,
  * dialogs), random text in any text field, random slider values, canvas clicks and drags, and keyboard
  * shortcuts. Any exception from the app fails the test; after every action the state must stay sane.
+ * One class per seed, because Gradle spreads classes, not methods, over its parallel test processes.
  */
 @OptIn(ExperimentalTestApi::class)
-class MonkeyUiTest {
+abstract class MonkeyUiTest(
+    private val seed: Int,
+) {
     private val hasProgress = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
 
     private fun DesktopComposeUiTest.nodes(matcher: SemanticsMatcher): List<SemanticsNodeInteraction> {
@@ -162,15 +168,12 @@ class MonkeyUiTest {
         }
     }
 
-    private fun runMonkey(
-        seed: Int,
-        steps: Int,
-    ): List<String> {
+    private fun runMonkey(): List<String> {
         val problems = mutableListOf<String>()
         val log = mutableListOf<String>()
         val rnd = Random(seed)
         var maxAssets = 0
-        runDesktopComposeUiTest(width = 1600, height = 1000) {
+        runDesktopComposeUiTest(width = 800, height = 500) {
             val vm =
                 PlannerViewModel(InMemoryStorage()).apply {
                     // Every other run starts from a camp, so selection, properties and the editor get used early.
@@ -193,9 +196,11 @@ class MonkeyUiTest {
                         )
                     }
                 }
-            setContent { App(viewModel = vm) }
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(DENSITY)) { App(viewModel = vm) }
+            }
             waitForIdle()
-            for (i in 0 until steps) {
+            for (i in 0 until STEPS) {
                 val t0 = System.currentTimeMillis()
                 val what =
                     try {
@@ -237,13 +242,22 @@ class MonkeyUiTest {
 
     @Test
     fun randomUiFlows_neverCrashAndKeepTheStateSane() {
-        val failures = SEEDS.flatMap { runMonkey(it, STEPS) }
+        val failures = runMonkey()
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
     private companion object {
-        val SEEDS = listOf(1, 2, 3, 4)
+        /** Lays the app out as on 1600 x 1000, but draws a quarter of the pixels: drawing is nearly all this test does. */
+        const val DENSITY = 0.5f
         const val STEPS = 150
         const val SLOW_MS = 3000L
     }
 }
+
+class MonkeyUiSeed1Test : MonkeyUiTest(seed = 1)
+
+class MonkeyUiSeed2Test : MonkeyUiTest(seed = 2)
+
+class MonkeyUiSeed3Test : MonkeyUiTest(seed = 3)
+
+class MonkeyUiSeed4Test : MonkeyUiTest(seed = 4)
