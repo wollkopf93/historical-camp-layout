@@ -1,5 +1,8 @@
 ﻿package de.voculupo.historicalcamplayout.app
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -19,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,12 +45,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
+import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
@@ -73,6 +81,7 @@ import lagerplaner.composeapp.generated.resources.site_tight_title
 import lagerplaner.composeapp.generated.resources.undo
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Clock
 
 /** What the layouts need from the app shell besides the view model: dialogs, theme and PNG export. */
@@ -88,11 +97,14 @@ internal class ShellActions(
     val onOpenApplication: () -> Unit = {},
 )
 
+private val NoTransition = ContentTransform(EnterTransition.None, ExitTransition.None)
+
 /** [overlay] lies over the app, for example for the desktop's update notice; the intro hides it. */
 @Composable
 fun App(
     modifier: Modifier = Modifier,
-    viewModel: PlannerViewModel = viewModel { PlannerViewModel() },
+    viewModel: PlannerViewModel = koinViewModel(),
+    campsViewModel: CampsViewModel = viewModel { CampsViewModel(viewModel.session) },
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -154,6 +166,8 @@ fun App(
             onOpenApplication = { showApplication = true },
         )
 
+    val currentActions by rememberUpdatedState(actions)
+
     MaterialTheme(
         colorScheme = if (darkThemeEnabled) FeldbuchDarkColorScheme else FeldbuchLightColorScheme,
         shapes = FeldbuchShapes,
@@ -175,22 +189,39 @@ fun App(
                     // Not a preview handler: a focused text field must get Delete first (it deletes a character there).
                     .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state.selectedAssetIds.isNotEmpty(), copySuffix) },
         ) {
-            if (state.showCamps) {
-                CampsScreen(
-                    state,
-                    viewModel,
-                    Clock.System.todayIn(TimeZone.currentSystemDefault()),
-                    onEditCamp = { editingCampId = it },
-                    onNewWithPlan = {
-                        planFromId = it
-                        editingCampId = ""
+            val compact by rememberUpdatedState(AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value))
+            NavDisplay(
+                backStack = state.backStack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = viewModel.camps::showOverview,
+                // The screens change at once; only Android's back gesture shows the way back while it is made.
+                transitionSpec = { NoTransition },
+                popTransitionSpec = { NoTransition },
+                // Navigation keeps an entry while the back stack is the same: read changing values as state in here.
+                entryProvider =
+                    entryProvider {
+                        entry<Screen.Camps> {
+                            val camps by campsViewModel.uiState.collectAsStateWithLifecycle(campsViewModel.currentState)
+                            CampsScreen(
+                                camps,
+                                campsViewModel,
+                                Clock.System.todayIn(TimeZone.currentSystemDefault()),
+                                onEditCamp = { editingCampId = it },
+                                onNewWithPlan = {
+                                    planFromId = it
+                                    editingCampId = ""
+                                },
+                            )
+                        }
+                        entry<Screen.Plan> {
+                            if (compact) {
+                                CompactLayout(state, viewModel, presetDrag, currentActions)
+                            } else {
+                                ExpandedLayout(state, viewModel, presetDrag, currentActions, shiftPressed, darkThemeEnabled)
+                            }
+                        }
                     },
-                )
-            } else if (AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value)) {
-                CompactLayout(state, viewModel, presetDrag, actions)
-            } else {
-                ExpandedLayout(state, viewModel, presetDrag, actions, shiftPressed, darkThemeEnabled)
-            }
+            )
             presetDrag.dragged?.let { DragLabel(it) }
             if (state.showIntro) IntroScreen(onDone = viewModel::finishIntro) else overlay()
         }
@@ -228,7 +259,7 @@ fun App(
             CampDetailsDialog(
                 camp = if (id == state.project.id) state.project else state.camps.firstOrNull { it.id == id },
                 onConfirm = {
-                    viewModel.camps.saveDetails(it, planFromId)
+                    campsViewModel.saveDetails(it, planFromId)
                     editingCampId = null
                     planFromId = null
                 },

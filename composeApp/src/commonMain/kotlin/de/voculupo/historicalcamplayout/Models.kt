@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.navigation3.runtime.NavKey
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -261,11 +262,26 @@ data class PlannerProject(
 /** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
 enum class Notice { IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED }
 
+/** The app's screens, as keys for Navigation 3. The overview is always at the bottom, so Back leads there. */
+@Serializable
+sealed interface Screen : NavKey {
+    @Serializable
+    data object Camps : Screen
+
+    @Serializable
+    data object Plan : Screen
+
+    companion object {
+        val CAMPS_ONLY: List<Screen> = listOf(Camps)
+        val WITH_PLAN: List<Screen> = listOf(Camps, Plan)
+    }
+}
+
 data class PlannerUiState(
     /** Every saved camp; the open one may be newer in [project]. */
     val camps: List<PlannerProject> = emptyList(),
-    /** The camp overview instead of the plan. */
-    val showCamps: Boolean = false,
+    /** The screens from the bottom up; the last one shows. */
+    val backStack: List<Screen> = Screen.WITH_PLAN,
     val project: PlannerProject = PlannerProject(),
     val presets: List<TentPreset> = defaultPresets(),
     val selectedAssetIds: Set<String> = emptySet(),
@@ -292,6 +308,9 @@ data class PlannerUiState(
     /** The site got smaller and pushed tents into each other: the app offers to arrange them anew. */
     val siteTooTight: Boolean = false,
 ) {
+    /** The camp overview instead of the plan. */
+    val showCamps: Boolean get() = backStack.last() == Screen.Camps
+
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }
 

@@ -13,17 +13,9 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.OutputStream
 
-/** The one project of versions before the camp overview; see [CampFiles]. */
-private const val PROJECT_FILE = "historical_camp_project.json"
-private const val CAMPS_DIR = "camps"
 private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
-private const val INVENTORY_FILE = "historical_camp_inventory.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
-
-object AndroidContextHolder {
-    var appContext: Context? = null
-}
 
 /**
  * The system file picker. Pickers must be registered before the activity starts, so MainActivity calls
@@ -70,24 +62,16 @@ object AndroidFilePicker {
     }
 }
 
-actual object ProjectStorageProvider {
-    actual fun create(): ProjectStorage = AndroidProjectStorage()
-}
+class AndroidProjectStorage(
+    private val context: Context,
+) : ProjectStorage {
+    private val store = CampStore(context.filesDir)
 
-private class AndroidProjectStorage : ProjectStorage {
-    private fun baseDir(): File? = AndroidContextHolder.appContext?.filesDir
+    override fun saveProject(project: PlannerProject) = store.saveCamp(project)
 
-    private fun camps(): CampFiles? = baseDir()?.let { CampFiles(File(it, CAMPS_DIR), File(it, PROJECT_FILE)) }
+    override fun loadProjects(): List<PlannerProject> = store.loadCamps()
 
-    override fun saveProject(project: PlannerProject) {
-        camps()?.save(project)
-    }
-
-    override fun loadProjects(): List<PlannerProject> = camps()?.load().orEmpty()
-
-    override fun deleteProject(id: String) {
-        camps()?.delete(id)
-    }
+    override fun deleteProject(id: String) = store.deleteCamp(id)
 
     override fun exportProjectFile(
         project: PlannerProject,
@@ -104,11 +88,8 @@ private class AndroidProjectStorage : ProjectStorage {
             val project =
                 runCatching {
                     val text =
-                        AndroidContextHolder.appContext!!
-                            .contentResolver
-                            .openInputStream(
-                                uri,
-                            )!!
+                        context.contentResolver
+                            .openInputStream(uri)!!
                             .bufferedReader()
                             .use { it.readText() }
                     PlannerJson.json.decodeFromString<PlannerProject>(text)
@@ -117,25 +98,15 @@ private class AndroidProjectStorage : ProjectStorage {
         }
     }
 
-    override fun saveInventory(presets: List<TentPreset>) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, INVENTORY_FILE), PlannerJson.json.encodeToString(presets))
-    }
+    override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)
 
-    override fun loadInventory(): List<TentPreset>? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, INVENTORY_FILE)) { PlannerJson.json.decodeFromString<List<TentPreset>>(it) }
-    }
+    override fun loadInventory(): List<TentPreset>? = store.loadTentTypes()
 
-    override fun saveSeenHints(hints: Set<String>) {
-        val dir = baseDir() ?: return
-        SafeFiles.write(File(dir, HINTS_FILE), PlannerJson.json.encodeToString(hints))
-    }
+    override fun saveSeenHints(hints: Set<String>) = SafeFiles.write(hintsFile(), PlannerJson.json.encodeToString(hints))
 
-    override fun loadSeenHints(): Set<String>? {
-        val dir = baseDir() ?: return null
-        return SafeFiles.read(File(dir, HINTS_FILE)) { PlannerJson.json.decodeFromString<Set<String>>(it) }
-    }
+    override fun loadSeenHints(): Set<String>? = SafeFiles.read(hintsFile()) { PlannerJson.json.decodeFromString<Set<String>>(it) }
+
+    private fun hintsFile() = File(context.filesDir, HINTS_FILE)
 
     override fun exportProjectPng(
         image: ImageBitmap,
@@ -153,8 +124,7 @@ private class AndroidProjectStorage : ProjectStorage {
     ) {
         // A failed write (storage full, provider gone) must not crash the app; the user is told and can export again.
         runCatching {
-            AndroidContextHolder.appContext!!
-                .contentResolver
+            context.contentResolver
                 .openOutputStream(uri, "wt")!!
                 .use(body)
         }.onFailure { onFailed() }

@@ -28,6 +28,8 @@ import de.voculupo.historicalcamplayout.app.PlanPickerDialog
 import de.voculupo.historicalcamplayout.app.ShellActions
 import de.voculupo.historicalcamplayout.app.feldbuchTypography
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
+import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
+import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlinx.datetime.LocalDate
 import org.junit.Assume.assumeTrue
@@ -122,9 +124,22 @@ class CampsScreenshots {
                         val state by vm.uiState.collectAsState()
                         val actions = ShellActions({}, {}, {}, {}, {}, onTakePlan = if (camps.size > 1) ({}) else null)
                         when {
-                            state.showCamps -> CampsScreen(state, vm, LocalDate(2026, 12, 21), {})
-                            phone -> CompactLayout(state, vm, drag, actions)
-                            else -> ExpandedLayout(state, vm, drag, actions, false, dark)
+                            state.showCamps -> {
+                                CampsScreen(
+                                    CampsUiState(state.camps, state.presets),
+                                    CampsViewModel(vm.session),
+                                    LocalDate(2026, 12, 21),
+                                    {},
+                                )
+                            }
+
+                            phone -> {
+                                CompactLayout(state, vm, drag, actions)
+                            }
+
+                            else -> {
+                                ExpandedLayout(state, vm, drag, actions, false, dark)
+                            }
                         }
                         if (intro) IntroScreen {}
                         overlay()

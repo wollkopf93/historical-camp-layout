@@ -6,6 +6,7 @@ import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -13,7 +14,7 @@ import kotlin.concurrent.Volatile
 
 /**
  * The camps around the open plan: saving, opening, creating, templates and project files. Shares [uiState] with
- * [PlannerViewModel], which owns the plan and its undo steps: [show] opens another project there and starts its
+ * [CampSession], which owns the plan and its undo steps: [show] opens another project there and starts its
  * undo history over, [editOpen] changes the open one as one undo step.
  */
 class CampLibrary internal constructor(
@@ -59,7 +60,7 @@ class CampLibrary internal constructor(
 
     fun showOverview() {
         saveOpen()
-        uiState.update { it.copy(showCamps = true, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
+        uiState.update { it.copy(backStack = Screen.CAMPS_ONLY, selectedAssetIds = emptySet(), selectedRopeIndex = null) }
     }
 
     fun open(id: String) {
@@ -67,7 +68,7 @@ class CampLibrary internal constructor(
         val state = uiState.value
         // The open camp keeps its undo steps.
         if (id != state.project.id) show(state.camps.firstOrNull { it.id == id } ?: return)
-        uiState.update { it.copy(showCamps = false) }
+        uiState.update { it.copy(backStack = Screen.WITH_PLAN) }
     }
 
     /** Name, place, dates, status and notes of [details]; an empty id creates a camp, with the plan of [planFromId], and opens it. */

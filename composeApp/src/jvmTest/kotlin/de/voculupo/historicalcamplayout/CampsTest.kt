@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlinx.datetime.LocalDate
 import java.util.Locale
@@ -132,6 +133,23 @@ class CampsTest {
         val camp = vm.state.project
         assertTrue(camp.assets.isEmpty())
         assertEquals(listOf("a", "a", may, "wood"), listOf(camp.id, camp.name, camp.startDate, camp.notes))
+    }
+
+    @Test
+    fun theOverviewsViewModelSharesTheCampsWithThePlan() {
+        val storage = storage("a", "b")
+        val planner = PlannerViewModel(storage)
+        val overview = CampsViewModel(planner.session)
+        assertEquals(listOf(Screen.Camps), planner.state.backStack)
+
+        overview.open("a")
+        assertEquals("a", planner.state.project.id)
+        assertEquals(listOf(Screen.Camps, Screen.Plan), planner.state.backStack, "Back leads to the overview")
+
+        planner.camps.showOverview()
+        overview.delete("b")
+        assertEquals(listOf("a"), overview.currentState.camps.map { it.id })
+        assertEquals(listOf(Screen.Camps), planner.state.backStack)
     }
 
     @Test

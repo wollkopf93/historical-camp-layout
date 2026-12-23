@@ -145,13 +145,13 @@ internal fun CompactLayout(
     val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
-    PlatformBackHandler(enabled = true) {
+    // With nothing open here, Back is the navigation's and leads to the overview.
+    PlatformBackHandler(enabled = sheet != null || showWarnings || tentsOpen || hasSelection) {
         when {
             sheet != null -> sheet = null
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
-            hasSelection -> viewModel.setSelection(emptySet())
-            else -> viewModel.camps.showOverview()
+            else -> viewModel.setSelection(emptySet())
         }
     }
 

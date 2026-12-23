@@ -11,6 +11,8 @@ plugins {
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.detekt)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.room3)
 }
 
 kotlin {
@@ -43,6 +45,7 @@ kotlin {
         jvmMain { kotlin.srcDir("src/jvmAndAndroidMain/kotlin") }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.koin.android)
         }
         commonMain.dependencies {
             api(libs.compose.runtime)
@@ -56,6 +59,11 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             // Already on the classpath through Material 3 (date picker).
             api(libs.kotlinx.datetime)
+            implementation(libs.koin.core)
+            implementation(libs.koin.compose.viewmodel)
+            implementation(libs.navigation3.ui)
+            implementation(libs.androidx.room3.runtime)
+            implementation(libs.androidx.sqlite.bundled)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -63,15 +71,25 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.okhttp)
         }
         jvmTest.dependencies {
             implementation(libs.compose.uiTestJunit4)
+            implementation(libs.koin.test)
         }
     }
 }
 
 dependencies {
     ktlintRuleset(libs.compose.rules.ktlint)
+    add("kspAndroid", libs.androidx.room3.compiler)
+    add("kspJvm", libs.androidx.room3.compiler)
+}
+
+room3 {
+    // Checked in: a later version of the database is migrated from, and tested against, these.
+    schemaDirectory("$projectDir/schemas")
 }
 
 detekt {

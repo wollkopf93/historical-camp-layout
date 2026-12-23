@@ -47,10 +47,6 @@ interface ProjectStorage {
     )
 }
 
-expect object ProjectStorageProvider {
-    fun create(): ProjectStorage
-}
-
 object PlannerJson {
     val json =
         Json {

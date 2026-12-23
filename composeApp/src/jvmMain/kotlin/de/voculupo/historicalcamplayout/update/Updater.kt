@@ -38,8 +38,9 @@ internal sealed interface UpdateState {
 internal class Updater(
     private val app: InstalledApp,
     private val scope: CoroutineScope,
-    private val latestRelease: () -> String = { ReleaseDownload.text(LATEST_RELEASE) },
-    private val download: suspend (ReleaseAsset, File, (Float) -> Unit) -> Unit = ReleaseDownload::file,
+    releases: ReleaseDownload,
+    private val latestRelease: suspend () -> String = { releases.text(LATEST_RELEASE) },
+    private val download: suspend (ReleaseAsset, File, (Float) -> Unit) -> Unit = releases::file,
     private val prepare: (InstalledApp, Update, File) -> ProcessBuilder = UpdateInstaller::prepare,
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.None)
@@ -49,8 +50,14 @@ internal class Updater(
     /** Stays silent on any failure: being offline is normal on a camp site. */
     suspend fun check() {
         val update =
-            withContext(Dispatchers.IO) {
-                runCatching { ReleaseCheck.findUpdate(latestRelease(), app.version, app.system) }.getOrNull()
+            try {
+                withContext(Dispatchers.IO) { ReleaseCheck.findUpdate(latestRelease(), app.version, app.system) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught") _: Exception,
+            ) {
+                null
             }
         if (update != null) _state.value = UpdateState.Available(update)
     }
