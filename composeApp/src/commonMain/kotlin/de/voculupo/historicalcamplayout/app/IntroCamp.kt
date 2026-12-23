@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.BlockZone
@@ -23,6 +22,7 @@ import de.voculupo.historicalcamplayout.defaultPresets
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawCampPlan
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawMeasurement
 import de.voculupo.historicalcamplayout.features.planner.canvas.grassTexture
+import de.voculupo.historicalcamplayout.features.planner.canvas.rememberPlanText
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import lagerplaner.composeapp.generated.resources.Res
@@ -45,7 +45,7 @@ internal fun IntroCamp(
     val fireLabel = stringResource(Res.string.area_fire)
     val camp = remember(fireLabel) { exampleCamp(presets, fireLabel) }
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
-    val textMeasurer = rememberTextMeasurer()
+    val planText = rememberPlanText()
     Canvas(modifier.clipToBounds()) {
         val freeWidth = size.width - start.toPx() - END_MARGIN.toPx()
         val scaled =
@@ -61,12 +61,12 @@ internal fun IntroCamp(
             hiddenRopeIndices = emptyMap(),
             origin = origin,
             grassBrush = grassBrush,
-            textMeasurer = textMeasurer,
+            planText = planText,
             selectedAssetIds = setOf(SAIL_ID),
             showNames = false,
         )
         // From the round tent to the Saxon tent next to it.
-        drawMeasurement(scaled.pixelsPerMeter, Vec2(9.45f, 3.4f), Vec2(14.7f, 3.4f), origin, textMeasurer)
+        drawMeasurement(scaled.pixelsPerMeter, Vec2(9.45f, 3.4f), Vec2(14.7f, 3.4f), origin, planText)
     }
 }
 

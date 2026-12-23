@@ -108,16 +108,19 @@ internal val FeldbuchShapes =
         extraLarge = RoundedCornerShape(32.dp),
     )
 
+@Composable
+internal fun interFontFamily(): FontFamily =
+    FontFamily(
+        Font(Res.font.inter_regular, FontWeight.Normal),
+        Font(Res.font.inter_medium, FontWeight.Medium),
+        Font(Res.font.inter_semibold, FontWeight.SemiBold),
+    )
+
 /** Fraunces for headings, Inter for everything else (both SIL OFL, licences in files/licenses). */
 @Composable
 internal fun feldbuchTypography(): Typography {
     val display = FontFamily(Font(Res.font.fraunces_semibold, FontWeight.SemiBold))
-    val body =
-        FontFamily(
-            Font(Res.font.inter_regular, FontWeight.Normal),
-            Font(Res.font.inter_medium, FontWeight.Medium),
-            Font(Res.font.inter_semibold, FontWeight.SemiBold),
-        )
+    val body = interFontFamily()
     val base = Typography()
 
     fun TextStyle.body() = copy(fontFamily = body)

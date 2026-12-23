@@ -28,7 +28,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
@@ -60,7 +59,7 @@ internal fun PlannerCanvas(
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
-    val textMeasurer = rememberTextMeasurer()
+    val planText = rememberPlanText()
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
     val density = LocalDensity.current
     val leftPx = with(density) { leftInset.toPx() }
@@ -149,7 +148,7 @@ internal fun PlannerCanvas(
                 hiddenRopeIndices = state.hiddenRopeIndices,
                 origin = origin,
                 grassBrush = grassBrush,
-                textMeasurer = textMeasurer,
+                planText = planText,
                 selectedAssetIds = state.selectedAssetIds,
                 selectedRopeIndex = state.selectedRopeIndex,
                 hardCollisionAssetIds = state.hardCollisionAssetIds,
@@ -158,8 +157,8 @@ internal fun PlannerCanvas(
             )
             val ppm = state.project.pixelsPerMeter
             state.selectedZone?.let { drawZoneSelection(it, ppm, origin) }
-            state.dragHints?.let { drawDragHints(it, state.project, origin, textMeasurer) }
-            drawMeasurement(state.project.pixelsPerMeter, state.measurementStart, state.measurementEnd, origin, textMeasurer)
+            state.dragHints?.let { drawDragHints(it, state.project, origin, planText) }
+            drawMeasurement(state.project.pixelsPerMeter, state.measurementStart, state.measurementEnd, origin, planText)
             state.pendingBlockZoneStart?.let { drawCircle(ZONE_INK, radius = 6f, center = it.toOffsetPx(ppm, origin)) }
             if (state.measurementEnd == null) {
                 state.measurementStart?.let { drawCircle(MEASURE_INK, radius = 5f, center = it.toOffsetPx(ppm, origin)) }
@@ -172,8 +171,8 @@ internal fun PlannerCanvas(
                 }
             stretch?.let { (a, b) ->
                 when (state.currentTool) {
-                    PlannerToolMode.Measure -> drawMeasurement(ppm, a, b, origin, textMeasurer)
-                    PlannerToolMode.BlockZone -> drawZonePreview(a, b, ppm, origin, textMeasurer)
+                    PlannerToolMode.Measure -> drawMeasurement(ppm, a, b, origin, planText)
+                    PlannerToolMode.BlockZone -> drawZonePreview(a, b, ppm, origin, planText)
                     else -> drawSelectionFrame(a, b, ppm, origin)
                 }
             }

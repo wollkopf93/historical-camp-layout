@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -68,7 +67,7 @@ internal fun DrawScope.drawCampPlan(
     hiddenRopeIndices: Map<String, Set<Int>>,
     origin: Offset,
     grassBrush: Brush,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
     selectedAssetIds: Set<String> = emptySet(),
     selectedRopeIndex: Int? = null,
     hardCollisionAssetIds: Set<String> = emptySet(),
@@ -79,7 +78,7 @@ internal fun DrawScope.drawCampPlan(
     drawGround(grassBrush, ppm, origin)
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
-    project.blockZones.forEach { drawBlockZone(it, ppm, origin, textMeasurer) }
+    project.blockZones.forEach { drawBlockZone(it, ppm, origin, planText) }
     val selectedGroupIds =
         project.assets
             .filter { it.id in selectedAssetIds }
@@ -103,8 +102,8 @@ internal fun DrawScope.drawCampPlan(
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)
     }
-    drawLabels(project, presetsById, presetNames, origin, showNames, selectedAssetIds, selectedGroupIds, textMeasurer)
-    drawParcelDimensionGuides(project, origin, textMeasurer)
+    drawLabels(project, presetsById, presetNames, origin, showNames, selectedAssetIds, selectedGroupIds, planText)
+    drawParcelDimensionGuides(project, origin, planText)
 }
 
 /** Renders the whole plan off-screen in the canvas look, sized to fit every tent and rope. */
@@ -113,6 +112,7 @@ internal fun renderCampPng(
     presets: List<TentPreset>,
     presetNames: Map<String, String>,
     fontFamilyResolver: FontFamily.Resolver,
+    fontFamily: FontFamily,
 ): ImageBitmap {
     // Fixed, not the screen's: on a phone the labels would cover the plan.
     val density = Density(EXPORT_DENSITY)
@@ -128,7 +128,7 @@ internal fun renderCampPng(
             hiddenRopeIndices = SailJoins.hiddenRopeIndices(scaled, presets),
             origin = frame.parcel.topLeft,
             grassBrush = ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)),
-            textMeasurer = TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr),
+            planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
         )
     }
     return image
@@ -150,10 +150,10 @@ private fun DrawScope.drawTag(
     drawText(layout, topLeft = topLeft)
 }
 
-private fun TextMeasurer.measureBold(
+private fun PlanText.measureBold(
     text: String,
     color: Color,
-) = measure(AnnotatedString(text), style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+) = measure(text, style = TextStyle(color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
 
 /** A name plate: where it goes and what is written on it. */
 private class NamePlate(
@@ -175,7 +175,7 @@ private fun DrawScope.drawLabels(
     showNames: Boolean,
     selectedAssetIds: Set<String>,
     selectedGroupIds: Set<String>,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     val ppm = project.pixelsPerMeter
     val plates = mutableListOf<NamePlate>()
@@ -187,10 +187,10 @@ private fun DrawScope.drawLabels(
             val body = Rect(origin.x + box.left * ppm, origin.y + box.top * ppm, origin.x + box.right * ppm, origin.y + box.bottom * ppm)
             val highlighted = asset.id in selectedAssetIds || (asset.groupId != null && asset.groupId in selectedGroupIds)
             if (showNames || highlighted) {
-                namePlate(asset, preset, presetNames.getValue(preset.id), body, highlighted, plates.map { it.rect }, textMeasurer)
+                namePlate(asset, preset, presetNames.getValue(preset.id), body, highlighted, plates.map { it.rect }, planText)
                     ?.let { plates += it }
             } else {
-                drawNumberBadge(number, GeometryEngine.metersToOffset(asset.position, ppm) + origin, body.minDimension, textMeasurer)
+                drawNumberBadge(number, GeometryEngine.metersToOffset(asset.position, ppm) + origin, body.minDimension, planText)
             }
         }
     plates.asReversed().forEach { plate ->
@@ -219,7 +219,7 @@ private fun DrawScope.namePlate(
     body: Rect,
     selected: Boolean,
     taken: List<Rect>,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ): NamePlate? {
     val raw = assetDisplayLabel(asset, presetName).trim()
     if (raw.isEmpty()) return null
@@ -228,8 +228,8 @@ private fun DrawScope.namePlate(
     val ink = if (selected) LABEL_ON_SELECTION else LABEL_INK
 
     fun title(size: TextUnit) =
-        textMeasurer.measure(
-            AnnotatedString(label),
+        planText.measure(
+            label,
             TextStyle(color = ink, fontSize = size, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
         )
@@ -246,7 +246,7 @@ private fun DrawScope.namePlate(
     fun onBody(size: Size) = Offset(body.center.x - size.width / 2f, body.center.y - size.height / 2f)
 
     fun fits(plate: NamePlate) = plate.rect.width <= body.width && plate.rect.height <= body.height
-    val metaLine = textMeasurer.measure(AnnotatedString(meta), TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp), maxLines = 1)
+    val metaLine = planText.measure(meta, TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp), maxLines = 1)
     val full = plate(listOf(title(13.sp), metaLine), Offset(10.dp.toPx(), 5.dp.toPx()), ::onBody)
     if (fits(full) && taken.none { it.overlaps(full.rect) }) return full
     val small = listOf(title(10.sp))
@@ -267,15 +267,15 @@ private fun DrawScope.drawNumberBadge(
     number: Int,
     center: Offset,
     tentPx: Float,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     val full = 12.dp.toPx()
     val radius = (tentPx * 0.4f).coerceIn(6.dp.toPx(), full)
     drawCircle(BADGE_FILL, radius = radius, center = center)
     drawCircle(BADGE_RING, radius = radius, center = center, style = Stroke(1.5.dp.toPx() * radius / full))
     val layout =
-        textMeasurer.measure(
-            AnnotatedString("$number"),
+        planText.measure(
+            "$number",
             style = TextStyle(color = BADGE_RING, fontSize = 12.sp * (radius / full), fontWeight = FontWeight.Bold),
         )
     drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
@@ -394,7 +394,7 @@ private fun DrawScope.drawBlockZone(
     zone: BlockZone,
     pixelsPerMeter: Float,
     origin: Offset,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     if (zone.points.size < 3) return
     val centre =
@@ -412,7 +412,7 @@ private fun DrawScope.drawBlockZone(
         val r = zone.points.maxOf { (it.toOffsetPx(pixelsPerMeter, origin) - centre).getDistance() }
         drawCampfire(centre, r)
         if (zone.label.isNotBlank()) {
-            val layout = textMeasurer.measure(AnnotatedString(zone.label), style = TextStyle(color = Color(0xFFF4EBD0), fontSize = 12.sp))
+            val layout = planText.measure(zone.label, style = TextStyle(color = Color(0xFFF4EBD0), fontSize = 12.sp))
             drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y + r + 2f))
         }
         return
@@ -420,7 +420,7 @@ private fun DrawScope.drawBlockZone(
     drawPath(polygonPath(zone.points, origin, pixelsPerMeter), color = Color(0x66AA0000))
     if (zone.label.isBlank()) return
     val style = TextStyle(color = Color(0xFF3A0E05), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    val layout = textMeasurer.measure(AnnotatedString(zone.label), style = style)
+    val layout = planText.measure(zone.label, style = style)
     drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y - layout.size.height / 2f))
 }
 
@@ -428,7 +428,7 @@ private fun DrawScope.drawBlockZone(
 private fun DrawScope.drawParcelDimensionGuides(
     project: PlannerProject,
     origin: Offset,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     val widthPx = project.parcel.widthMeters * project.pixelsPerMeter
     val heightPx = project.parcel.heightMeters * project.pixelsPerMeter
@@ -436,7 +436,7 @@ private fun DrawScope.drawParcelDimensionGuides(
     val text = Color(0xFF2F261A)
     val plate = Color(0xDDF2EADB)
 
-    val widthLabel = textMeasurer.measureBold("${"%.1f".format(project.parcel.widthMeters)} m", text)
+    val widthLabel = planText.measureBold("${"%.1f".format(project.parcel.widthMeters)} m", text)
     // The width label sits above the guide line; keep it inside the image when the parcel touches the top edge.
     val topY = (origin.y - 20f).coerceAtLeast(widthLabel.size.height + 8f)
     drawLine(guide, Offset(origin.x, topY), Offset(origin.x + widthPx, topY), 2f)
@@ -448,7 +448,7 @@ private fun DrawScope.drawParcelDimensionGuides(
     drawLine(guide, Offset(leftX, origin.y), Offset(leftX, origin.y + heightPx), 2f)
     drawLine(guide, Offset(leftX - 6f, origin.y), Offset(leftX + 6f, origin.y), 2f)
     drawLine(guide, Offset(leftX - 6f, origin.y + heightPx), Offset(leftX + 6f, origin.y + heightPx), 2f)
-    val heightLabel = textMeasurer.measureBold("${"%.1f".format(project.parcel.heightMeters)} m", text)
+    val heightLabel = planText.measureBold("${"%.1f".format(project.parcel.heightMeters)} m", text)
     // Upright beside the guide line, on the side away from the tents.
     val half = heightLabel.size.height / 2f + 3f
     val center = Offset((leftX - half).coerceAtLeast(half), origin.y + heightPx / 2f)
@@ -462,7 +462,7 @@ internal fun DrawScope.drawMeasurement(
     start: Vec2?,
     end: Vec2?,
     origin: Offset,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     if (start == null || end == null) return
     val s = start.toOffsetPx(pixelsPerMeter, origin)
@@ -471,7 +471,7 @@ internal fun DrawScope.drawMeasurement(
     drawCircle(MEASURE_INK, center = s, radius = 5f)
     drawCircle(MEASURE_INK, center = e, radius = 5f)
     val mid = Offset((s.x + e.x) / 2f, (s.y + e.y) / 2f)
-    val label = textMeasurer.measureBold("${"%.2f".format(GeometryEngine.distance(start, end))} m", MEASURE_INK)
+    val label = planText.measureBold("${"%.2f".format(GeometryEngine.distance(start, end))} m", MEASURE_INK)
     drawTag(label, Offset(mid.x - label.size.width / 2f, mid.y - label.size.height - 5f), Color(0xE7EAF4FF))
 }
 
@@ -499,14 +499,14 @@ internal fun DrawScope.drawZonePreview(
     b: Vec2,
     pixelsPerMeter: Float,
     origin: Offset,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     val box = Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
     val topLeft = Vec2(box.left, box.top).toOffsetPx(pixelsPerMeter, origin)
     val size = Size(box.width * pixelsPerMeter, box.height * pixelsPerMeter)
     drawRect(Color(0x66AA0000), topLeft, size)
     drawRect(ZONE_INK, topLeft, size, style = Stroke(2.dp.toPx()))
-    val label = textMeasurer.measureBold("${"%.1f".format(box.width)} × ${"%.1f".format(box.height)} m", Color(0xFF3A0E05))
+    val label = planText.measureBold("${"%.1f".format(box.width)} × ${"%.1f".format(box.height)} m", Color(0xFF3A0E05))
     drawTag(label, Offset(topLeft.x + (size.width - label.size.width) / 2f, topLeft.y - label.size.height - 6f), Color(0xE7F2EADB))
 }
 
@@ -529,7 +529,7 @@ internal fun DrawScope.drawDragHints(
     hints: DragHints,
     project: PlannerProject,
     origin: Offset,
-    textMeasurer: TextMeasurer,
+    planText: PlanText,
 ) {
     val ppm = project.pixelsPerMeter
     val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
@@ -540,5 +540,5 @@ internal fun DrawScope.drawDragHints(
     ) = drawLine(GUIDE_INK, from.toOffsetPx(ppm, origin), to.toOffsetPx(ppm, origin), 1.5.dp.toPx(), pathEffect = dashes)
     hints.guideX?.let { guide(Vec2(it, 0f), Vec2(it, project.parcel.heightMeters)) }
     hints.guideY?.let { guide(Vec2(0f, it), Vec2(project.parcel.widthMeters, it)) }
-    hints.gaps.forEach { drawMeasurement(ppm, it.from, it.to, origin, textMeasurer) }
+    hints.gaps.forEach { drawMeasurement(ppm, it.from, it.to, origin, planText) }
 }

@@ -105,6 +105,7 @@ fun App(
     val presetNames = rememberPresetNames(state.presets)
     val copySuffix = stringResource(Res.string.copy_suffix)
     val fontFamilyResolver = LocalFontFamilyResolver.current
+    val planFont = interFontFamily()
     val rootFocusRequester = remember { FocusRequester() }
     val presetDrag = remember { PresetDrag() }
     var shiftPressed by remember { mutableStateOf(false) }
@@ -142,7 +143,7 @@ fun App(
     val actions =
         ShellActions(
             onExportPng = {
-                viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver))
+                viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont))
             },
             onOpenAutoSetup = {
                 rearrange = false
@@ -160,7 +161,7 @@ fun App(
             onOpenApplication = { showApplication = true },
             onSharePng =
                 if (viewModel.canShare) {
-                    { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver)) }
+                    { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont)) }
                 } else {
                     null
                 },
@@ -268,11 +269,11 @@ fun App(
                 project = state.project,
                 presets = state.presets,
                 onExportPng = { sketch ->
-                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
+                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont))
                 },
                 onSharePng =
                     if (viewModel.canShare) {
-                        { sketch -> viewModel.sharePng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver)) }
+                        { sketch -> viewModel.sharePng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont)) }
                     } else {
                         null
                     },

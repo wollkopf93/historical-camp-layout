@@ -19,10 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
@@ -31,6 +29,7 @@ import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.features.planner.canvas.rememberPlanText
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.BlockKey
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutBlock
@@ -49,7 +48,7 @@ internal fun AutoSetupPreview(
     onChange: (AutoSetupRequest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val planText = rememberPlanText()
     val visitors = stringResource(Res.string.visitors)
     val colors = MaterialTheme.colorScheme
     var dragged by remember { mutableStateOf<LayoutBlock?>(null) }
@@ -120,7 +119,7 @@ internal fun AutoSetupPreview(
                 VisitorSide.RIGHT -> Vec2(parcel.widthMeters, 0f) to Vec2(parcel.widthMeters, parcel.heightMeters)
             }
         drawLine(colors.tertiary, px(a), px(b), strokeWidth = 6f)
-        val label = textMeasurer.measure(AnnotatedString(visitors), TextStyle(color = colors.tertiary, fontSize = 12.sp))
+        val label = planText.measure(visitors, TextStyle(color = colors.tertiary, fontSize = 12.sp))
         val mid = px(Vec2((a.x + b.x) / 2, (a.y + b.y) / 2))
         drawText(
             label,
@@ -135,7 +134,7 @@ internal fun AutoSetupPreview(
             val shift = if (moving != null && zone.id in moving.zoneIds) dragOffset else Offset.Zero
             drawPath(poly(zone.points, shift), Color(0x66AA0000))
             if (zone.label.isNotBlank()) {
-                val t = textMeasurer.measure(AnnotatedString(zone.label), TextStyle(color = colors.onSurface, fontSize = 10.sp))
+                val t = planText.measure(zone.label, TextStyle(color = colors.onSurface, fontSize = 10.sp))
                 val c =
                     px(
                         Vec2(
