@@ -1,0 +1,38 @@
+# Runs the tests and the linters on every push to a branch. Release tags run the tests in release.yml.
+name: Checks
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - docs/**
+      - "**.md"
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # --continue: a lint finding must not hide a failing test.
+      - name: Run ktlint, detekt and the tests
+        run: ./gradlew :composeApp:ktlintCheck :composeApp:detekt :composeApp:jvmTest --continue
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports
+          path: composeApp/build/reports
