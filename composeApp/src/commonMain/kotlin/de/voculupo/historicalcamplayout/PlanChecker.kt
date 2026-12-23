@@ -112,8 +112,17 @@ object PlanChecker {
                 report(IssueKind.ROPE_OUTSIDE_PARCEL, warn, geo)
             }
         }
+        val area = joinedAreas(geometries)
         for (i in geometries.indices) {
             for (j in i + 1 until geometries.size) {
+                // One area of joined sails: nobody walks between the first and the third.
+                if (area[geometries[i].asset.id]?.let { it == area[geometries[j].asset.id] } == true) {
+                    val joined = SailJoins.joinedEdgePairs(geometries[i], geometries[j]).isNotEmpty()
+                    if (!joined && bodiesOverlap(geometries[i], geometries[j])) {
+                        report(IssueKind.SAIL_OVERLAP, warn, geometries[i], geometries[j])
+                    }
+                    continue
+                }
                 checkPair(geometries[i], geometries[j], project.spacing, hiddenRopes)?.let { (kind, wanted, gap) ->
                     val target = if (kind == IssueKind.COLLISION || kind == IssueKind.ROPE_COLLISION) hard else warn
                     report(kind, target, geometries[i], geometries[j], wanted = wanted, gap = gap)
@@ -145,6 +154,21 @@ object PlanChecker {
         return CollisionReport(hard, warn, issues.distinct(), hiddenRopes)
     }
 
+    /** Sails joined edge to edge, directly or through others, by asset id: the same number means the same area. */
+    private fun joinedAreas(geometries: List<AssetGeometry>): Map<String, Int> {
+        val sails = geometries.filter { GeometryEngine.isSunSailPreset(it.preset) }
+        val area = sails.withIndex().associate { (i, sail) -> sail.asset.id to i }.toMutableMap()
+        for (i in sails.indices) {
+            for (j in i + 1 until sails.size) {
+                if (SailJoins.joinedEdgePairs(sails[i], sails[j]).isEmpty()) continue
+                val from = area.getValue(sails[j].asset.id)
+                val to = area.getValue(sails[i].asset.id)
+                area.forEach { (id, number) -> if (number == from) area[id] = to }
+            }
+        }
+        return area
+    }
+
     /** True when a visible rope of [asset] is pegged outside [parcel]. */
     internal fun ropeLeaves(
         asset: PlacedAsset,
@@ -168,8 +192,7 @@ object PlanChecker {
     ): Triple<IssueKind, Float, Float>? {
         val bothSails = GeometryEngine.isSunSailPreset(a.preset) && GeometryEngine.isSunSailPreset(b.preset)
         if (bothSails) {
-            // Sails are meant to be combined: joined edges are fine, overlapping canopies only warn.
-            if (SailJoins.joinedEdgePairs(a, b).isNotEmpty()) return null
+            // Overlapping canopies only warn.
             if (bodiesOverlap(a, b)) return Triple(IssueKind.SAIL_OVERLAP, 0f, 0f)
         } else {
             if (heightOverlaps(a.asset.heightRange, b.asset.heightRange) && bodiesOverlap(a, b)) return Triple(IssueKind.COLLISION, 0f, 0f)

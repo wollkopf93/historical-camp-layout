@@ -141,15 +141,14 @@ class OnboardingUiTest {
 
     @Test
     fun everyAutoSetupStepStartsAtTheTop() {
-        runDesktopComposeUiTest(width = 1280, height = 900) {
+        runDesktopComposeUiTest(width = 900, height = 900) {
             val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) })
             setContent { App(viewModel = vm) }
             onNodeWithText("Auto setup camp").performClick()
-            onNodeWithText("Next").performClick()
-            onAllNodesWithText("Sun sail 3x3 (lean-to)").onLast().performScrollTo()
-            onNodeWithText("Next").performClick()
-            // The tent list behind the dialog has the same names.
-            onAllNodesWithText("Saxon tent 2x4").onLast().assertIsDisplayed()
+            onNodeWithText("All tent types").performScrollTo().performClick()
+            onAllNodesWithText("Saxon tent 4x6").onLast().performScrollTo()
+            onNodeWithText("Done").performClick()
+            onNodeWithText("Which tents are coming?").assertIsDisplayed()
         }
     }
 

@@ -18,15 +18,15 @@ import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
-import lagerplaner.composeapp.generated.resources.auto_setup_generate
+import lagerplaner.composeapp.generated.resources.area_needed
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.edit_tent_type
 import lagerplaner.composeapp.generated.resources.next
-import lagerplaner.composeapp.generated.resources.required_area
 import lagerplaner.composeapp.generated.resources.rope_remove
 import lagerplaner.composeapp.generated.resources.rope_slope_apply
 import lagerplaner.composeapp.generated.resources.rope_slope_height
+import lagerplaner.composeapp.generated.resources.size_unknown
 import lagerplaner.composeapp.generated.resources.spacing_tent_sail
 import lagerplaner.composeapp.generated.resources.spacing_tent_sail_max
 import lagerplaner.composeapp.generated.resources.spacing_tent_tent
@@ -110,16 +110,18 @@ class SpacingAndTentTypeUiTest {
     private val camp =
         AutoSetupRequest(Parcel(60f, 50f), listOf("round_4", "round_4", "saxon_2x4"), listOf("sun_sail_6x6_flat"), VisitorSide.BOTTOM)
 
-    private fun DesktopComposeUiTest.toLastStep() = repeat(3) { click(Res.string.next) }
+    /** Takes the draft over and waits until the dialog is gone. */
+    private fun DesktopComposeUiTest.applySetup() {
+        click(Res.string.take_over)
+        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.take_over)).fetchSemanticsNodes().isEmpty() }
+    }
 
     @Test
-    fun autoSetup_spacingFieldsInLastStep_reachTheProject() =
+    fun autoSetup_spacingFields_reachTheProject() =
         runApp(setup = { autoSetup(camp) }) { vm ->
             click(Res.string.auto_setup_short)
-            toLastStep()
             field(Res.string.spacing_tent_sail).performTextReplacement("0,5")
-            click(Res.string.auto_setup_generate)
-            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.auto_setup_generate)).fetchSemanticsNodes().isEmpty() }
+            applySetup()
             assertEquals(0.5f, vm.spacing().tentToSail)
             assertEquals(
                 0.5f,
@@ -129,24 +131,13 @@ class SpacingAndTentTypeUiTest {
         }
 
     @Test
-    fun autoSetup_requiredArea_shrinksTheParcelAndEverythingFits() =
+    fun autoSetup_unknownSize_takesTheSmallestSiteOnWhichEverythingFits() =
         runApp(setup = { autoSetup(camp) }) { vm ->
             click(Res.string.auto_setup_short)
-            click(Res.string.required_area)
-            // The search runs off the main thread; the dialog's width field changes when it is done.
-            waitUntil(timeoutMillis = 30_000) {
-                onAllNodes(hasSetTextAction() and hasText(text(Res.string.width_m)))
-                    .fetchSemanticsNodes()
-                    .any { n ->
-                        n.config
-                            .getOrNull(SemanticsProperties.EditableText)
-                            ?.text
-                            .let { it != null && it != "60.0" }
-                    }
-            }
-            toLastStep()
-            click(Res.string.auto_setup_generate)
-            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.auto_setup_generate)).fetchSemanticsNodes().isEmpty() }
+            click(Res.string.size_unknown)
+            // The search runs off the main thread.
+            waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.area_needed)).fetchSemanticsNodes().isNotEmpty() }
+            applySetup()
             val project = vm.uiState.value.project
             assertTrue(project.parcel.widthMeters * project.parcel.heightMeters < 60f * 50f, "parcel ${project.parcel} did not shrink")
             assertEquals(4, project.assets.size, "every tent and the sail fit on ${project.parcel}")

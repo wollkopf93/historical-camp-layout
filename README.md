@@ -33,14 +33,19 @@ Every camp of the season, as a list and a calendar, with place, dates and notes.
 
 ### Auto setup
 
-Four steps from an empty plot to a finished camp, with a preview that updates live.
+Three steps from an empty plot to a finished camp, with a preview that updates live.
 
 ![Desktop: auto setup, choosing the arrangement with live preview](docs/screenshots/desktop-auto-setup.png)
 
-1. **Space:** plot size and visitor side. Size not known yet? The app finds the smallest area that fits.
-2. **Sails and areas:** sun sails, fire pit, combat area, lanes and other open areas.
-3. **Tents:** which ones, and in which order. The first gets the place of honour, back centre.
-4. **Arrangement:** U-shape, horseshoe, full or half circle, along the edges or spread evenly, with the walkway width you want.
+1. **Tents:** which ones, and what else: sun sails, fire pit, combat area, lanes. The types you use most come first.
+2. **Site:** size and visitor side. Size not known yet? The app finds the smallest area that fits.
+3. **Suggestion:** the best arrangements for your site to choose from: U-shape, horseshoe, full or half circle, along the
+   edges or spread evenly. Walkway width, gaps and the order of the tents are under the details.
+
+On a desktop all of it is on one page.
+
+Combine sun sails into one big roof: side by side, one behind the other or four as a block. A tap on a seam opens or closes
+it. Joined sails keep a gap for the poles in their loops, and guy ropes at both ends of the seam.
 
 Drag sun sails and open areas to another spot right in the preview. If not everything fits, walkways shrink step by step
 and the lowest-priority tents are left out, and it tells you which ones.

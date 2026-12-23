@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Rect
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SailCloth
+import de.voculupo.historicalcamplayout.SailLayout
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
@@ -56,8 +58,9 @@ internal object RingBuilder {
         lockedSail: Pair<PlacedAsset, TentPreset>? = null,
         fire: Pair<Int, Float>? = null,
         ground: Ground = Ground.ENDLESS,
+        sailLayout: SailLayout = SailLayout.DEEP,
     ): Block {
-        val sailRow = lockedSail?.let(::listOf) ?: placeSailsInRow(sails)
+        val sailRow = lockedSail?.let(::listOf) ?: placeSails(sails, sailLayout)
         val fireSpot = fire?.let { (area, radius) -> BlockFire(area, fireInFront(sailRow, radius), radius) }
         // A closed ring goes around sail and fire together; everything else opens toward the fire.
         val shift =
@@ -116,15 +119,19 @@ internal object RingBuilder {
         return best?.first.orEmpty()
     }
 
-    /** Sails edge to edge in a row so joined sails lace together (shared edges hide their ropes). */
-    private fun placeSailsInRow(sails: List<TentPreset>): List<Pair<PlacedAsset, TentPreset>> {
-        val sailBoxes = sails.map { bounds(GeometryEngine.assetWorldOutline(place(it, Vec2(0f, 0f)), it)) }
-        var x = -sailBoxes.sumOf { it.width.toDouble() }.toFloat() / 2f
-        return sails.mapIndexed { i, preset ->
-            val b = sailBoxes[i]
-            val asset = place(preset, Vec2(x - b.left, -(b.top + b.bottom) / 2f))
-            x += b.width
-            asset to preset
+    /** Sails edge to edge, so joined ones lace together (shared edges hide their ropes). */
+    private fun placeSails(
+        sails: List<TentPreset>,
+        layout: SailLayout,
+    ): List<Pair<PlacedAsset, TentPreset>> {
+        if (sails.size == 1) {
+            val b = bounds(GeometryEngine.assetWorldOutline(place(sails[0], Vec2(0f, 0f)), sails[0]))
+            return listOf(place(sails[0], Vec2(-(b.left + b.right) / 2f, -(b.top + b.bottom) / 2f)) to sails[0])
+        }
+        return SailCloth.arrange(sails, layout).map { piece ->
+            val rotation = if (piece.turned) 90f else 0f
+            val b = bounds(GeometryEngine.assetWorldOutline(place(piece.preset, Vec2(0f, 0f), rotation), piece.preset))
+            place(piece.preset, Vec2(piece.box.left - b.left, piece.box.top - b.top), rotation) to piece.preset
         }
     }
 

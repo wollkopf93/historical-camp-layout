@@ -10,6 +10,7 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SailCloth
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
@@ -148,14 +149,15 @@ internal class DraftBuilder(
             req.sailPresetIds
                 .mapIndexedNotNull { i, id -> presetsById[id]?.let { it to lockedSails.getOrNull(i) } }
                 .filter { (preset, _) -> GeometryEngine.isSunSailPreset(preset) }
-        val free = wanted.filter { it.second == null }.map { it.first }
         val groups =
-            if (req.joinSails) {
-                listOf(SailGroup(free)).filter { it.sails.isNotEmpty() } +
-                    wanted.mapNotNull { (p, locked) -> locked?.let { SailGroup(emptyList(), it to p) } }
-            } else {
-                wanted.map { (p, locked) -> if (locked == null) SailGroup(listOf(p)) else SailGroup(emptyList(), locked to p) }
-            }.ifEmpty { listOf(SailGroup(emptyList())) }
+            SailCloth
+                .groups(wanted.map { it.first }, req.joinSails, req.sailCuts)
+                .flatMap { group ->
+                    // A locked sail stays where it is, so it cannot be laced to the others.
+                    val (free, locked) = group.map(wanted::get).partition { it.second == null }
+                    listOfNotNull(free.takeIf { it.isNotEmpty() }?.let { sails -> SailGroup(sails.map { it.first }) }) +
+                        locked.map { (p, asset) -> SailGroup(emptyList(), asset!! to p) }
+                }.ifEmpty { listOf(SailGroup(emptyList())) }
         val members = if (parcelWide) List(groups.size) { emptyList() } else RingBuilder.assignRings(tents, req.tentRings, groups.size)
         val fires = if (fireFirst) req.freeAreas.withIndex().filter { isFire(it.value) && it.value.position == null } else emptyList()
         return groups.mapIndexed { r, group ->
@@ -180,6 +182,7 @@ internal class DraftBuilder(
                         pin == null -> roomBeside(groups.size)
                         else -> groundAround(pin)
                     },
+                sailLayout = req.sailLayout,
             )
         }
     }

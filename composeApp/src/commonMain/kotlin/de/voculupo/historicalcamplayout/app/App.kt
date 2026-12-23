@@ -265,6 +265,7 @@ fun App(
                 },
                 onDismiss = { showAutoSetup = false },
                 rearrange = rearrange,
+                camps = state.camps,
             )
         }
         if (showSpacing) {

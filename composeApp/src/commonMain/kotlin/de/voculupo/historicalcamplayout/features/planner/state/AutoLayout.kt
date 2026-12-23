@@ -11,6 +11,7 @@ import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SailCloth
 import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
@@ -86,12 +87,7 @@ internal object AutoLayout {
     ): AutoLayoutResult {
         val job = Job(req, presetsById, obstacleZones, obstacleAssets, checkActive, newId)
         val result = job.draft()
-        val ropes = PlannerProject(parcel = req.parcel, assets = result.assets + job.kept)
-        val hidden = SailJoins.hiddenRopeIndices(ropes, presetsById.values.toList())
-        return result.copy(
-            kept = job.kept,
-            ropesOutside = result.assets.count { PlanChecker.ropeLeaves(it, req.parcel, hidden[it.id].orEmpty()) },
-        )
+        return result.copy(kept = job.kept, ropesOutside = job.ropesOutside(result))
     }
 
     /** One request with everything it is planned around. */
@@ -172,8 +168,17 @@ internal object AutoLayout {
         /** Whether everything fits with the user's own gaps and all ropes inside. */
         fun fitsAsWanted() =
             fireOrders.any {
-                attempt(req.spacing, ropesInside = true, fireFirst = it, bend = true, maxSkipped = 0) != null
+                val draft = attempt(req.spacing, ropesInside = true, fireFirst = it, bend = true, maxSkipped = 0)
+                // Tents only get spots with their ropes inside, but the sails in the middle are placed without asking.
+                draft != null && ropesOutside(draft) == 0
             }
+
+        /** Tents and sails of [result] with a rope beyond the parcel edge. */
+        fun ropesOutside(result: AutoLayoutResult): Int {
+            val camp = PlannerProject(parcel = req.parcel, assets = result.assets + kept)
+            val hidden = SailJoins.hiddenRopeIndices(camp, presetsById.values.toList())
+            return result.assets.count { PlanChecker.ropeLeaves(it, req.parcel, hidden[it.id].orEmpty()) }
+        }
 
         fun draft(): AutoLayoutResult {
             // The chosen walkway is the user's call: only narrow it when that fits more tents.
@@ -334,13 +339,12 @@ internal object AutoLayout {
         return Parcel(w, h)
     }
 
-    /** Rings the request produces: one per sail (or one for joined sails); at least one. */
+    /** Rings the request produces: one per sail or joined group of sails; at least one. */
     fun ringCount(
         req: AutoSetupRequest,
         presetsById: Map<String, TentPreset>,
     ): Int {
-        val sails = req.sailPresetIds.count { id -> presetsById[id]?.let(GeometryEngine::isSunSailPreset) == true }
-        val sailRings = if (req.joinSails) minOf(sails, 1) else sails
-        return max(1, sailRings)
+        val sails = req.sailPresetIds.mapNotNull { presetsById[it]?.takeIf(GeometryEngine::isSunSailPreset) }
+        return max(1, SailCloth.groups(sails, req.joinSails, req.sailCuts).size)
     }
 }

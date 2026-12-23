@@ -37,6 +37,7 @@ import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.SailJoins
+import de.voculupo.historicalcamplayout.SeamPole
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.assetDisplayLabel
@@ -52,6 +53,8 @@ private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
 internal val MEASURE_INK = Color(0xFF0F4C81)
+private val SEAM_LOOP = Color(0xFFF1E3BE)
+private val SEAM_POLE = Color(0xFF3B2A1A)
 private val LABEL_INK = Color(0xFF1F231D)
 private val LABEL_PLATE = Color(0xE6EFEBDD)
 private val LABEL_ON_SELECTION = Color(0xFF1B1405)
@@ -102,8 +105,25 @@ internal fun DrawScope.drawCampPlan(
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)
     }
+    drawSeamPoles(SailJoins.poles(project.assets, presetsById), ppm) { it.toOffsetPx(ppm, origin) }
     drawLabels(project, presetsById, presetNames, origin, showNames, selectedAssetIds, selectedGroupIds, planText)
     drawParcelDimensionGuides(project, origin, planText)
+}
+
+/** Poles between joined sails, with the loops of both hanging over them. */
+internal fun DrawScope.drawSeamPoles(
+    poles: List<SeamPole>,
+    pixelsPerMeter: Float,
+    alpha: Float = 1f,
+    toPx: (Vec2) -> Offset,
+) {
+    val reach = SailJoins.GAP_METERS * 1.5f
+    poles.forEach { (at, across) ->
+        val from = toPx(Vec2(at.x - across.x * reach, at.y - across.y * reach))
+        val to = toPx(Vec2(at.x + across.x * reach, at.y + across.y * reach))
+        drawLine(SEAM_LOOP, from, to, strokeWidth = (0.16f * pixelsPerMeter).coerceAtLeast(2f), alpha = alpha)
+        drawCircle(SEAM_POLE, radius = (0.05f * pixelsPerMeter).coerceAtLeast(1.5f), center = toPx(at), alpha = alpha)
+    }
 }
 
 /** Renders the whole plan off-screen in the canvas look, sized to fit every tent and rope. */

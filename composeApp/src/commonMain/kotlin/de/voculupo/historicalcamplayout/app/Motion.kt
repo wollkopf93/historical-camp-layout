@@ -4,8 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,9 +23,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.IntOffset
 
 /**
@@ -74,6 +83,12 @@ internal object Motion {
     val toTop: ExitTransition = fadeOut() + slideOutVertically { -it / 2 }
     val fromBottom: EnterTransition = fadeIn() + slideInVertically { it / 2 }
     val toBottom: ExitTransition = fadeOut() + slideOutVertically { it / 2 }
+
+    /** A number that goes [up] pushes the old one out at the top, one that goes down at the bottom. */
+    fun count(up: Boolean): ContentTransform {
+        val sign = if (up) 1 else -1
+        return (slideInVertically { sign * it / 2 } + fadeIn()) togetherWith (slideOutVertically { -sign * it / 2 } + fadeOut())
+    }
 
     /** Parts of a list or form: what follows makes room and closes up again. */
     val unfold: EnterTransition = fadeIn() + expandVertically()
@@ -151,4 +166,23 @@ internal fun <T> AnimatedRows(
             }
         }
     }
+}
+
+/** A short bounce up to [size] whenever [value] changes and [on] says it is worth one, such as a tile that gets chosen. */
+@Composable
+internal fun <T> Modifier.bounce(
+    value: T,
+    size: Float = 1.05f,
+    on: (before: T, now: T) -> Boolean,
+): Modifier {
+    val scale = remember { Animatable(1f) }
+    val isWorthIt by rememberUpdatedState(on)
+    var before by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        val worthIt = isWorthIt(before, value)
+        before = value
+        if (worthIt) scale.animateTo(size, tween(110))
+        scale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy))
+    }
+    return scale(scale.value)
 }

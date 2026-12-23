@@ -34,7 +34,6 @@ import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.camps_calendar
-import lagerplaner.composeapp.generated.resources.step_arrange
 import org.jetbrains.compose.resources.getString
 import org.junit.Assume.assumeTrue
 import java.io.File
@@ -103,9 +102,6 @@ class ReadmeScreenshots {
     fun desktopAutoSetup() =
         shoot("desktop-auto-setup") {
             onNodeWithText(runBlocking { getString(Res.string.auto_setup_short) }).performClick()
-            waitForIdle()
-            // The last step shows what the setup can do: arrangements, walkway width and the live preview.
-            onNodeWithText(runBlocking { getString(Res.string.step_arrange) }, substring = true).performClick()
             waitForIdle()
             // The preview is computed off the main thread.
             Thread.sleep(PREVIEW_WAIT_MS)

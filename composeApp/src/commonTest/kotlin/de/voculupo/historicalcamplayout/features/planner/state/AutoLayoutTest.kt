@@ -13,9 +13,12 @@ import de.voculupo.historicalcamplayout.PlannerJson
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SailCloth
 import de.voculupo.historicalcamplayout.SailJoins
+import de.voculupo.historicalcamplayout.SailLayout
 import de.voculupo.historicalcamplayout.SpacingOverride
 import de.voculupo.historicalcamplayout.SpacingRules
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.defaultPresets
@@ -126,6 +129,76 @@ class AutoLayoutTest {
         assertEquals(1, assets.map { it.groupId }.distinct().size)
         val (a, b) = assets.filter(::isSail)
         assertTrue(SailJoins.areJoinedByEdge(a, presetsById.getValue(a.presetId), b, presetsById.getValue(b.presetId)))
+    }
+
+    /** Every two flat sails, whatever their sizes: laced along an edge, no rope left under the neighbour's cloth. */
+    @Test
+    fun flatSailsOfAnySizesJoin() {
+        val flat = presets.filter { isSunSail(it) && SailCloth.isJoinable(it) }
+        assertEquals(9, flat.size)
+        SailLayout.entries.filter { it != SailLayout.BLOCK }.forEach { layout ->
+            flat.forEachIndexed { i, first ->
+                flat.drop(i).forEach { second -> assertJoined(listOf(first.id, second.id), layout) }
+            }
+        }
+        assertJoined(List(4) { "sun_sail_4x4_flat" }, SailLayout.BLOCK)
+        assertJoined(listOf("sun_sail_3x3_flat", "sun_sail_6x2_flat", "sun_sail_6x6_flat"), SailLayout.ROW)
+    }
+
+    private fun isSunSail(preset: TentPreset) = GeometryEngine.isSunSailPreset(preset)
+
+    private fun assertJoined(
+        ids: List<String>,
+        layout: SailLayout,
+    ) {
+        val req = AutoSetupRequest(parcel, listOf("saxon_4x6", "round_5"), ids, VisitorSide.BOTTOM, joinSails = true, sailLayout = layout)
+        val assets = generate(req.copy(optimize = false))
+        val name = "$ids $layout"
+        assertEquals(ids.size + 2, assets.size, name)
+        assertEquals(1, assets.map { it.groupId }.distinct().size, name)
+        val sails = assets.filter(::isSail)
+
+        fun preset(a: PlacedAsset) = presetsById.getValue(a.presetId)
+        sails.forEach { a -> assertTrue(sails.any { b -> a != b && SailJoins.areJoinedByEdge(a, preset(a), b, preset(b)) }, name) }
+        val hidden = SailJoins.hiddenRopeIndices(PlannerProject(parcel = parcel, assets = sails), presets)
+        sails.forEach { a ->
+            GeometryEngine.visibleRopeSegments(a, hidden[a.id].orEmpty()).forEach { (_, rope) ->
+                val nearPeg = Vec2(rope.start.x * 0.3f + rope.end.x * 0.7f, rope.start.y * 0.3f + rope.end.y * 0.7f)
+                val under = sails.any { b -> b != a && Polygons.pointInPolygon(nearPeg, GeometryEngine.assetWorldOutline(b, preset(b))) }
+                assertTrue(!under, "$name: rope under the neighbour")
+            }
+        }
+    }
+
+    @Test
+    fun openSeamMakesTwoRings() {
+        val ids = listOf("sun_sail_4x4_flat", "sun_sail_6x6_flat", "sun_sail_6x2_flat")
+        val req = AutoSetupRequest(parcel, List(4) { "saxon_2x4" }, ids, VisitorSide.BOTTOM, joinSails = true, sailCuts = listOf(1))
+        assertEquals(2, AutoLayout.ringCount(req, presetsById))
+        val rings = generate(req).groupBy { it.groupId }.values.map { ring -> ring.filter(::isSail).map { it.presetId }.toSet() }
+        assertEquals(setOf(setOf("sun_sail_6x6_flat", "sun_sail_6x2_flat"), setOf("sun_sail_4x4_flat")), rings.toSet())
+    }
+
+    @Test
+    fun neededAreaHasRoomForTheSailsRopes() {
+        val sail = "sun_sail_6x6_flat"
+        val camps = listOf(emptyList<String>() to listOf(sail), listOf("saxon_4x6") to listOf(sail, sail), mixedTents to listOf(sail))
+        camps.forEach { (tents, sails) ->
+            val req = AutoSetupRequest(Parcel(25f, 15f), tents, sails, VisitorSide.BOTTOM, joinSails = true)
+            val needed = AutoLayout.requiredParcel(req, presetsById)!!
+            var n = 0
+            val result = AutoLayout.generate(req.copy(parcel = needed), presetsById) { "$it${n++}" }
+            assertEquals(0, result.ropesOutside, "$tents $sails on $needed")
+            assertEquals(emptyList(), result.skipped)
+        }
+    }
+
+    @Test
+    fun diamondsStandAlone() {
+        val ids = listOf("sun_sail_6x6_flat", "sun_sail_6x6_diamond", "sun_sail_6x2_flat")
+        val req = AutoSetupRequest(parcel, List(4) { "saxon_2x4" }, ids, VisitorSide.BOTTOM, joinSails = true)
+        assertEquals(2, AutoLayout.ringCount(req, presetsById))
+        assertEquals(2, generate(req).map { it.groupId }.distinct().size)
     }
 
     @Test

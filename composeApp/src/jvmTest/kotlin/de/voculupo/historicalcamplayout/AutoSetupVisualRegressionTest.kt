@@ -2,39 +2,119 @@ package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlin.test.Test
 
-/** The four steps of the auto setup. See [VisualRegression]. */
+/** The auto setup: its steps and pages on phones, all at once on desktops. See [VisualRegression]. */
 @OptIn(ExperimentalTestApi::class)
 class AutoSetupVisualRegressionTest : VisualRegression() {
-    private fun DesktopComposeUiTest.openAutoSetup(step: Int) {
+    private fun DesktopComposeUiTest.toPlace() {
         press("Aufbau")
-        repeat(step) { press("Weiter") }
-        waitForText("Alles passt.")
-        if (step == 3) waitForText("Vorschläge für deinen Platz")
+        press("Weiter mit", substring = true)
+        waitForText("Vorschläge ansehen")
     }
 
-    @Test
-    fun desktopAutoSetupPlace() = desktop("auto-setup-1-place") { openAutoSetup(0) }
+    private fun DesktopComposeUiTest.toResult() {
+        toPlace()
+        press("Vorschläge ansehen")
+        waitForText("Vorschläge für deinen Platz")
+        waitForText("Alles passt.")
+    }
+
+    /** By the row's heading; it is below the fold on phones. */
+    private fun DesktopComposeUiTest.open(row: String) {
+        press("Aufbau")
+        onNodeWithText(row).performScrollTo()
+        press(row)
+    }
+
+    /** Two pairs that fit and one diamond, which stands alone. */
+    private fun manySails(): PlannerViewModel =
+        camp().apply {
+            val request = uiState.value.project.autoSetup!!
+            val sails = listOf("sun_sail_6x6_flat", "sun_sail_4x6", "sun_sail_4x4_flat", "sun_sail_4x4_diamond")
+            autoSetup(request.copy(parcel = Parcel(45f, 40f), sailPresetIds = sails, joinSails = true))
+        }
 
     @Test
-    fun desktopAutoSetupSails() = desktop("auto-setup-2-sails") { openAutoSetup(1) }
+    fun desktopAutoSetup() =
+        desktop("auto-setup") {
+            press("Aufbau")
+            waitForText("Vorschläge für deinen Platz")
+            waitForText("Alles passt.")
+        }
 
     @Test
-    fun desktopAutoSetupTents() = desktop("auto-setup-3-tents") { openAutoSetup(2) }
+    fun desktopAutoSetupEmpty() = desktop("auto-setup-empty", planner()) { press("Aufbau") }
 
     @Test
-    fun desktopAutoSetupArrange() = desktop("auto-setup-4-arrange") { openAutoSetup(3) }
+    fun desktopAutoSetupSails() =
+        desktop("auto-setup-sails", manySails()) {
+            press("Aufbau")
+            press("Segel · 4")
+            press("Segel kombinieren")
+            waitForText("Vorschläge für deinen Platz")
+        }
 
     @Test
-    fun phoneAutoSetupPlace() = phone("auto-setup-1-place") { openAutoSetup(0) }
+    fun phoneAutoSetupTents() = phone("auto-setup-1-tents") { press("Aufbau") }
 
     @Test
-    fun phoneAutoSetupSails() = phone("auto-setup-2-sails") { openAutoSetup(1) }
+    fun phoneAutoSetupPlace() =
+        phone("auto-setup-2-place") {
+            toPlace()
+            waitForDraft()
+        }
 
     @Test
-    fun phoneAutoSetupTents() = phone("auto-setup-3-tents") { openAutoSetup(2) }
+    fun phoneAutoSetupUnknownSize() =
+        phone("auto-setup-2-place-unknown") {
+            toPlace()
+            press("Noch unbekannt")
+            waitForText("Mindestens nötig")
+            waitForDraft()
+        }
 
     @Test
-    fun phoneAutoSetupArrange() = phone("auto-setup-4-arrange") { openAutoSetup(3) }
+    fun phoneAutoSetupResult() = phone("auto-setup-3-result") { toResult() }
+
+    @Test
+    fun phoneAutoSetupDetails() =
+        phone("auto-setup-details") {
+            toResult()
+            press("Feinheiten")
+        }
+
+    @Test
+    fun phoneAutoSetupAllTents() =
+        phone("auto-setup-all-tents") {
+            open("Alle Zelttypen")
+        }
+
+    @Test
+    fun phoneAutoSetupAreas() = phone("auto-setup-areas") { open("Weitere Flächen") }
+
+    @Test
+    fun phoneAutoSetupAllSails() = phone("auto-setup-all-sails", manySails()) { open("Alle Sonnensegel") }
+
+    @Test
+    fun phoneAutoSetupSails() =
+        phone("auto-setup-sails", manySails()) {
+            open("Segel kombinieren")
+        }
+
+    @Test
+    fun phoneAutoSetupSailsApart() =
+        phone("auto-setup-sails-apart", manySails()) {
+            open("Segel kombinieren")
+            pressIcon("Segel 2 und 3 trennen")
+        }
+
+    /** The plan in the place step has no text of its own to wait for. */
+    private fun DesktopComposeUiTest.waitForDraft() {
+        Thread.sleep(3000)
+        settle()
+    }
 }

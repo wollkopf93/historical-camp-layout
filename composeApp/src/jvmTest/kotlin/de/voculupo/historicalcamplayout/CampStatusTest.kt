@@ -119,9 +119,8 @@ class CampStatusTest {
             vm.updateParcel(12f, 30f)
             onNodeWithText("Arrange anew").performClick()
             onNodeWithText("Too tight for this plan").assertDoesNotExist()
-            onNode(hasSetTextAction() and hasText("12.0")).assertIsDisplayed()
-            repeat(3) { onNodeWithText("Next").performClick() }
-            onNodeWithText("Nothing chosen yet", substring = true).assertDoesNotExist()
+            onNode(hasSetTextAction() and hasText("12")).assertIsDisplayed()
+            onNodeWithText("Pick a tent").assertDoesNotExist()
         }
     }
 
@@ -138,8 +137,7 @@ class CampStatusTest {
             setContent { App(viewModel = vm) }
             vm.updateParcel(8f, 30f)
             onNodeWithText("Arrange anew").performClick()
-            repeat(3) { onNodeWithText("Next").performClick() }
-            onNodeWithText("Generate").performClick()
+            onNodeWithText("Apply").performClick()
             waitUntil(timeoutMillis = 20_000) { vm.state.project.autoSetup != null }
 
             val arranged = vm.state.project

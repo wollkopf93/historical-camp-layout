@@ -241,7 +241,7 @@ class AutoSetupFitTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun suggestionsShowInTheLastStep() =
+    fun suggestionsShowRightAway() =
         runDesktopComposeUiTest(width = 1600, height = 1000) {
             fun text(res: org.jetbrains.compose.resources.StringResource) = runBlocking { getString(res) }
             val vm = PlannerViewModel(InMemoryStorage()).apply { dismissStartCard() }
@@ -249,10 +249,6 @@ class AutoSetupFitTest {
             setContent { App(viewModel = vm) }
             waitForIdle()
             onNodeWithText(text(Res.string.auto_setup_short)).performClick()
-            repeat(3) {
-                waitForIdle()
-                onNodeWithText(text(Res.string.next)).performClick()
-            }
             waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text(Res.string.suggestions)).fetchSemanticsNodes().isNotEmpty() }
             waitForIdle()
             System.getenv("SHOT_DIR")?.let { dir ->

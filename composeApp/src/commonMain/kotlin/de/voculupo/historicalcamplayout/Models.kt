@@ -151,6 +151,10 @@ enum class RingShape(
     SPREAD(0f),
 }
 
+/** How joined sun sails lie, seen from the visitors: next to each other, behind each other, or two by two (four alike). */
+@Serializable
+enum class SailLayout { ROW, DEEP, BLOCK }
+
 @Serializable
 enum class FreeAreaKind { ARENA, FIRE, LANE, CUSTOM }
 
@@ -191,6 +195,10 @@ data class AutoSetupRequest(
     val visitorSide: VisitorSide,
     val shape: RingShape = RingShape.HORSESHOE,
     val joinSails: Boolean = false,
+    /** With [joinSails]: how the joined ones lie. */
+    val sailLayout: SailLayout = SailLayout.DEEP,
+    /** With [joinSails]: seams left open, counted in the order of [SailCloth.groups]; each part is its own area. */
+    val sailCuts: List<Int> = emptyList(),
     val replaceExisting: Boolean = true,
     val freeAreas: List<FreeArea> = emptyList(),
     /** Per sail ring: centre the user dragged it to; null = automatic. */

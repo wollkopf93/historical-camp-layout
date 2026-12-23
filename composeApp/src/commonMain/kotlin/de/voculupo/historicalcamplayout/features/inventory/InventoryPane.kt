@@ -75,7 +75,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Inventory filter; [ALL] shows everything. Built-in names are German, so the match is on those. */
-private enum class PresetCategory(
+internal enum class PresetCategory(
     val label: StringResource,
 ) {
     ALL(Res.string.cat_all),
@@ -296,7 +296,7 @@ private suspend fun PointerInputScope.detectPresetDrag(
 
 /** The tent drawn as on the plan, on a small round grass tile. */
 @Composable
-private fun PresetPreviewIcon(preset: TentPreset) {
+internal fun PresetPreviewIcon(preset: TentPreset) {
     Canvas(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))) {
         drawRect(Color(0xFF4E6B3A))
         val points = GeometryEngine.localOutlinePoints(preset)

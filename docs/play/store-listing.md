@@ -21,7 +21,7 @@ PLAN TO SCALE
 • Move, rotate, duplicate, group and lock tents; undo and redo for every step
 
 AUTO SETUP
-• From an empty plot to a finished camp in four steps, with live preview
+• From an empty plot to a finished camp in three steps, with live preview
 • Horseshoe, U-shape, full or half circle, along the edges or spread evenly
 • Plot size not known yet? The app finds the smallest area that fits
 • Add a fire pit, combat area or lanes; drag sun sails and areas to another spot in the preview
@@ -65,7 +65,7 @@ MASSSTABSGETREU PLANEN
 • Zelte verschieben, drehen, duplizieren, gruppieren und sperren; Rückgängig und Wiederholen für jeden Schritt
 
 AUTO-AUFSTELLUNG
-• In vier Schritten vom leeren Platz zum fertigen Lager, mit Live-Vorschau
+• In drei Schritten vom leeren Platz zum fertigen Lager, mit Live-Vorschau
 • Hufeisen, U-Form, Voll- oder Halbkreis, am Rand entlang oder gleichmäßig verteilt
 • Platzgröße noch unbekannt? Die App ermittelt die kleinste passende Fläche
 • Feuerstelle, Kampfplatz oder Gassen einplanen; Segel und Flächen in der Vorschau verschieben

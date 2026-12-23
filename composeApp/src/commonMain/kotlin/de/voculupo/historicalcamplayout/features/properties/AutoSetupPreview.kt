@@ -26,17 +26,19 @@ import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
+import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.features.planner.canvas.drawSeamPoles
 import de.voculupo.historicalcamplayout.features.planner.canvas.rememberPlanText
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.BlockKey
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutBlock
-import lagerplaner.composeapp.generated.resources.Res
-import lagerplaner.composeapp.generated.resources.visitors
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
+
+internal val tentBrown = Color(0xFF7A5C3E)
+internal val sailCloth = Color(0xFFD9B97A)
 
 /** Scaled parcel with the draft; drag a block (sails / open area) to pin it somewhere else. */
 @Composable
@@ -47,9 +49,11 @@ internal fun AutoSetupPreview(
     userZones: List<BlockZone>,
     onChange: (AutoSetupRequest) -> Unit,
     modifier: Modifier = Modifier,
+    /** False where the preview sits in a scrolling page: a drag there has to scroll. */
+    draggable: Boolean = true,
 ) {
     val planText = rememberPlanText()
-    val visitors = stringResource(Res.string.visitors)
+    val glide = rememberSceneryGlide(result)
     val colors = MaterialTheme.colorScheme
     var dragged by remember { mutableStateOf<LayoutBlock?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -60,7 +64,8 @@ internal fun AutoSetupPreview(
     Canvas(
         modifier =
             modifier
-                .pointerInput(Unit) {
+                .pointerInput(draggable) {
+                    if (!draggable) return@pointerInput
                     detectDragGestures(
                         onDragStart = { pos ->
                             val p = currentReq.parcel
@@ -83,6 +88,7 @@ internal fun AutoSetupPreview(
                         },
                         onDragEnd = {
                             dragged?.let { block ->
+                                glide.drop(glide.now.moved(block.assetIds, block.zoneIds, Vec2(dragOffset.x, dragOffset.y)))
                                 onChange(currentReq.pinned(block.key, Vec2(block.anchor.x + dragOffset.x, block.anchor.y + dragOffset.y)))
                             }
                             dragged = null
@@ -95,19 +101,14 @@ internal fun AutoSetupPreview(
         val ox = originX(size.width, scale, parcel)
         val oy = originY(size.height, scale, parcel)
 
-        fun px(
-            p: Vec2,
-            shift: Offset = Offset.Zero,
-        ) = Offset((p.x + ox + shift.x) * scale, (p.y + oy + shift.y) * scale)
+        fun px(p: Vec2) = Offset((p.x + ox) * scale, (p.y + oy) * scale)
 
-        fun poly(
-            points: List<Vec2>,
-            shift: Offset,
-        ) = Path().apply {
-            points.forEachIndexed { i, p -> px(p, shift).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
-            close()
-        }
-        val moving = dragged
+        fun poly(points: List<Vec2>) =
+            Path().apply {
+                points.forEachIndexed { i, p -> px(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+                close()
+            }
+        val scenery = dragged?.let { glide.now.moved(it.assetIds, it.zoneIds, Vec2(dragOffset.x, dragOffset.y)) } ?: glide.now
         val parcelSize = Size(parcel.widthMeters * scale, parcel.heightMeters * scale)
         drawRect(colors.surfaceVariant, topLeft = px(Vec2(0f, 0f)), size = parcelSize)
         drawRect(colors.outline, topLeft = px(Vec2(0f, 0f)), size = parcelSize, style = Stroke(2f))
@@ -119,20 +120,9 @@ internal fun AutoSetupPreview(
                 VisitorSide.RIGHT -> Vec2(parcel.widthMeters, 0f) to Vec2(parcel.widthMeters, parcel.heightMeters)
             }
         drawLine(colors.tertiary, px(a), px(b), strokeWidth = 6f)
-        val label = planText.measure(visitors, TextStyle(color = colors.tertiary, fontSize = 12.sp))
-        val mid = px(Vec2((a.x + b.x) / 2, (a.y + b.y) / 2))
-        drawText(
-            label,
-            topLeft =
-                Offset(
-                    (mid.x - label.size.width / 2).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f)),
-                    (mid.y - label.size.height / 2).coerceIn(0f, (size.height - label.size.height).coerceAtLeast(0f)),
-                ),
-        )
-        userZones.filter { it.points.size >= 3 }.forEach { drawPath(poly(it.points, Offset.Zero), Color(0x55666666)) }
-        result.zones.forEach { zone ->
-            val shift = if (moving != null && zone.id in moving.zoneIds) dragOffset else Offset.Zero
-            drawPath(poly(zone.points, shift), Color(0x66AA0000))
+        userZones.filter { it.points.size >= 3 }.forEach { drawPath(poly(it.points), Color(0x55666666)) }
+        scenery.zones.forEach { zone ->
+            drawPath(poly(zone.points), Color(0x66AA0000))
             if (zone.label.isNotBlank()) {
                 val t = planText.measure(zone.label, TextStyle(color = colors.onSurface, fontSize = 10.sp))
                 val c =
@@ -147,25 +137,26 @@ internal fun AutoSetupPreview(
                                 .average()
                                 .toFloat(),
                         ),
-                        shift,
                     )
                 drawText(t, topLeft = Offset(c.x - t.size.width / 2, c.y - t.size.height / 2))
             }
         }
-        (result.kept + result.assets).forEach { asset ->
+        scenery.assets.forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach
-            val shift = if (moving != null && asset.id in moving.assetIds) dragOffset else Offset.Zero
-            val path = poly(GeometryEngine.assetWorldOutline(asset, preset), shift)
+            val alpha = if (glide.isNew(asset)) glide.part else 1f
+            val path = poly(GeometryEngine.assetWorldOutline(asset, preset))
             val sail = GeometryEngine.isSunSailPreset(preset)
-            drawPath(path, if (sail) Color(0x88D9B97A) else Color(0xFF7A5C3E))
-            drawPath(path, colors.onSurface.copy(alpha = 0.6f), style = Stroke(1.2f))
+            drawPath(path, if (sail) Color(0x88D9B97A) else tentBrown, alpha = alpha)
+            drawPath(path, colors.onSurface.copy(alpha = 0.6f), alpha = alpha, style = Stroke(1.2f))
             GeometryEngine.entryWorld(asset, preset)?.let { (entry, out) ->
                 val tip = Vec2(entry.x + out.x * 0.9f, entry.y + out.y * 0.9f)
                 val l = Vec2(entry.x + out.x * 0.2f - out.y * 0.45f, entry.y + out.y * 0.2f + out.x * 0.45f)
                 val r = Vec2(entry.x + out.x * 0.2f + out.y * 0.45f, entry.y + out.y * 0.2f - out.x * 0.45f)
-                drawPath(poly(listOf(tip, l, r), shift), colors.primary)
+                drawPath(poly(listOf(tip, l, r)), colors.primary, alpha = alpha)
             }
         }
+        // The poles stand once the sails are in place.
+        drawSeamPoles(SailJoins.poles(scenery.assets, presetsById), scale, alpha = ((glide.part - 0.7f) / 0.3f).coerceIn(0f, 1f)) { px(it) }
     }
 }
 

@@ -17,7 +17,7 @@ class GeometryEngineSunSailTest {
 
         val snapped = SailJoins.snapToNeighbor(moving, preset, target, preset)
         assertNotNull(snapped)
-        assertTrue(abs(snapped.x - 4.3f) < 0.001f && abs(snapped.y - 6f) < 0.001f, "expected (4.3, 6), got $snapped")
+        assertTrue(abs(snapped.x - 4.2f) < 0.001f && abs(snapped.y - 6f) < 0.001f, "expected (4.2, 6), a gap for the poles,, got $snapped")
         assertTrue(SailJoins.areJoinedByEdge(moving.copy(position = snapped), preset, target, preset))
     }
 
@@ -37,6 +37,25 @@ class GeometryEngineSunSailTest {
         // Outer sails only lose the ropes on the shared edge.
         assertEquals(setOf(1, 2, 5), hidden["left"])
         assertEquals(setOf(0, 3, 7), hidden["right"])
+    }
+
+    @Test
+    fun joinedSails_keepTheRopesAtBothEndsOfTheSeam() {
+        val flat = defaultPresets().first { it.id == "sun_sail_6x6_flat" }
+        val ropes = flat.ropeAnchors.map { AssetRope(it.localX, it.localY, it.lengthMeters, it.outwardAngleDeg ?: 0f) }
+        val left = PlacedAsset(id = "left", presetId = flat.id, position = Vec2(6f, 7f), ropes = ropes)
+        val right = left.copy(id = "right", position = Vec2(12.1f, 7f))
+
+        val hidden = SailJoins.hiddenRopeIndices(projectOf(left, right), listOf(flat))
+        val poles = SailJoins.poles(listOf(left, right), mapOf(flat.id to flat))
+
+        // Right edge: of the two ropes at each corner the one leading out along the seam stays, those in between go.
+        val corners = ropes.withIndex().filter { (i, r) -> r.localX == 3f && abs(r.localY) == 3f && i !in hidden.getValue("left") }
+        assertEquals(setOf(300f, 60f), corners.map { it.value.outwardAngleDeg }.toSet())
+        assertTrue(ropes.withIndex().none { (i, r) -> r.localX == 3f && r.localY == 0f && i !in hidden.getValue("left") })
+        assertEquals(7, poles.size)
+        assertTrue(poles.all { abs(it.at.x - 9.05f) < 0.001f }, poles.toString())
+        assertEquals(listOf(4f, 10f), listOf(poles.minOf { it.at.y }, poles.maxOf { it.at.y }))
     }
 
     @Test
