@@ -192,22 +192,23 @@ internal fun PresetDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    enabled = valid,
-                    onClick = {
-                        val name = if (draft.name == shownName) "$shownName $copySuffix" else draft.name
-                        val sail = draft.isSunSail || builtInSail
-                        onConfirm(draft.copy(id = "custom_" + Random.nextLong().toULong().toString(36), name = name, isSunSail = sail))
-                    },
-                ) { Text(stringResource(Res.string.type_save_as_new)) }
-                Button(
-                    enabled = valid,
-                    onClick = { onConfirm(draft.copy(name = finalName(draft.name))) },
-                ) { Text(stringResource(Res.string.take_over)) }
-            }
+            Button(
+                enabled = valid,
+                onClick = { onConfirm(draft.copy(name = finalName(draft.name))) },
+            ) { Text(stringResource(Res.string.take_over)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+        dismissButton = {
+            // No Row around the two: the dialog wraps its buttons itself, on phones they don't fit side by side.
+            FilledTonalButton(
+                enabled = valid,
+                onClick = {
+                    val name = if (draft.name == shownName) "$shownName $copySuffix" else draft.name
+                    val sail = draft.isSunSail || builtInSail
+                    onConfirm(draft.copy(id = "custom_" + Random.nextLong().toULong().toString(36), name = name, isSunSail = sail))
+                },
+            ) { Text(stringResource(Res.string.type_save_as_new)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+        },
     )
 }
 
