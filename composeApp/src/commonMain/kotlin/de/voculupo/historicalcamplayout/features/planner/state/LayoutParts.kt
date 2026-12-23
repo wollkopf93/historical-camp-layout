@@ -94,6 +94,11 @@ internal class Obstacle(
     /** A fire pit: tents keep the fire distance and no rope crosses it. */
     val isFire: Boolean = false,
 ) {
+    /** World outline of [asset]; kept, because a spot search asks for it at every candidate. */
+    val outline: List<Vec2> by lazy(LazyThreadSafetyMode.NONE) {
+        asset?.let { (a, p) -> GeometryEngine.assetWorldOutline(a, p) }.orEmpty()
+    }
+
     companion object {
         fun zone(
             points: List<Vec2>,

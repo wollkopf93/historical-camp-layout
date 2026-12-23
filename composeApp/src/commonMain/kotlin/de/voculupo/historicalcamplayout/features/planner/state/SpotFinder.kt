@@ -19,7 +19,6 @@ import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bo
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.footprint
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.gap
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.place
-import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.spacingBox
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.squareUp
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.swingsRopes
 import de.voculupo.historicalcamplayout.toPath
@@ -30,6 +29,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Finding a free spot for one tent (or fire pit) among the [Obstacle]s placed so far. */
@@ -45,6 +45,22 @@ internal object SpotFinder {
 
     /** Walkway from which on the camp counts as squeezed and the fire distance is relaxed. */
     private const val SQUEEZED = 0.5f
+
+    /** A tent type turned to one angle: its body box anywhere without turning the outline again. */
+    private class Turned(
+        preset: TentPreset,
+        rotationDeg: Float,
+    ) {
+        private val points = GeometryEngine.rotatePoints(GeometryEngine.localOutlinePoints(preset), rotationDeg)
+        private val box = bounds(points)
+
+        /** The body reaches at most this far from its position, whatever the angle. */
+        val radius = points.maxOf { hypot(it.x, it.y) }
+
+        fun outlineAt(p: Vec2) = points.map { Vec2(p.x + it.x, p.y + it.y) }
+
+        fun bodyAt(p: Vec2) = Rect(p.x + box.left, p.y + box.top, p.x + box.right, p.y + box.bottom)
+    }
 
     fun fireClear(walkway: Float) = if (walkway >= SQUEEZED) FIRE_CLEAR else MIN_ZONE_CLEAR
 
@@ -62,25 +78,33 @@ internal object SpotFinder {
         parcel: Parcel,
         rules: SpacingRules,
         ropesInside: Boolean,
+    ): PlacedAsset? = fits(asset, preset, Turned(preset, asset.rotationDeg), block, ideal, obstacles, parcel, rules, ropesInside)
+
+    /** Most spots of a search fail, so the checks that only need boxes come first; ropes and outlines are for the rest. */
+    private fun fits(
+        asset: PlacedAsset,
+        preset: TentPreset,
+        turned: Turned,
+        block: Block,
+        ideal: Boolean,
+        obstacles: List<Obstacle>,
+        parcel: Parcel,
+        rules: SpacingRules,
+        ropesInside: Boolean,
     ): PlacedAsset? {
         val clear = rules.tentToTent
-        val outline = GeometryEngine.assetWorldOutline(asset, preset)
-        if (outline.any { !it.x.isFinite() || !it.y.isFinite() }) return null
-        val body = bounds(outline)
+        val body = turned.bodyAt(asset.position)
+        if (!body.isFinite) return null
         val eps = 0.001f
         if (body.left < -eps || body.top < -eps || body.right > parcel.widthMeters + eps || body.bottom > parcel.heightMeters + eps) {
             return null
         }
-        if (ropesInside && PlanChecker.ropeLeaves(asset, parcel)) return null
         val swing = swingsRopes(preset, clear)
-        val reach = box(asset, preset, withRopes = true)
-        val spacing = spacingBox(asset, preset, clear)
-        val ownEntry = GeometryEngine.entryZone(asset, preset)
-        // Entries are checked for every tent, also within a ring: nobody stands in front of a door.
-        if (obstacles.any { o -> blocksAnEntry(outline, body, ownEntry, o) || tooCloseToFire(asset, body, o, clear) }) return null
-        val close = mutableListOf<Pair<PlacedAsset, TentPreset>>()
-        for (o in obstacles) {
-            if (o.entryZone != null || o.isFire || (ideal && o.ringSpaced && o.owner === block)) continue
+        // Same box as LayoutGeometry.spacingBox.
+        val spacing = if (clear > 0f) body.inflate(asset.safetyMarginMeters) else body
+        val spaced = obstacles.filterNot { it.entryZone != null || it.isFire || (ideal && it.ringSpaced && it.owner === block) }
+        val overlapping = mutableListOf<Obstacle>()
+        for (o in spaced) {
             val needed =
                 when {
                     o.isPath -> rules.toPath(preset)
@@ -90,11 +114,18 @@ internal object SpotFinder {
             // +1 cm for freely searched spots: the app's walkway warning counts exactly 1.50 m as "under 1.5 m".
             if (gap(spacing, o.body) < needed + if (needed > 0f && !ideal) 0.01f else 0f) {
                 // Cloth to cloth: boxes of rotated tents overlap long before the walls touch; check the real outlines.
-                val other = o.asset ?: return null
-                if (!swing || Polygons.polygonsIntersect(outline, GeometryEngine.assetWorldOutline(other.first, other.second))) return null
+                if (o.asset == null || !swing) return null
+                overlapping += o
             }
-            if (o.asset != null && gap(reach, o.reach) < TOUCH) close += o.asset
         }
+        val outline = turned.outlineAt(asset.position)
+        if (overlapping.any { Polygons.polygonsIntersect(outline, it.outline) }) return null
+        if (ropesInside && PlanChecker.ropeLeaves(asset, parcel)) return null
+        val ownEntry = GeometryEngine.entryZone(asset, preset)
+        // Entries are checked for every tent, also within a ring: nobody stands in front of a door.
+        if (obstacles.any { o -> blocksAnEntry(outline, body, ownEntry, o) || tooCloseToFire(asset, body, o, clear) }) return null
+        val reach = box(asset, preset, withRopes = true)
+        val close = spaced.filter { gap(reach, it.reach) < TOUCH }.mapNotNull { it.asset }
         if (close.isEmpty()) return asset
         if (!swing) {
             val candidate = asset.copy(id = "candidate")
@@ -146,8 +177,8 @@ internal object SpotFinder {
                 val nReach = box(n, p, withRopes = true)
                 val around =
                     obstacles
-                        .mapNotNull { o -> o.asset?.takeIf { it.first !== n && gap(o.reach, nReach) < TOUCH } }
-                        .map { (a, ap) -> GeometryEngine.assetWorldOutline(a, ap) } + listOf(outline)
+                        .filter { o -> o.asset != null && o.asset.first !== n && gap(o.reach, nReach) < TOUCH }
+                        .map { it.outline } + listOf(outline)
                 ropesHit(swingRopes(n, around), around)
             }
         return swung.takeUnless { stuck }
@@ -166,7 +197,7 @@ internal object SpotFinder {
         }
         val other = o.asset ?: return false
         if (ownEntry == null || GeometryEngine.isSunSailPreset(other.second) || gap(bounds(ownEntry), o.body) >= TOUCH) return false
-        return Polygons.polygonsIntersect(ownEntry, GeometryEngine.assetWorldOutline(other.first, other.second))
+        return Polygons.polygonsIntersect(ownEntry, o.outline)
     }
 
     private fun ropesHit(
@@ -215,15 +246,24 @@ internal object SpotFinder {
         maxRadius: Float,
         ropesInside: Boolean,
     ): PlacedAsset? {
+        // squareUp only gives multiples of 45 degrees.
+        val turned = List(8) { Turned(preset, it * 45f) }
+        val margin = turned.first().radius + 0.01f
+        val xs = -margin..parcel.widthMeters + margin
+        val ys = -margin..parcel.heightMeters + margin
         var s = SEARCH_STEP
         while (s <= maxRadius) {
             val count = max(8, ceil(2 * PI * s / SEARCH_STEP).toInt())
             for (k in 0 until count) {
                 val a = 2 * PI * k / count
                 val p = Vec2(ideal.position.x + s * cos(a).toFloat(), ideal.position.y + s * sin(a).toFloat())
+                // Much of the spiral lies off the parcel.
+                if (p.x !in xs || p.y !in ys) continue
                 val facing = atan2(p.y - anchor.y, p.x - anchor.x) * 180f / PI.toFloat() - 90f
-                val candidate = ideal.copy(position = p, rotationDeg = squareUp(facing))
-                fits(candidate, preset, block, false, obstacles, parcel, rules, ropesInside)?.let { return it }
+                val rotation = squareUp(facing)
+                val shape = turned[(rotation / 45f).roundToInt()]
+                val candidate = ideal.copy(position = p, rotationDeg = rotation)
+                fits(candidate, preset, shape, block, false, obstacles, parcel, rules, ropesInside)?.let { return it }
             }
             s += SEARCH_STEP
         }

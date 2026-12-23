@@ -66,6 +66,17 @@ object GeometryEngine {
         return Vec2(local.x * cos - local.y * sin, local.x * sin + local.y * cos)
     }
 
+    /** [rotatePoint] for many points, with the sine and cosine worked out only once. */
+    fun rotatePoints(
+        local: List<Vec2>,
+        rotationDeg: Float,
+    ): List<Vec2> {
+        val rad = degToRad(rotationDeg)
+        val cos = cos(rad).toFloat()
+        val sin = sin(rad).toFloat()
+        return local.map { Vec2(it.x * cos - it.y * sin, it.x * sin + it.y * cos) }
+    }
+
     fun worldPoint(
         asset: PlacedAsset,
         local: Vec2,
@@ -93,7 +104,8 @@ object GeometryEngine {
     fun assetWorldOutline(
         asset: PlacedAsset,
         preset: TentPreset,
-    ): List<Vec2> = localOutlinePoints(preset).map { worldPoint(asset, it) }
+    ): List<Vec2> =
+        rotatePoints(localOutlinePoints(preset), asset.rotationDeg).map { Vec2(asset.position.x + it.x, asset.position.y + it.y) }
 
     fun assetWorldPath(
         asset: PlacedAsset,
