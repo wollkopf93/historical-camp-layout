@@ -78,6 +78,7 @@ import lagerplaner.composeapp.generated.resources.plan_pick_tents
 import lagerplaner.composeapp.generated.resources.plan_pick_to
 import lagerplaner.composeapp.generated.resources.plan_take
 import lagerplaner.composeapp.generated.resources.save
+import lagerplaner.composeapp.generated.resources.share_sketch
 import lagerplaner.composeapp.generated.resources.template
 import lagerplaner.composeapp.generated.resources.template_name_hint
 import lagerplaner.composeapp.generated.resources.template_save
@@ -262,6 +263,8 @@ internal fun ApplicationDialog(
     onExportPng: (sketch: PlannerProject) -> Unit,
     onDismiss: () -> Unit,
     onApply: () -> Unit = {},
+    /** Null where the system has no share sheet. */
+    onSharePng: ((sketch: PlannerProject) -> Unit)? = null,
 ) {
     val needs = remember(project, presets) { CampPlans.needs(project, presets) }
     val sketch = remember(project, presets) { CampPlans.sketch(project, presets) }
@@ -295,8 +298,12 @@ internal fun ApplicationDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Button(onClick = { onExportPng(sketch) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(Res.string.application_png))
+        val wide = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        if (onSharePng != null) {
+            Button(onClick = { onSharePng(sketch) }, modifier = wide) { Text(stringResource(Res.string.share_sketch)) }
+            OutlinedButton(onClick = { onExportPng(sketch) }, modifier = wide) { Text(stringResource(Res.string.application_png)) }
+        } else {
+            Button(onClick = { onExportPng(sketch) }, modifier = wide) { Text(stringResource(Res.string.application_png)) }
         }
         OutlinedButton(
             onClick = {

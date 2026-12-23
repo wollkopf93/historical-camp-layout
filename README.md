@@ -51,16 +51,19 @@ and the lowest-priority tents are left out, and it tells you which ones.
 - 28 tent and sun sail presets (Saxon, round, wedge, sun sails), searchable and filterable. Drag them onto the plot.
 - Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
+- While you move a tent, guide lines show where it lines up with others, and the gaps to its nearest neighbours in metres.
+- Pick several tents with a frame, or move the selection exactly with the arrow keys (0.5 m, with Shift 0.1 m).
 
 ### Checks while you plan
 
 - **Collisions:** tent bodies or ropes that run into other tents are marked red.
 - **Warnings:** blocked entries, walkways narrower than your setting and tents on the auto setup's free areas are marked orange.
 - Draw your own no-go zones, for example for trees, paths or a neighbour's space. Tents inside them are marked red.
+  Each zone can be named, moved, resized and deleted.
 
 ### Sharing and more
 
-- Export the layout as PNG, or as a project file to open on another device.
+- Export the layout as PNG, or as a project file to open on another device. On Android, send either straight to another app.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
 
@@ -122,6 +125,17 @@ On Windows use `.\gradlew.bat` instead of `./gradlew`.
   `androidApp` packages it.
 
 Tests: `./gradlew :composeApp:jvmTest`.
+
+### Visual regression
+
+[VisualRegressionTest.kt](./composeApp/src/jvmTest/kotlin/de/voculupo/historicalcamplayout/VisualRegressionTest.kt) compares the
+main screens with the images in `composeApp/src/jvmTest/golden`. It runs on macOS only, where the images are made; elsewhere it is
+skipped, and [visual.yml](.github/workflows/visual.yml) runs it for every push. When a screen differs, before, after and the
+difference are in `composeApp/build/visual-diff`. After a wanted change, make new images, look at them and commit them:
+
+```shell
+UPDATE_GOLDEN=1 ./gradlew :composeApp:jvmTest --rerun --tests '*VisualRegressionTest*'
+```
 
 ## Screenshots
 

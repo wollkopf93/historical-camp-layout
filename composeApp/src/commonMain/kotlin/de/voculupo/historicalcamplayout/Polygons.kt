@@ -56,6 +56,33 @@ internal object Polygons {
         return minOf(a.minOf { pointToEdges(it, b) }, b.minOf { pointToEdges(it, a) })
     }
 
+    /** The points of [a] and [b] nearest to each other; null when the polygons touch or overlap. */
+    fun closestPoints(
+        a: List<Vec2>,
+        b: List<Vec2>,
+    ): Pair<Vec2, Vec2>? {
+        if (a.size < 3 || b.size < 3 || polygonsIntersect(a, b)) return null
+
+        fun fromCorners(
+            corners: List<Vec2>,
+            poly: List<Vec2>,
+        ) = corners.flatMap { p -> poly.indices.map { k -> p to nearestOnSegment(p, poly[k], poly[(k + 1) % poly.size]) } }
+        val pairs = fromCorners(a, b) + fromCorners(b, a).map { (onB, onA) -> onA to onB }
+        return pairs.minBy { (p, q) -> (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) }
+    }
+
+    private fun nearestOnSegment(
+        point: Vec2,
+        segStart: Vec2,
+        segEnd: Vec2,
+    ): Vec2 {
+        val vx = segEnd.x - segStart.x
+        val vy = segEnd.y - segStart.y
+        val vv = (vx * vx + vy * vy).coerceAtLeast(0.0001f)
+        val t = (((point.x - segStart.x) * vx + (point.y - segStart.y) * vy) / vv).coerceIn(0f, 1f)
+        return Vec2(segStart.x + t * vx, segStart.y + t * vy)
+    }
+
     fun pointInPolygon(
         point: Vec2,
         polygon: List<Vec2>,

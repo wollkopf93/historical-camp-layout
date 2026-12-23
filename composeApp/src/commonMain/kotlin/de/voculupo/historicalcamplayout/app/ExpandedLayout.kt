@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -51,6 +53,7 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.PlannerCanvas
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
+import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.rememberWarningTexts
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.application
@@ -68,14 +71,19 @@ import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_select
+import lagerplaner.composeapp.generated.resources.ic_select_multi
+import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.reset_project
+import lagerplaner.composeapp.generated.resources.share_file
+import lagerplaner.composeapp.generated.resources.share_png
 import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.tool_measure
+import lagerplaner.composeapp.generated.resources.tool_multi_select
 import lagerplaner.composeapp.generated.resources.tool_select
 import lagerplaner.composeapp.generated.resources.zoom_in
 import lagerplaner.composeapp.generated.resources.zoom_out
@@ -86,9 +94,21 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-/** Half the width of the rail (and of the tent list beside it), so the left panels don't cover the site. */
-internal val CENTER_SHIFT_TENTS_OPEN = 190.dp
-private val CENTER_SHIFT_TENTS_CLOSED = 40.dp
+/** What the rail and the tent list beside it cover on the left. */
+private val LEFT_PANELS = 380.dp
+private val LEFT_RAIL = 80.dp
+
+/** What the properties cover on the right while something is selected. */
+private val RIGHT_PANEL = 344.dp
+
+/** From this width on the plan keeps clear of the properties even before they open, so nothing jumps. */
+private val ROOMY_WINDOW = 1400.dp
+
+/** What floats over the left and right side of the plan in a window of [windowWidth]. */
+internal fun planInsets(
+    windowWidth: Dp,
+    tentsOpen: Boolean,
+): Pair<Dp, Dp> = (if (tentsOpen) LEFT_PANELS else LEFT_RAIL) to (if (windowWidth >= ROOMY_WINDOW) RIGHT_PANEL else 0.dp)
 
 /**
  * Desktop and tablets: the plan fills the window, everything else floats over it. A tool rail on the left opens the
@@ -113,14 +133,18 @@ internal fun ExpandedLayout(
     val explainWarnings = state.showWarningLegend && state.warnings.isNotEmpty()
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val (leftInset, rightInset) = planInsets(maxWidth, tentsOpen)
         PlannerCanvas(
             modifier = Modifier.fillMaxSize(),
             state = state,
             viewModel = viewModel,
             presetDrag = presetDrag,
             shiftPressed = shiftPressed,
-            centerShift = if (tentsOpen) CENTER_SHIFT_TENTS_OPEN else CENTER_SHIFT_TENTS_CLOSED,
+            leftInset = leftInset,
+            rightInset = rightInset,
+            selectionPanel = RIGHT_PANEL,
+            onPress = actions.onPlanPress,
         )
 
         Box(modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
@@ -177,6 +201,11 @@ internal fun ExpandedLayout(
                         RailButton(Res.drawable.ic_select, Res.string.tool_select, state.currentTool == PlannerToolMode.Select) {
                             viewModel.setTool(PlannerToolMode.Select)
                         }
+                        RailButton(
+                            Res.drawable.ic_select_multi,
+                            Res.string.tool_multi_select,
+                            state.currentTool == PlannerToolMode.MultiSelect,
+                        ) { viewModel.setTool(PlannerToolMode.MultiSelect) }
                         RailButton(Res.drawable.ic_measure, Res.string.tool_measure, state.currentTool == PlannerToolMode.Measure) {
                             viewModel.setTool(PlannerToolMode.Measure)
                         }
@@ -214,19 +243,24 @@ internal fun ExpandedLayout(
 
             // Right: the selection, only while there is one.
             AnimatedVisibility(
-                visible = state.selectedAssetIds.isNotEmpty(),
+                visible = state.selectedAssetIds.isNotEmpty() || state.selectedZone != null,
                 enter = fadeIn() + slideInHorizontally { it / 4 },
                 exit = fadeOut() + slideOutHorizontally { it / 4 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, bottom = 60.dp),
             ) {
                 FloatingSurface(shape = MaterialTheme.shapes.large) {
-                    PropertiesPane(
-                        modifier = Modifier.padding(16.dp),
-                        state = state,
-                        viewModel = viewModel,
-                        onEditPreset = actions.onEditPreset,
-                        onDelete = deleteWithUndo,
-                    )
+                    val zone = state.selectedZone
+                    if (zone != null) {
+                        ZoneEditor(zone, viewModel, onDelete = deleteWithUndo, modifier = Modifier.width(328.dp).padding(16.dp))
+                    } else {
+                        PropertiesPane(
+                            modifier = Modifier.padding(16.dp),
+                            state = state,
+                            viewModel = viewModel,
+                            onEditPreset = actions.onEditPreset,
+                            onDelete = deleteWithUndo,
+                        )
+                    }
                 }
             }
 
@@ -249,13 +283,17 @@ internal fun ExpandedLayout(
                 }
                 SnackbarHost(snackbar)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(warningCount = state.warnings.size, onClick = { showWarnings = !showWarnings })
+                    StatusPill(
+                        warningCount = state.warnings.size,
+                        hasErrors = state.warnings.any { it.isError },
+                        onClick = { showWarnings = !showWarnings },
+                    )
                     FloatingSurface {
                         LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(4.dp))
                     }
                 }
             }
-            if (state.project.notes.isNotBlank() && state.selectedAssetIds.isEmpty()) {
+            if (state.project.notes.isNotBlank() && state.selectedAssetIds.isEmpty() && state.selectedZone == null) {
                 NotesCard(
                     state.project.notes,
                     actions.onEditCamp,
@@ -270,7 +308,7 @@ internal fun ExpandedLayout(
                     Text("${(state.project.pixelsPerMeter / 50f * 100f).roundToInt()} %", style = MaterialTheme.typography.labelLarge)
                     IconButton(onClick = viewModel::zoomIn, modifier = Modifier.semantics { contentDescription = zoomIn }) { Text("+") }
                     IconButton(
-                        onClick = viewModel::resetZoom,
+                        onClick = viewModel::fitPlan,
                     ) { Icon(painterResource(Res.drawable.ic_fit), stringResource(Res.string.zoom_reset)) }
                 }
             }
@@ -320,6 +358,10 @@ private fun ProjectMenu(
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
                 if (state.project.assets.isNotEmpty()) {
                     MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
+                }
+                actions.onSharePng?.let { onSharePng ->
+                    MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
+                    MenuRow(Res.drawable.ic_share, Res.string.share_file, run(viewModel.camps::shareFile))
                 }
                 MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))

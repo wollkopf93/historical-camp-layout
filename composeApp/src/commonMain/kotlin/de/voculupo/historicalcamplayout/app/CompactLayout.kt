@@ -67,6 +67,7 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.PlannerCanvas
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
+import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import de.voculupo.historicalcamplayout.rememberWarningTexts
 import kotlinx.coroutines.launch
@@ -78,16 +79,15 @@ import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_application
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
-import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_close
 import lagerplaner.composeapp.generated.resources.ic_dark_mode
 import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_map
-import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_more
 import lagerplaner.composeapp.generated.resources.ic_restart
+import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_tune
 import lagerplaner.composeapp.generated.resources.ic_upload
@@ -100,11 +100,12 @@ import lagerplaner.composeapp.generated.resources.properties
 import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.section_file
 import lagerplaner.composeapp.generated.resources.section_plan
+import lagerplaner.composeapp.generated.resources.section_share
+import lagerplaner.composeapp.generated.resources.share_file
+import lagerplaner.composeapp.generated.resources.share_png
 import lagerplaner.composeapp.generated.resources.sheet_tip
 import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.toggle_theme
-import lagerplaner.composeapp.generated.resources.tool_block_zone
-import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -135,7 +136,7 @@ internal fun CompactLayout(
     var showWarnings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var canvasCenter by remember { mutableStateOf(Offset.Zero) }
-    val hasSelection = state.selectedAssetIds.isNotEmpty()
+    val hasSelection = state.selectedAssetIds.isNotEmpty() || state.selectedZone != null
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -178,6 +179,7 @@ internal fun CompactLayout(
             viewModel = viewModel,
             presetDrag = presetDrag,
             shiftPressed = false,
+            onPress = actions.onPlanPress,
         )
 
         if (state.showStartCard && !tentsOpen && sheet == null) {
@@ -229,11 +231,14 @@ internal fun CompactLayout(
                 Spacer(Modifier.width(8.dp))
                 FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
             }
-            StatusPill(
-                warningCount = state.warnings.size,
-                onClick = { showWarnings = !showWarnings },
-                modifier = Modifier.align(Alignment.End),
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                MapTools(state, viewModel)
+                StatusPill(
+                    warningCount = state.warnings.size,
+                    hasErrors = state.warnings.any { it.isError },
+                    onClick = { showWarnings = !showWarnings },
+                )
+            }
             if (sheet == null) ToolHint(state, viewModel)
             AnimatedVisibility(
                 visible = state.warnings.isNotEmpty() && showWarnings && sheet == null,
@@ -246,6 +251,11 @@ internal fun CompactLayout(
                     texts = rememberWarningTexts(state),
                     maxShown = 6,
                     onClick = { showWarnings = false },
+                    // Closes too: the list would cover the tents it just selected.
+                    onIssueClick = {
+                        showWarnings = false
+                        viewModel.setSelection(it.assetIds.toSet())
+                    },
                     onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                 )
             }
@@ -290,6 +300,8 @@ internal fun CompactLayout(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
+                    // The zone's name is typed in the card down here.
+                    .then(if (state.selectedZone != null) Modifier.imePadding() else Modifier)
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -304,7 +316,14 @@ internal fun CompactLayout(
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
             ) {
-                SelectionCard(state, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
+                val zone = state.selectedZone
+                if (zone == null) {
+                    SelectionCard(state, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
+                } else {
+                    FloatingSurface(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+                        ZoneEditor(zone, viewModel, onDelete = deleteWithUndo, modifier = Modifier.padding(16.dp))
+                    }
+                }
             }
             BottomNavigation(
                 planActive = sheet == null && !tentsOpen,
@@ -526,6 +545,11 @@ private fun MoreSheetContent(
         ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp))
         MenuHeading(Res.string.labels_title)
         LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+        actions.onSharePng?.let { onSharePng ->
+            MenuHeading(Res.string.section_share)
+            MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
+            MenuRow(Res.drawable.ic_share, Res.string.share_file, run(viewModel.camps::shareFile))
+        }
         MenuHeading(Res.string.section_file)
         if (state.project.assets.isNotEmpty()) {
             MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
@@ -534,10 +558,8 @@ private fun MoreSheetContent(
         MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
         MenuHeading(Res.string.section_plan)
-        MenuRow(Res.drawable.ic_measure, Res.string.tool_measure, run { viewModel.setTool(PlannerToolMode.Measure) })
-        MenuRow(Res.drawable.ic_block, Res.string.tool_block_zone, run { viewModel.setTool(PlannerToolMode.BlockZone) })
         MenuRow(Res.drawable.ic_tune, Res.string.spacing_title, run(actions.onOpenSpacing))
-        MenuRow(Res.drawable.ic_fit, Res.string.zoom_reset, run(viewModel::resetZoom))
+        MenuRow(Res.drawable.ic_fit, Res.string.zoom_reset, run(viewModel::fitPlan))
         MenuRow(Res.drawable.ic_dark_mode, Res.string.toggle_theme, run(actions.onToggleTheme))
         MenuRow(Res.drawable.ic_restart, Res.string.reset_project, onReset, tint = MaterialTheme.colorScheme.error)
     }

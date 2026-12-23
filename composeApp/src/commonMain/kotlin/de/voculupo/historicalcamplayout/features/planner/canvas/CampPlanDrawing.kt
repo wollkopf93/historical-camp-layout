@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
@@ -40,6 +42,8 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.buildPngExportScene
+import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -48,7 +52,7 @@ private const val EXPORT_DENSITY = 2f
 private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
-private val MEASURE_INK = Color(0xFF0F4C81)
+internal val MEASURE_INK = Color(0xFF0F4C81)
 private val LABEL_INK = Color(0xFF1F231D)
 private val LABEL_PLATE = Color(0xE6EFEBDD)
 private val LABEL_ON_SELECTION = Color(0xFF1B1405)
@@ -469,4 +473,72 @@ internal fun DrawScope.drawMeasurement(
     val mid = Offset((s.x + e.x) / 2f, (s.y + e.y) / 2f)
     val label = textMeasurer.measureBold("${"%.2f".format(GeometryEngine.distance(start, end))} m", MEASURE_INK)
     drawTag(label, Offset(mid.x - label.size.width / 2f, mid.y - label.size.height - 5f), Color(0xE7EAF4FF))
+}
+
+internal val ZONE_INK = Color(0xFFAA3333)
+private val GUIDE_INK = Color(0xFFFFE08A)
+
+/** Outline and, where it can be resized, the corners of the selected zone. */
+internal fun DrawScope.drawZoneSelection(
+    zone: BlockZone,
+    pixelsPerMeter: Float,
+    origin: Offset,
+) {
+    if (zone.points.size < 3) return
+    drawPath(polygonPath(zone.points, origin, pixelsPerMeter), color = SELECTION_PLATE, style = Stroke(2.dp.toPx()))
+    ZoneOps.corners(zone).forEach {
+        val corner = it.toOffsetPx(pixelsPerMeter, origin)
+        drawCircle(SELECTION_PLATE, radius = 7.dp.toPx(), center = corner)
+        drawCircle(LABEL_ON_SELECTION, radius = 7.dp.toPx(), center = corner, style = Stroke(1.5.dp.toPx()))
+    }
+}
+
+/** The zone as it would be, with its size. */
+internal fun DrawScope.drawZonePreview(
+    a: Vec2,
+    b: Vec2,
+    pixelsPerMeter: Float,
+    origin: Offset,
+    textMeasurer: TextMeasurer,
+) {
+    val box = Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
+    val topLeft = Vec2(box.left, box.top).toOffsetPx(pixelsPerMeter, origin)
+    val size = Size(box.width * pixelsPerMeter, box.height * pixelsPerMeter)
+    drawRect(Color(0x66AA0000), topLeft, size)
+    drawRect(ZONE_INK, topLeft, size, style = Stroke(2.dp.toPx()))
+    val label = textMeasurer.measureBold("${"%.1f".format(box.width)} × ${"%.1f".format(box.height)} m", Color(0xFF3A0E05))
+    drawTag(label, Offset(topLeft.x + (size.width - label.size.width) / 2f, topLeft.y - label.size.height - 6f), Color(0xE7F2EADB))
+}
+
+internal fun DrawScope.drawSelectionFrame(
+    a: Vec2,
+    b: Vec2,
+    pixelsPerMeter: Float,
+    origin: Offset,
+) {
+    val from = a.toOffsetPx(pixelsPerMeter, origin)
+    val to = b.toOffsetPx(pixelsPerMeter, origin)
+    val topLeft = Offset(minOf(from.x, to.x), minOf(from.y, to.y))
+    val size = Size(abs(from.x - to.x), abs(from.y - to.y))
+    drawRect(SELECTION_PLATE.copy(alpha = 0.2f), topLeft, size)
+    drawRect(SELECTION_PLATE, topLeft, size, style = Stroke(1.5.dp.toPx()))
+}
+
+/** While tents are moved: the lines they align with, across the site, and the gaps to the nearest neighbours. */
+internal fun DrawScope.drawDragHints(
+    hints: DragHints,
+    project: PlannerProject,
+    origin: Offset,
+    textMeasurer: TextMeasurer,
+) {
+    val ppm = project.pixelsPerMeter
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+
+    fun guide(
+        from: Vec2,
+        to: Vec2,
+    ) = drawLine(GUIDE_INK, from.toOffsetPx(ppm, origin), to.toOffsetPx(ppm, origin), 1.5.dp.toPx(), pathEffect = dashes)
+    hints.guideX?.let { guide(Vec2(it, 0f), Vec2(it, project.parcel.heightMeters)) }
+    hints.guideY?.let { guide(Vec2(0f, it), Vec2(project.parcel.widthMeters, it)) }
+    hints.gaps.forEach { drawMeasurement(ppm, it.from, it.to, origin, textMeasurer) }
 }

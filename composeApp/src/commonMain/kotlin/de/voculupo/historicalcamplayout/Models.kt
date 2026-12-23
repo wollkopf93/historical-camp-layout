@@ -20,6 +20,9 @@ enum class PlannerToolMode {
     PlaceTent,
     Measure,
     BlockZone,
+
+    /** Taps add tents to the selection, a drag frames several. */
+    MultiSelect,
 }
 
 @Serializable
@@ -261,6 +264,25 @@ data class PlannerProject(
 /** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
 enum class Notice { IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED }
 
+/** The shortest way between a moved tent and a neighbour, cloth to cloth. */
+data class Gap(
+    val from: Vec2,
+    val to: Vec2,
+) {
+    val meters: Float get() = GeometryEngine.distance(from, to)
+}
+
+/** Shown while the selection is moved: where it lines up with others, and the gaps to its nearest neighbours. */
+data class DragHints(
+    /** Position of the vertical (x) and horizontal (y) line it is about to align with, in metres. */
+    val guideX: Float? = null,
+    val guideY: Float? = null,
+    /** What is missing to stand exactly on the lines. */
+    val shiftX: Float = 0f,
+    val shiftY: Float = 0f,
+    val gaps: List<Gap> = emptyList(),
+)
+
 data class PlannerUiState(
     /** Every saved camp; the open one may be newer in [project]. */
     val camps: List<PlannerProject> = emptyList(),
@@ -280,6 +302,13 @@ data class PlannerUiState(
     val measurementStart: Vec2? = null,
     val measurementEnd: Vec2? = null,
     val pendingBlockZoneStart: Vec2? = null,
+    /** See [selectedZone]. */
+    val selectedZoneId: String? = null,
+    val dragHints: DragHints? = null,
+    /** Goes up each time the user wants the whole site in view; only the canvas knows its size. */
+    val fitRequests: Int = 0,
+    /** The user's choice; null follows the system. */
+    val darkTheme: Boolean? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val notice: Notice? = null,
@@ -292,6 +321,10 @@ data class PlannerUiState(
     /** The site got smaller and pushed tents into each other: the app offers to arrange them anew. */
     val siteTooTight: Boolean = false,
 ) {
+    /** Tents and a zone are never selected at the same time; the tents win. */
+    val selectedZone: BlockZone?
+        get() = project.blockZones.firstOrNull { it.id == selectedZoneId }?.takeIf { selectedAssetIds.isEmpty() }
+
     val selectedAssets: List<PlacedAsset>
         get() = project.assets.filter { it.id in selectedAssetIds }
 

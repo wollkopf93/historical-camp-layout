@@ -44,6 +44,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.canvas.renderCampPng
@@ -86,6 +88,10 @@ internal class ShellActions(
     /** Null while no other camp has a plan to take. */
     val onTakePlan: (() -> Unit)? = null,
     val onOpenApplication: () -> Unit = {},
+    /** Null where the system has no share sheet. */
+    val onSharePng: (() -> Unit)? = null,
+    /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
+    val onPlanPress: () -> Unit = {},
 )
 
 /** [overlay] lies over the app, for example for the desktop's update notice; the intro hides it. */
@@ -120,7 +126,7 @@ fun App(
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     val systemDarkTheme = isSystemInDarkTheme()
-    var darkThemeEnabled by remember { mutableStateOf(systemDarkTheme) }
+    val darkThemeEnabled = state.darkTheme ?: systemDarkTheme
     val isAndroid = remember { getPlatform().name.startsWith("Android") }
 
     LaunchedEffect(presetDrag.suppressTap) {
@@ -144,7 +150,7 @@ fun App(
             },
             onOpenSpacing = { showSpacing = true },
             onEditPreset = { editingPresetId = it },
-            onToggleTheme = { darkThemeEnabled = !darkThemeEnabled },
+            onToggleTheme = { viewModel.setDarkTheme(!darkThemeEnabled) },
             onEditCamp = {
                 // The start card's name field ignores changes while it has the focus, so it must let go first.
                 rootFocusRequester.requestFocus()
@@ -152,6 +158,13 @@ fun App(
             },
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
             onOpenApplication = { showApplication = true },
+            onSharePng =
+                if (viewModel.canShare) {
+                    { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver)) }
+                } else {
+                    null
+                },
+            onPlanPress = { rootFocusRequester.requestFocus() },
         )
 
     MaterialTheme(
@@ -173,7 +186,7 @@ fun App(
                         false
                     }
                     // Not a preview handler: a focused text field must get Delete first (it deletes a character there).
-                    .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state.selectedAssetIds.isNotEmpty(), copySuffix) },
+                    .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state, copySuffix) },
         ) {
             if (state.showCamps) {
                 CampsScreen(
@@ -257,6 +270,12 @@ fun App(
                 onExportPng = { sketch ->
                     viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver))
                 },
+                onSharePng =
+                    if (viewModel.canShare) {
+                        { sketch -> viewModel.sharePng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver)) }
+                    } else {
+                        null
+                    },
                 onDismiss = { showApplication = false },
                 onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
             )
@@ -327,9 +346,16 @@ private val Notice.text: StringResource
 private fun handleShortcut(
     event: KeyEvent,
     viewModel: PlannerViewModel,
-    hasSelection: Boolean,
+    state: PlannerUiState,
     copySuffix: String,
 ): Boolean {
+    val hasSelection = state.selectedAssetIds.isNotEmpty()
+    val hasTarget = hasSelection || state.selectedZone != null
+    if (event.key in ARROWS && hasTarget && !event.isCtrlPressed && !event.isMetaPressed) {
+        // A held arrow key is one undo step.
+        if (event.type == KeyEventType.KeyUp) viewModel.finishNudge() else viewModel.nudgeSelection(arrowStep(event, state))
+        return true
+    }
     if (event.type != KeyEventType.KeyDown) return false
     val ctrl = event.isCtrlPressed || event.isMetaPressed
     val key = event.key
@@ -350,11 +376,16 @@ private fun handleShortcut(
             viewModel.duplicateSelection(copySuffix)
         }
 
+        ctrl && key == Key.A -> {
+            viewModel.selectAll()
+        }
+
         ctrl -> {
             return false
         }
 
-        key == Key.Delete && hasSelection -> {
+        // The delete key of a Mac keyboard is Backspace.
+        (key == Key.Delete || key == Key.Backspace) && hasTarget -> {
             viewModel.deleteSelection()
         }
 
@@ -377,6 +408,24 @@ private fun handleShortcut(
     }
     return true
 }
+
+private val ARROWS = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown)
+
+/** One grid square, or 10 cm with Shift. */
+private fun arrowStep(
+    event: KeyEvent,
+    state: PlannerUiState,
+): Vec2 {
+    val step = if (event.isShiftPressed) FINE_STEP_METERS else state.project.gridMeters
+    return when (event.key) {
+        Key.DirectionLeft -> Vec2(-step, 0f)
+        Key.DirectionRight -> Vec2(step, 0f)
+        Key.DirectionUp -> Vec2(0f, -step)
+        else -> Vec2(0f, step)
+    }
+}
+
+private const val FINE_STEP_METERS = 0.1f
 
 /** The preset's name following the finger while it is dragged out of the inventory. */
 @Composable

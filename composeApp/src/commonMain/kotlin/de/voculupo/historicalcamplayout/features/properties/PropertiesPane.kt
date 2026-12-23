@@ -1,6 +1,5 @@
 ﻿package de.voculupo.historicalcamplayout.features.properties
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,8 +15,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.PlacedAsset
@@ -52,6 +52,8 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_rope
+import lagerplaner.composeapp.generated.resources.advanced
+import lagerplaner.composeapp.generated.resources.advanced_detail
 import lagerplaner.composeapp.generated.resources.anchor_x
 import lagerplaner.composeapp.generated.resources.anchor_y
 import lagerplaner.composeapp.generated.resources.edit_tent_type
@@ -63,7 +65,11 @@ import lagerplaner.composeapp.generated.resources.no_selection_title
 import lagerplaner.composeapp.generated.resources.remove_rope
 import lagerplaner.composeapp.generated.resources.restore_default_ropes
 import lagerplaner.composeapp.generated.resources.rope_angle
+import lagerplaner.composeapp.generated.resources.rope_drag_hint
 import lagerplaner.composeapp.generated.resources.rope_length
+import lagerplaner.composeapp.generated.resources.rope_n_of
+import lagerplaner.composeapp.generated.resources.rope_next
+import lagerplaner.composeapp.generated.resources.rope_previous
 import lagerplaner.composeapp.generated.resources.ropes_count
 import lagerplaner.composeapp.generated.resources.ropes_section
 import lagerplaner.composeapp.generated.resources.rotation_deg
@@ -162,8 +168,7 @@ private fun ColumnScope.SelectedAssetEditor(
     SelectionActions(state, viewModel, onDelete = onDelete)
     if (preset != null) {
         Text(
-            "${preset.shape.name.lowercase().replaceFirstChar { it.uppercase() }} · " +
-                "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
+            "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -215,6 +220,7 @@ private fun ExpandRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Icon(
                 painterResource(Res.drawable.ic_chevron_right),
@@ -290,6 +296,11 @@ private fun ColumnScope.RopeEditor(
     selectedRopeIndex: Int?,
     viewModel: PlannerViewModel,
 ) {
+    Text(
+        stringResource(Res.string.rope_drag_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.toggle_ropes), modifier = Modifier.weight(1f))
         Switch(checked = asset.showRopes, onCheckedChange = { viewModel.toggleRopesForSelected() }, colors = appSwitchColors())
@@ -312,14 +323,19 @@ private fun ColumnScope.RopeEditor(
     if (selectedRopeIndex == null) {
         LaunchedEffect(asset.id) { viewModel.selectRopeIndex(ropeIndex) }
     }
-    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        asset.ropes.indices.forEach { i ->
-            FilterChip(
-                selected = i == ropeIndex,
-                onClick = { viewModel.selectRopeIndex(i) },
-                label = { Text("#${i + 1}") },
-                shape = CircleShape,
-            )
+    val count = asset.ropes.size
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { viewModel.selectRopeIndex((ropeIndex + count - 1) % count) }) {
+            Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.rope_previous), modifier = Modifier.rotate(180f))
+        }
+        Text(
+            stringResource(Res.string.rope_n_of, ropeIndex + 1, count),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+        )
+        IconButton(onClick = { viewModel.selectRopeIndex((ropeIndex + 1) % count) }) {
+            Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.rope_next))
         }
     }
     val rope: AssetRope = asset.ropes.getOrNull(selectedRopeIndex ?: -1) ?: return
@@ -332,6 +348,9 @@ private fun ColumnScope.RopeEditor(
         viewModel::setSelectedRopeLengthScale,
         viewModel,
     )
+    var exact by remember(asset.id) { mutableStateOf(false) }
+    ExpandRow(stringResource(Res.string.advanced), stringResource(Res.string.advanced_detail), expanded = exact) { exact = !exact }
+    if (!exact) return
     RopeSlider(
         Res.string.rope_angle,
         rope.outwardAngleDeg,

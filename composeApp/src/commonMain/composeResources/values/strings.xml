@@ -8,12 +8,11 @@
     <string name="tool_measure">Messen</string>
     <string name="tool_block_zone">Sperrzone</string>
     <string name="width_m">Breite (m)</string>
-    <string name="height_m">Höhe (m)</string>
     <string name="apply_area">Fläche übernehmen</string>
     <string name="reset">Zurücksetzen</string>
     <string name="drag_hint">Zelt per Drag&amp;Drop auf die Fläche ziehen.</string>
-    <string name="clear_block_zones">Sperrzonen leeren</string>
-    <string name="block_zone_hint">Sperrzone: Ecke 1 klicken, dann Ecke 2 klicken.</string>
+    <string name="clear_block_zones">Alle löschen</string>
+    <string name="block_zone_hint">Sperrzone aufziehen oder zwei Ecken antippen</string>
     <string name="cat_all">Alle</string>
     <string name="cat_sun_sail">Sonnensegel</string>
     <string name="cat_saxon">Sachsenzelt</string>
@@ -22,7 +21,7 @@
     <string name="cat_other">Andere</string>
     <string name="recently_used">Zuletzt verwendet</string>
     <string name="search_preset">Zelt suchen</string>
-    <string name="tip_desktop">Tipp: Doppelklick auf Zelt = Mehrfachauswahl umschalten</string>
+    <string name="tip_desktop">Tipp: Mit gedrückter Umschalttaste klicken oder ziehen wählt mehrere aus.</string>
     <string name="project_name">Projektname</string>
     <string name="undo">Rückgängig</string>
     <string name="redo">Wiederholen</string>
@@ -41,13 +40,13 @@
     <string name="rotation_deg">Rotation: %1$d°</string>
     <string name="height_range">Höhe: %1$s m - %2$s m</string>
     <string name="toggle_ropes">Seile an/aus</string>
-    <string name="add_rope">Seil +</string>
-    <string name="remove_rope">Seil -</string>
+    <string name="add_rope">Hinzufügen</string>
+    <string name="remove_rope">Entfernen</string>
     <string name="restore_default_ropes">Standard-Seile wiederherstellen</string>
     <string name="rope_length">Länge: %1$s m</string>
     <string name="rope_angle">Winkel: %1$d°</string>
-    <string name="anchor_x">Anker X: %1$s m</string>
-    <string name="anchor_y">Anker Y: %1$s m</string>
+    <string name="anchor_x">Befestigung quer: %1$s m</string>
+    <string name="anchor_y">Befestigung längs: %1$s m</string>
     <string name="group">Gruppieren</string>
     <string name="ungroup">Ungruppieren</string>
     <string name="duplicate">Duplizieren</string>
@@ -109,7 +108,7 @@
     <string name="auto_setup_short">Aufbau</string>
     <string name="zoom_in">Vergrößern</string>
     <string name="zoom_out">Verkleinern</string>
-    <string name="zoom_reset">Zoom zurücksetzen</string>
+    <string name="zoom_reset">Ganzen Platz zeigen</string>
     <string name="optimize_layout">Feinschliff: Abstände und Eingänge optimieren</string>
     <string name="take_over">Übernehmen</string>
     <string name="spacing_title">Abstände</string>
@@ -194,7 +193,7 @@
     <string name="reset_confirm_title">Projekt zurücksetzen?</string>
     <string name="reset_confirm_text">Alle Zelte, Segel und Sperrzonen werden entfernt. Das lässt sich nicht rückgängig machen.</string>
     <string name="finish_tool">Beenden</string>
-    <string name="measure_hint">Messen: Start- und Endpunkt antippen</string>
+    <string name="measure_hint">Strecke ziehen oder Start und Ende antippen</string>
     <string name="section_file">Datei</string>
     <string name="section_plan">Plan</string>
     <string name="ropes_section">Abspannung</string>
@@ -365,4 +364,22 @@
     <string name="update_failed">Das Update hat nicht geklappt</string>
     <string name="update_failed_text">Du kannst die neue Version selbst herunterladen und installieren.</string>
     <string name="update_download_page">Zur Download-Seite</string>
+    <string name="invalid_size">Mehr als 0,5 und höchstens 500 m</string>
+    <string name="tool_multi_select">Mehrere</string>
+    <string name="multi_select_hint">Zelte antippen oder Rahmen ziehen</string>
+    <string name="multi_select_count">%1$d ausgewählt</string>
+    <string name="select_all">Alle</string>
+    <string name="zone_name_placeholder">z. B. Baum, Weg, Nachbar</string>
+    <string name="zone_edit_hint">Auf dem Plan ziehen zum Verschieben, an den Ecken für die Größe.</string>
+    <string name="zone_move_hint">Auf dem Plan ziehen zum Verschieben.</string>
+    <string name="rope_drag_hint">Am einfachsten auf dem Plan: Hering oder Befestigung eines Seils ziehen.</string>
+    <string name="rope_n_of">Seil %1$d von %2$d</string>
+    <string name="rope_previous">Voriges Seil</string>
+    <string name="rope_next">Nächstes Seil</string>
+    <string name="advanced">Genaue Werte</string>
+    <string name="advanced_detail">Winkel, Befestigung</string>
+    <string name="section_share">Teilen</string>
+    <string name="share_png">Plan als Bild teilen</string>
+    <string name="share_file">Projektdatei teilen</string>
+    <string name="share_sketch">Skizze teilen</string>
 </resources>

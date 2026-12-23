@@ -25,6 +25,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
@@ -55,6 +57,7 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.presetDisplayName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -66,34 +69,44 @@ import lagerplaner.composeapp.generated.resources.clear_block_zones
 import lagerplaner.composeapp.generated.resources.copy_suffix
 import lagerplaner.composeapp.generated.resources.delete
 import lagerplaner.composeapp.generated.resources.deleted_snack
+import lagerplaner.composeapp.generated.resources.depth_m
 import lagerplaner.composeapp.generated.resources.duplicate
 import lagerplaner.composeapp.generated.resources.edit_selection
 import lagerplaner.composeapp.generated.resources.finish_tool
-import lagerplaner.composeapp.generated.resources.height_m
+import lagerplaner.composeapp.generated.resources.ic_block
 import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.ic_copy
 import lagerplaner.composeapp.generated.resources.ic_delete
 import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_lock
 import lagerplaner.composeapp.generated.resources.ic_lock_open
+import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_rotate_left
 import lagerplaner.composeapp.generated.resources.ic_rotate_right
+import lagerplaner.composeapp.generated.resources.ic_select_multi
+import lagerplaner.composeapp.generated.resources.invalid_size
 import lagerplaner.composeapp.generated.resources.label_names
 import lagerplaner.composeapp.generated.resources.label_numbers
 import lagerplaner.composeapp.generated.resources.lock
 import lagerplaner.composeapp.generated.resources.measure_hint
 import lagerplaner.composeapp.generated.resources.measurement
+import lagerplaner.composeapp.generated.resources.multi_select_count
+import lagerplaner.composeapp.generated.resources.multi_select_hint
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.reset
 import lagerplaner.composeapp.generated.resources.reset_confirm_text
 import lagerplaner.composeapp.generated.resources.reset_confirm_title
 import lagerplaner.composeapp.generated.resources.rotate_left
 import lagerplaner.composeapp.generated.resources.rotate_right
+import lagerplaner.composeapp.generated.resources.select_all
 import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.status_ok
 import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.terrain
+import lagerplaner.composeapp.generated.resources.tool_block_zone
+import lagerplaner.composeapp.generated.resources.tool_measure
+import lagerplaner.composeapp.generated.resources.tool_multi_select
 import lagerplaner.composeapp.generated.resources.undo
 import lagerplaner.composeapp.generated.resources.unlock
 import lagerplaner.composeapp.generated.resources.width_m
@@ -123,6 +136,8 @@ internal fun FloatingSurface(
 @Composable
 internal fun StatusPill(
     warningCount: Int,
+    /** False while there are only hints. */
+    hasErrors: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -139,7 +154,13 @@ internal fun StatusPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val dot = if (warningCount == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            // The colours of the warning list.
+            val dot =
+                when {
+                    hasErrors -> MaterialTheme.colorScheme.error
+                    warningCount > 0 -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.secondary
+                }
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Text(
                 when (warningCount) {
@@ -159,7 +180,7 @@ internal fun StatusPill(
     }
 }
 
-/** While measuring or drawing a no-go zone: what to do next, the result, and a way out. */
+/** While measuring, drawing a no-go zone or picking several tents: what to do next, the result, and a way out. */
 @Composable
 internal fun ToolHint(
     state: PlannerUiState,
@@ -167,7 +188,7 @@ internal fun ToolHint(
     modifier: Modifier = Modifier,
 ) {
     val tool = state.currentTool
-    if (tool != PlannerToolMode.Measure && tool != PlannerToolMode.BlockZone) return
+    if (tool == PlannerToolMode.Select || tool == PlannerToolMode.PlaceTent) return
     FloatingSurface(modifier = modifier.widthIn(max = 560.dp), shape = MaterialTheme.shapes.large) {
         Row(
             modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -175,7 +196,10 @@ internal fun ToolHint(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val text =
-                if (tool == PlannerToolMode.Measure) {
+                if (tool == PlannerToolMode.MultiSelect) {
+                    val count = state.selectedAssetIds.size
+                    if (count == 0) stringResource(Res.string.multi_select_hint) else stringResource(Res.string.multi_select_count, count)
+                } else if (tool == PlannerToolMode.Measure) {
                     val start = state.measurementStart
                     val end = state.measurementEnd
                     if (start != null && end != null) {
@@ -190,14 +214,54 @@ internal fun ToolHint(
             if (tool == PlannerToolMode.BlockZone && state.project.blockZones.isNotEmpty()) {
                 TextButton(onClick = viewModel::clearBlockZones) { Text(stringResource(Res.string.clear_block_zones)) }
             }
+            if (tool == PlannerToolMode.MultiSelect) {
+                TextButton(onClick = viewModel::selectAll) { Text(stringResource(Res.string.select_all)) }
+            }
             FilledTonalButton(onClick = { viewModel.setTool(PlannerToolMode.Select) }) { Text(stringResource(Res.string.finish_tool)) }
         }
     }
 }
 
+/** Phones: the tools of the desktop's rail as one small bar; a second tap ends a tool. */
+@Composable
+internal fun MapTools(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    FloatingSurface(modifier = modifier) {
+        Row(modifier = Modifier.padding(horizontal = 4.dp)) {
+            listOf(
+                Triple(PlannerToolMode.Measure, Res.drawable.ic_measure, Res.string.tool_measure),
+                Triple(PlannerToolMode.BlockZone, Res.drawable.ic_block, Res.string.tool_block_zone),
+                Triple(PlannerToolMode.MultiSelect, Res.drawable.ic_select_multi, Res.string.tool_multi_select),
+            ).forEach { (tool, icon, label) ->
+                IconToggleButton(
+                    checked = state.currentTool == tool,
+                    onCheckedChange = { on -> viewModel.setTool(if (on) tool else PlannerToolMode.Select) },
+                    enabled = tool != PlannerToolMode.MultiSelect || state.project.assets.isNotEmpty(),
+                    colors =
+                        IconButtonDefaults.iconToggleButtonColors(
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                ) { Icon(painterResource(icon), stringResource(label)) }
+            }
+        }
+    }
+}
+
+/** A side of the site as typed, or null when the app does not take it. */
+internal fun parseSiteSide(text: String): Float? = parsePositive(text)?.takeIf { it > PlannerDomainOps.MIN_PARCEL_METERS }
+
 /** The start card belongs to an empty plan, and steps aside for the measure, zone and place tools. */
 internal val PlannerUiState.showStartCard: Boolean
-    get() = project.assets.isEmpty() && !startCardDismissed && currentTool == PlannerToolMode.Select
+    get() =
+        project.assets.isEmpty() &&
+            !startCardDismissed &&
+            currentTool == PlannerToolMode.Select &&
+            // Whoever draws on the empty site wants to see it.
+            project.blockZones.isEmpty()
 
 /**
  * Deletes the selection and offers to take exactly that back: no message when nothing was deleted (locked
@@ -294,6 +358,13 @@ internal fun ProjectFields(
                 .toString(),
         )
     }
+    val width = parseSiteSide(widthInput)
+    val height = parseSiteSide(heightInput)
+
+    fun applySize() {
+        if (width != null && height != null) viewModel.updateParcel(width, height)
+    }
+    val sizeKeyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = nameInput,
@@ -313,24 +384,34 @@ internal fun ProjectFields(
                 value = widthInput,
                 onValueChange = { widthInput = it },
                 singleLine = true,
+                isError = width == null,
                 label = { Text(stringResource(Res.string.width_m)) },
+                keyboardOptions = sizeKeyboard,
+                keyboardActions = KeyboardActions(onDone = { applySize() }),
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = heightInput,
                 onValueChange = { heightInput = it },
                 singleLine = true,
-                label = { Text(stringResource(Res.string.height_m)) },
+                isError = height == null,
+                label = { Text(stringResource(Res.string.depth_m)) },
+                keyboardOptions = sizeKeyboard,
+                keyboardActions = KeyboardActions(onDone = { applySize() }),
                 modifier = Modifier.weight(1f),
+            )
+        }
+        if (width == null || height == null) {
+            Text(
+                stringResource(Res.string.invalid_size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         FilledTonalButton(
             modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val w = widthInput.replace(',', '.').toFloatOrNull()
-                val h = heightInput.replace(',', '.').toFloatOrNull()
-                if (w != null && h != null) viewModel.updateParcel(w, h)
-            },
+            enabled = width != null && height != null,
+            onClick = ::applySize,
         ) { Text(stringResource(Res.string.apply_area)) }
     }
 }
