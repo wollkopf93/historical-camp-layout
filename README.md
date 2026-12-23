@@ -128,10 +128,21 @@ Tests: `./gradlew :composeApp:jvmTest`.
 
 ### Visual regression
 
-[VisualRegressionTest.kt](./composeApp/src/jvmTest/kotlin/de/voculupo/historicalcamplayout/VisualRegressionTest.kt) compares the
-main screens with the images in `composeApp/src/jvmTest/golden`. It runs on macOS only, where the images are made; elsewhere it is
-skipped, and [visual.yml](.github/workflows/visual.yml) runs it for every push. When a screen differs, before, after and the
-difference are in `composeApp/build/visual-diff`. After a wanted change, make new images, look at them and commit them:
+[VisualRegression.kt](./composeApp/src/jvmTest/kotlin/de/voculupo/historicalcamplayout/VisualRegression.kt) and its tests show every
+screen and dialog once, without an emulator, and compare it with its image in `composeApp/src/jvmTest/golden`. The phone screens are
+the phone layout on the desktop test host, so system bars and the keyboard are not in them.
+
+There is one set of images for all systems; the comparison forgives that they smooth letters differently, and with that shifts of
+up to 4 pixels. In CI, [visual.yml](.github/workflows/visual.yml) compares them on Windows for every push; the other workflows skip
+it. The images are in [Git LFS](https://git-lfs.com): install it, then run `git lfs install` and `git lfs pull` once.
+
+```shell
+./gradlew :composeApp:jvmTest --rerun --tests '*VisualRegressionTest*'
+```
+
+All screens of the run are then on one page, `composeApp/build/visual-gallery/all-screens.html`; the summary of the CI run links to
+it. When a screen differs, it is at the top with before, after and the difference. After a wanted change, make new images, look at
+them and commit them:
 
 ```shell
 UPDATE_GOLDEN=1 ./gradlew :composeApp:jvmTest --rerun --tests '*VisualRegressionTest*'

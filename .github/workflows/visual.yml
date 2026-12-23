@@ -1,5 +1,5 @@
-# Compares the main screens with the reference images in composeApp/src/jvmTest/golden.
-# On macOS, because the references are made there and every system draws text a little differently.
+# Compares every screen with the reference images in composeApp/src/jvmTest/golden.
+# On Windows, like the release: GitHub often has no Apple silicon runner free and then mails a failure.
 name: Visual regression
 
 on:
@@ -10,21 +10,36 @@ on:
       - composeApp/src/**
       - composeApp/build.gradle.kts
       - gradle/**
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compare:
-    runs-on: macos-15
+    runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The reference images are in Git LFS.
+          lfs: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - name: Compare the screens
+        env:
+          COMPARE_SCREENS: "1"
         run: ./gradlew :composeApp:jvmTest --tests '*VisualRegressionTest*'
       - name: Keep the differing images
         if: failure()
@@ -33,3 +48,25 @@ jobs:
           name: visual-diff
           path: composeApp/build/visual-diff
           if-no-files-found: ignore
+      # Its pictures have the names and the size of the reference images, so they can replace them.
+      - name: Keep the pictures of all screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-screens
+          path: composeApp/build/visual-gallery/*.png
+          if-no-files-found: ignore
+      # Not zipped, so the browser shows it without a download.
+      - name: Keep the page with all screens
+        if: always()
+        id: page
+        uses: actions/upload-artifact@v7
+        with:
+          path: composeApp/build/visual-gallery/all-screens.html
+          archive: false
+          if-no-files-found: ignore
+      - name: Link the page in the summary
+        if: always() && steps.page.outputs.artifact-url != ''
+        env:
+          PAGE: ${{ steps.page.outputs.artifact-url }}
+        run: echo "[All screens, the ones that differ first]($PAGE)" >> "$GITHUB_STEP_SUMMARY"

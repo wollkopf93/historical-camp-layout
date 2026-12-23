@@ -151,4 +151,15 @@ tasks.withType<Test>().configureEach {
     // The UI tests look for German texts; without this they depend on the machine's language (CI runners are English).
     systemProperty("user.language", "de")
     systemProperty("user.country", "DE")
+    // Changed reference images must run the comparison again, not reuse the last result.
+    inputs.files(fileTree("src/jvmTest/golden")).withPropertyName("goldenImages").withPathSensitivity(PathSensitivity.RELATIVE)
+    // Without the pictures of the last run, whose screens may be gone.
+    val pictures =
+        listOf("visual-diff", "visual-gallery").map {
+            layout.buildDirectory
+                .dir(it)
+                .get()
+                .asFile
+        }
+    doFirst { pictures.forEach { it.deleteRecursively() } }
 }

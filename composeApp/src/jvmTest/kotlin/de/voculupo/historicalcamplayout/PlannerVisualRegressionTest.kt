@@ -1,0 +1,128 @@
+package de.voculupo.historicalcamplayout
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.update.ReleaseAsset
+import de.voculupo.historicalcamplayout.update.Update
+import de.voculupo.historicalcamplayout.update.UpdateNotice
+import de.voculupo.historicalcamplayout.update.UpdateState
+import kotlin.test.Test
+
+/** The planner with its panels and sheets. See [VisualRegression]. */
+@OptIn(ExperimentalTestApi::class)
+class PlannerVisualRegressionTest : VisualRegression() {
+    @Test
+    fun desktopStart() = desktop("start", planner())
+
+    @Test
+    fun phoneStart() = phone("start", planner())
+
+    @Test
+    fun phoneStartWithEarlierPlans() = phone("start-earlier-plans", newCampWithEarlierPlans())
+
+    @Test
+    fun desktopPlanDark() = desktop("plan-dark", dark = true)
+
+    @Test
+    fun phonePlan() = phone("plan")
+
+    @Test
+    fun phonePlanLight() = phone("plan-light", dark = false)
+
+    @Test
+    fun desktopSelection() = desktop("selection") { it.selectFirst() }
+
+    @Test
+    fun phoneSelection() = phone("selection") { it.selectFirst() }
+
+    @Test
+    fun desktopRopes() =
+        desktop("ropes") {
+            it.selectFirst()
+            settle()
+            press("Abspannung")
+            onNodeWithText("Genaue Werte").performScrollTo().performClick()
+        }
+
+    @Test
+    fun phoneProperties() =
+        phone("properties") {
+            it.selectFirst()
+            settle()
+            press("Sonnensegel 6x6 (Flach/Dach)")
+        }
+
+    @Test
+    fun desktopZone() = desktop("zone") { it.addTreeZone() }
+
+    @Test
+    fun phoneZone() = phone("zone") { it.addTreeZone() }
+
+    @Test
+    fun desktopWarnings() =
+        desktop("warnings") {
+            it.causeWarning()
+            settle()
+            press("Warnung", substring = true)
+        }
+
+    @Test
+    fun phoneWarnings() =
+        phone("warnings") {
+            it.causeWarning()
+            settle()
+            press("Warnung", substring = true)
+        }
+
+    @Test
+    fun phoneMeasure() =
+        phone("measure") {
+            it.setTool(PlannerToolMode.Measure)
+            it.setMeasurement(Vec2(4f, 11f), Vec2(24f, 11f))
+        }
+
+    @Test
+    fun phoneSeveral() =
+        phone("several") {
+            it.setTool(PlannerToolMode.MultiSelect)
+            it.selectAll()
+        }
+
+    @Test
+    fun phoneDragHints() =
+        phone("drag-hints") {
+            it.setSelection(
+                setOf(
+                    it.uiState.value.project.assets
+                        .last()
+                        .id,
+                ),
+            )
+            it.dragSelection(Vec2(-3f, 0f))
+        }
+
+    @Test
+    fun phoneTents() = phone("tents") { press("Zelte") }
+
+    @Test
+    fun desktopMenu() = desktop("menu") { press("Burgfest ▾") }
+
+    @Test
+    fun phoneMore() = phone("more", saved(planned("Burgfest", null)) { canShare = true }) { press("Mehr") }
+
+    @Test
+    fun desktopUpdate() =
+        desktop(
+            "update",
+            overlay = {
+                val update = Update("9.9.9", "https://example.org", ReleaseAsset("app.dmg", "https://example.org/app.dmg", 5))
+                UpdateNotice(UpdateState.Available(update), {}, {}, {}, Modifier.align(Alignment.BottomEnd).padding(24.dp))
+            },
+        )
+}

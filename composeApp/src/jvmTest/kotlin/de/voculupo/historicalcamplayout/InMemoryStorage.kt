@@ -56,6 +56,9 @@ class InMemoryStorage : ProjectStorage {
 
     override fun loadSettings(): AppSettings? = settings
 
+    /** As on Android, where the menus offer sharing. */
+    override var canShare = false
+
     override fun exportProjectPng(
         image: ImageBitmap,
         onFailed: () -> Unit,

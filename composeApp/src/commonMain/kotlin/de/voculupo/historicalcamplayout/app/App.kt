@@ -59,6 +59,7 @@ import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import lagerplaner.composeapp.generated.resources.Res
@@ -94,11 +95,16 @@ internal class ShellActions(
     val onPlanPress: () -> Unit = {},
 )
 
-/** [overlay] lies over the app, for example for the desktop's update notice; the intro hides it. */
+/**
+ * [overlay] lies over the app, for example for the desktop's update notice; the intro hides it.
+ * The screenshot tests fix [today] and turn on the phone shell ([isAndroid]); the app itself leaves both alone.
+ */
 @Composable
 fun App(
     modifier: Modifier = Modifier,
     viewModel: PlannerViewModel = viewModel { PlannerViewModel() },
+    today: LocalDate? = null,
+    isAndroid: Boolean = remember { getPlatform().name.startsWith("Android") },
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -128,7 +134,6 @@ fun App(
 
     val systemDarkTheme = isSystemInDarkTheme()
     val darkThemeEnabled = state.darkTheme ?: systemDarkTheme
-    val isAndroid = remember { getPlatform().name.startsWith("Android") }
 
     LaunchedEffect(presetDrag.suppressTap) {
         if (presetDrag.suppressTap) {
@@ -193,7 +198,7 @@ fun App(
                 CampsScreen(
                     state,
                     viewModel,
-                    Clock.System.todayIn(TimeZone.currentSystemDefault()),
+                    today ?: Clock.System.todayIn(TimeZone.currentSystemDefault()),
                     onEditCamp = { editingCampId = it },
                     onNewWithPlan = {
                         planFromId = it
