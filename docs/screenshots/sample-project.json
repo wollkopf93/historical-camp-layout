@@ -1,5 +1,5 @@
 {
-    "id": "37t6jznrzhr2s",
+    "id": "6514kvb735n4",
     "name": "Summer camp",
     "parcel": {
         "widthMeters": 30.0,
@@ -7,11 +7,11 @@
     },
     "assets": [
         {
-            "id": "2ipca0rwgk9b5",
+            "id": "cs1zty0xh4ju",
             "presetId": "sun_sail_6x6_flat",
-            "label": "Sonnensegel 6x6 (Flach/Dach)",
+            "label": "Sonnensegel 6×6 flach",
             "position": {
-                "x": 15.1916275,
+                "x": 15.156137,
                 "y": 13.2008095
             },
             "rotationDeg": 180.0,
@@ -119,11 +119,11 @@
             ]
         },
         {
-            "id": "1ute3g1jlj6w7",
+            "id": "1x137ll66qbvz",
             "presetId": "saxon_4x6",
-            "label": "Sachsenzelt 4x6",
+            "label": "Sachsenzelt 4×6 mit Vordach",
             "position": {
-                "x": 15.191628,
+                "x": 15.156138,
                 "y": 2.0
             },
             "rotationDeg": 180.0,
@@ -133,13 +133,13 @@
             },
             "ropes": [
                 {
-                    "localX": -1.5,
+                    "localX": -1.0,
                     "localY": 0.0,
                     "lengthMeters": 3.0,
                     "outwardAngleDeg": 180.0
                 },
                 {
-                    "localX": 1.5,
+                    "localX": 1.0,
                     "localY": 0.0,
                     "lengthMeters": 3.0
                 },
@@ -158,11 +158,11 @@
             ]
         },
         {
-            "id": "32m0d5susxeoa",
+            "id": "28ojw5zeahxna",
             "presetId": "round_5",
-            "label": "Rundzelt 5m",
+            "label": "Ritterzelt rund 5 m",
             "position": {
-                "x": 4.911875,
+                "x": 4.8763847,
                 "y": 7.4778976
             },
             "rotationDeg": 90.0,
@@ -172,37 +172,110 @@
             },
             "ropes": [
                 {
-                    "localX": 0.0,
-                    "localY": -2.5,
+                    "localX": 0.48772588,
+                    "localY": -2.4519632,
                     "lengthMeters": 1.8,
-                    "outwardAngleDeg": -90.0
+                    "outwardAngleDeg": -78.75
                 },
                 {
-                    "localX": 2.5,
-                    "localY": 0.0,
-                    "lengthMeters": 1.8
+                    "localX": 1.3889256,
+                    "localY": -2.078674,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": -56.25
                 },
                 {
-                    "localX": 0.0,
-                    "localY": 2.5,
+                    "localX": 2.0786738,
+                    "localY": -1.3889258,
                     "lengthMeters": 1.8,
-                    "outwardAngleDeg": 90.0
+                    "outwardAngleDeg": -33.750004
                 },
                 {
-                    "localX": -2.5,
-                    "localY": 0.0,
+                    "localX": 2.4519632,
+                    "localY": -0.4877258,
                     "lengthMeters": 1.8,
-                    "outwardAngleDeg": 180.0
+                    "outwardAngleDeg": -11.25
+                },
+                {
+                    "localX": 2.4519632,
+                    "localY": 0.48772547,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 11.249992
+                },
+                {
+                    "localX": 2.078674,
+                    "localY": 1.3889253,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 33.749992
+                },
+                {
+                    "localX": 1.3889256,
+                    "localY": 2.078674,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 56.25
+                },
+                {
+                    "localX": 0.48772588,
+                    "localY": 2.4519632,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 78.75
+                },
+                {
+                    "localX": -0.4877264,
+                    "localY": 2.4519632,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 101.25001
+                },
+                {
+                    "localX": -1.3889259,
+                    "localY": 2.0786738,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 123.75001
+                },
+                {
+                    "localX": -2.078674,
+                    "localY": 1.3889254,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 146.25
+                },
+                {
+                    "localX": -2.4519632,
+                    "localY": 0.4877252,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 168.75
+                },
+                {
+                    "localX": -2.4519632,
+                    "localY": -0.48772562,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 191.25
+                },
+                {
+                    "localX": -2.0786738,
+                    "localY": -1.3889258,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 213.75
+                },
+                {
+                    "localX": -1.388926,
+                    "localY": -2.0786736,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 236.24998
+                },
+                {
+                    "localX": -0.4877248,
+                    "localY": -2.4519634,
+                    "lengthMeters": 1.8,
+                    "outwardAngleDeg": 258.75
                 }
             ]
         },
         {
-            "id": "1ossgz4dlqoyd",
+            "id": "4xuepizrqm3y",
             "presetId": "saxon_3x5",
-            "label": "Sachsenzelt 3x5",
+            "label": "Sachsenzelt 3×5 mit Vordach",
             "position": {
-                "x": 23.203445,
-                "y": 5.186837
+                "x": 23.030027,
+                "y": 5.082328
             },
             "rotationDeg": 225.0,
             "safetyMarginMeters": 0.6,
@@ -211,13 +284,13 @@
             },
             "ropes": [
                 {
-                    "localX": -1.5,
+                    "localX": -1.0,
                     "localY": 0.0,
                     "lengthMeters": 2.5,
                     "outwardAngleDeg": 180.0
                 },
                 {
-                    "localX": 1.5,
+                    "localX": 1.0,
                     "localY": 0.0,
                     "lengthMeters": 2.5
                 },
@@ -236,12 +309,12 @@
             ]
         },
         {
-            "id": "2560y3hcju1mv",
+            "id": "2ugqem6dwf4va",
             "presetId": "a_tent_3x4_frame",
-            "label": "Keilzelt 3x4 (Holzgestell)",
+            "label": "Keilzelt 3×4",
             "position": {
-                "x": 27.188126,
-                "y": 11.360041
+                "x": 27.140991,
+                "y": 11.279774
             },
             "rotationDeg": 270.0,
             "safetyMarginMeters": 0.2,
@@ -250,11 +323,11 @@
             }
         },
         {
-            "id": "18jtzwd46xw69",
+            "id": "yhvdlpcig2bq",
             "presetId": "round_4",
-            "label": "Rundzelt 4m",
+            "label": "Ritterzelt rund 4 m",
             "position": {
-                "x": 4.302437,
+                "x": 4.266947,
                 "y": 17.244293
             },
             "rotationDeg": 90.0,
@@ -264,37 +337,86 @@
             },
             "ropes": [
                 {
-                    "localX": 0.0,
-                    "localY": -2.0,
+                    "localX": 0.5176379,
+                    "localY": -1.9318517,
                     "lengthMeters": 1.5,
-                    "outwardAngleDeg": -90.0
+                    "outwardAngleDeg": -75.0
                 },
                 {
-                    "localX": 2.0,
-                    "localY": 0.0,
-                    "lengthMeters": 1.5
+                    "localX": 1.4142135,
+                    "localY": -1.4142135,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": -45.0
                 },
                 {
-                    "localX": 0.0,
-                    "localY": 2.0,
+                    "localX": 1.9318516,
+                    "localY": -0.5176381,
                     "lengthMeters": 1.5,
-                    "outwardAngleDeg": 90.0
+                    "outwardAngleDeg": -15.0
                 },
                 {
-                    "localX": -2.0,
-                    "localY": 0.0,
+                    "localX": 1.9318516,
+                    "localY": 0.5176381,
                     "lengthMeters": 1.5,
-                    "outwardAngleDeg": 180.0
+                    "outwardAngleDeg": 15.0
+                },
+                {
+                    "localX": 1.4142135,
+                    "localY": 1.4142135,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 45.0
+                },
+                {
+                    "localX": 0.5176379,
+                    "localY": 1.9318517,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 75.0
+                },
+                {
+                    "localX": -0.5176383,
+                    "localY": 1.9318516,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 105.0
+                },
+                {
+                    "localX": -1.4142132,
+                    "localY": 1.4142139,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 134.99998
+                },
+                {
+                    "localX": -1.9318517,
+                    "localY": 0.51763785,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 165.0
+                },
+                {
+                    "localX": -1.9318515,
+                    "localY": -0.5176386,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 195.0
+                },
+                {
+                    "localX": -1.4142133,
+                    "localY": -1.4142138,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 225.00002
+                },
+                {
+                    "localX": -0.51763886,
+                    "localY": -1.9318514,
+                    "lengthMeters": 1.5,
+                    "outwardAngleDeg": 254.99998
                 }
             ]
         },
         {
-            "id": "80nt88jt3bv0",
+            "id": "20sgurza0w7vg",
             "presetId": "saxon_2x4",
-            "label": "Sachsenzelt 2x4",
+            "label": "Sachsenzelt 2×4 mit Vordach",
             "position": {
-                "x": 26.13527,
-                "y": 17.249804
+                "x": 26.099163,
+                "y": 17.250822
             },
             "rotationDeg": 270.0,
             "safetyMarginMeters": 0.5,
@@ -327,54 +449,54 @@
     ],
     "blockZones": [
         {
-            "id": "auto-p9pmxsx4v8pr",
+            "id": "auto-j7ejyz39ipn1",
             "points": [
                 {
-                    "x": 16.191628,
+                    "x": 16.156137,
                     "y": 20.21081
                 },
                 {
-                    "x": 16.057653,
+                    "x": 16.022163,
                     "y": 20.71081
                 },
                 {
-                    "x": 15.6916275,
+                    "x": 15.656137,
                     "y": 21.076836
                 },
                 {
-                    "x": 15.1916275,
+                    "x": 15.156137,
                     "y": 21.21081
                 },
                 {
-                    "x": 14.6916275,
+                    "x": 14.656137,
                     "y": 21.076836
                 },
                 {
-                    "x": 14.325602,
+                    "x": 14.290112,
                     "y": 20.71081
                 },
                 {
-                    "x": 14.1916275,
+                    "x": 14.156137,
                     "y": 20.21081
                 },
                 {
-                    "x": 14.325603,
+                    "x": 14.2901125,
                     "y": 19.71081
                 },
                 {
-                    "x": 14.6916275,
+                    "x": 14.656137,
                     "y": 19.344784
                 },
                 {
-                    "x": 15.1916275,
+                    "x": 15.156137,
                     "y": 19.21081
                 },
                 {
-                    "x": 15.6916275,
+                    "x": 15.656137,
                     "y": 19.344784
                 },
                 {
-                    "x": 16.057653,
+                    "x": 16.022163,
                     "y": 19.71081
                 }
             ],
