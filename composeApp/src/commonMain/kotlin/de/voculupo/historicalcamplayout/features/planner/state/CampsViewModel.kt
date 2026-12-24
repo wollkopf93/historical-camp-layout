@@ -48,5 +48,11 @@ class CampsViewModel(
 
     fun importFile() = library.importFile()
 
+    val canShare: Boolean get() = library.canShare
+
+    fun exportSetup() = library.exportSetup()
+
+    fun shareSetup() = library.shareSetup()
+
     private fun PlannerUiState.toCampsState() = CampsUiState(camps, presets)
 }

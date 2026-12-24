@@ -31,6 +31,13 @@
     <string name="reset_project">Reset project</string>
     <string name="export_file">Export file</string>
     <string name="import_file">Import file</string>
+    <string name="import_done">Everything in the file is now here.</string>
+    <string name="import_conflict_title">Already here with other content</string>
+    <string name="import_conflict_text">“Replace” takes the version from the file and the one here is lost. “Keep both” adds the version from the file beside it.</string>
+    <string name="import_keep_both">Keep both</string>
+    <string name="import_replace">Replace</string>
+    <string name="setup_export">Export all</string>
+    <string name="setup_share">Share all</string>
     <string name="import_failed">The file could not be read. Is it a Lagerplaner project file?</string>
     <string name="import_missing_types">The file uses tent types that do not exist here, so those tents are missing from the plan. Export it again on the other device with the current app version.</string>
     <string name="export_failed">The export failed and the file is incomplete. Is there enough free storage?</string>
