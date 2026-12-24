@@ -1,5 +1,5 @@
 {
-    "id": "zuot94t8bjr",
+    "id": "37t6jznrzhr2s",
     "name": "Summer camp",
     "parcel": {
         "widthMeters": 30.0,
@@ -7,7 +7,7 @@
     },
     "assets": [
         {
-            "id": "37kz2zaywac5o",
+            "id": "2ipca0rwgk9b5",
             "presetId": "sun_sail_6x6_flat",
             "label": "Sonnensegel 6x6 (Flach/Dach)",
             "position": {
@@ -119,7 +119,7 @@
             ]
         },
         {
-            "id": "2019bsg17wyc0",
+            "id": "1ute3g1jlj6w7",
             "presetId": "saxon_4x6",
             "label": "Sachsenzelt 4x6",
             "position": {
@@ -158,7 +158,7 @@
             ]
         },
         {
-            "id": "2bzl7udmitaxt",
+            "id": "32m0d5susxeoa",
             "presetId": "round_5",
             "label": "Rundzelt 5m",
             "position": {
@@ -197,7 +197,7 @@
             ]
         },
         {
-            "id": "3thfkfrcu747t",
+            "id": "1ossgz4dlqoyd",
             "presetId": "saxon_3x5",
             "label": "Sachsenzelt 3x5",
             "position": {
@@ -236,7 +236,7 @@
             ]
         },
         {
-            "id": "3f8wuahogzscv",
+            "id": "2560y3hcju1mv",
             "presetId": "a_tent_3x4_frame",
             "label": "Keilzelt 3x4 (Holzgestell)",
             "position": {
@@ -250,7 +250,7 @@
             }
         },
         {
-            "id": "3l5vlzyr38rgm",
+            "id": "18jtzwd46xw69",
             "presetId": "round_4",
             "label": "Rundzelt 4m",
             "position": {
@@ -289,7 +289,7 @@
             ]
         },
         {
-            "id": "25seee877cbp",
+            "id": "80nt88jt3bv0",
             "presetId": "saxon_2x4",
             "label": "Sachsenzelt 2x4",
             "position": {
@@ -327,7 +327,7 @@
     ],
     "blockZones": [
         {
-            "id": "auto-20fjtnd42ixdm",
+            "id": "auto-p9pmxsx4v8pr",
             "points": [
                 {
                     "x": 16.191628,
