@@ -32,6 +32,8 @@
     <string name="import_missing_types">The file uses tent types that do not exist here, so those tents are missing from the plan. Export it again on the other device with the current app version.</string>
     <string name="export_failed">The export failed and the file is incomplete. Is there enough free storage?</string>
     <string name="save_failed">The project could not be saved. Is there enough free storage? Export it to a file to be safe.</string>
+    <string name="delete_failed">The camp could not be deleted. It is still there; please try again later.</string>
+    <string name="already_running">Lagerplaner is already open. Two windows would overwrite each other's camps.</string>
     <string name="export_png">Export PNG</string>
     <string name="selection_title">Selection (%1$d)</string>
     <string name="copy_suffix">(copy)</string>

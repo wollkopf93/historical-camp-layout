@@ -20,12 +20,23 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.update.InstalledApp
 import de.voculupo.historicalcamplayout.update.UpdateNotice
 import de.voculupo.historicalcamplayout.update.Updater
+import kotlinx.coroutines.runBlocking
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.already_running
+import org.jetbrains.compose.resources.getString
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import java.awt.Desktop
+import java.io.File
 import java.net.URI
+import javax.swing.JOptionPane
 
 fun main() {
+    if (!AppLock.claim(File(System.getProperty("user.home"), "Lagerplaner"))) {
+        val message = runBlocking { getString(Res.string.already_running) }
+        JOptionPane.showMessageDialog(null, message, "Lagerplaner", JOptionPane.INFORMATION_MESSAGE)
+        return
+    }
     startAppKoin()
     val koin = KoinPlatform.getKoin()
     application {

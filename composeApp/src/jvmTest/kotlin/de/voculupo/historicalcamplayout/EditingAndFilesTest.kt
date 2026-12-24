@@ -138,6 +138,76 @@ class EditingAndFilesTest {
     }
 
     @Test
+    fun failedDelete_keepsTheCamp_andTheUserIsTold() {
+        val memory = InMemoryStorage()
+        listOf("a", "b").forEach { memory.saveProject(PlannerProject(id = it, name = it)) }
+        val storage =
+            object : ProjectStorage by memory {
+                override fun deleteProject(id: String) = throw IOException("disk full")
+
+                override fun saveSeenHints(hints: Set<String>) = throw IOException("disk full")
+            }
+        val vm = PlannerViewModel(storage)
+        vm.finishIntro()
+        vm.camps.open("a")
+        vm.camps.delete("a")
+        assertEquals(Notice.DELETE_FAILED, vm.uiState.value.notice)
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        assertTrue(vm.saveProject())
+        assertEquals(
+            setOf("a", "b"),
+            vm.uiState.value.camps
+                .map { it.id }
+                .toSet(),
+        )
+        assertEquals(
+            1,
+            memory.camps
+                .getValue("a")
+                .assets.size,
+        )
+    }
+
+    @Test
+    fun editedTentType_reachesTheOtherCamps_andUndoLeavesItsRopes() {
+        val storage = InMemoryStorage()
+        val vm = PlannerViewModel(storage)
+        vm.placePresetAt("round_4", Vec2(5f, 5f))
+        val first = vm.uiState.value.project.id
+        vm.camps.saveAsTemplate(first, "Vorlage")
+        vm.saveProject()
+        vm.camps.saveAsTemplate(first, "Vorlage")
+        vm.camps.duplicate(first, "(2)")
+        vm.placePresetAt("round_4", Vec2(12f, 5f))
+
+        val type = vm.preset("round_4")
+        vm.savePreset(type.copy(ropeAnchors = type.ropeAnchors.map { it.copy(lengthMeters = 3f) }))
+
+        val others = storage.camps.values.filter { it.id != first }
+        assertEquals(2, others.size)
+        others.forEach { camp ->
+            assertTrue(
+                camp.assets
+                    .single()
+                    .ropes
+                    .all { it.lengthMeters == 3f },
+                camp.name,
+            )
+        }
+        vm.undo()
+        assertEquals(1, vm.assets().size, "undo takes back the last tent, not the type")
+        assertTrue(
+            vm
+                .assets()
+                .single()
+                .ropes
+                .all { it.lengthMeters == 3f },
+        )
+        vm.redo()
+        assertTrue(vm.assets().flatMap { it.ropes }.all { it.lengthMeters == 3f })
+    }
+
+    @Test
     fun duplicatedGroup_movesWithoutTheOriginal() {
         val vm = PlannerViewModel(InMemoryStorage())
         vm.placePresetAt("round_4", Vec2(5f, 5f))

@@ -44,12 +44,18 @@ class CampLibrary internal constructor(
         if (!write(camp)) uiState.tell(Notice.SAVE_FAILED)
     }
 
+    /** Changes and saves the camps and templates that are not open. */
+    internal fun editOthers(transform: PlannerProject.() -> PlannerProject) {
+        val state = uiState.value
+        state.camps.filter { it.id != state.project.id }.forEach { camp -> camp.transform().takeIf { it != camp }?.let(::store) }
+    }
+
     /** When writing fails the camp still stays in the overview, so its edits last until the app closes. */
     private fun write(camp: PlannerProject): Boolean {
         val saved = runCatching { storage.saveProject(camp) }.isSuccess
         // An autosave that was already running must not bring a deleted camp back.
         if (camp.id == lastDeletedId) {
-            storage.deleteProject(camp.id)
+            runCatching { storage.deleteProject(camp.id) }.onFailure { uiState.tell(Notice.DELETE_FAILED) }
         } else {
             uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == camp.id } + camp) }
         }
@@ -140,9 +146,13 @@ class CampLibrary internal constructor(
 
     fun delete(id: String) {
         lastDeletedId = id
+        if (runCatching { storage.deleteProject(id) }.isFailure) {
+            // Still on disk, so it stays in the overview and can be saved again.
+            lastDeletedId = null
+            return uiState.tell(Notice.DELETE_FAILED)
+        }
         uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == id }) }
         if (id == uiState.value.project.id) show(PlannerProject(id = newId()))
-        storage.deleteProject(id)
     }
 
     private fun PlannerProject.withDetails(from: PlannerProject) =

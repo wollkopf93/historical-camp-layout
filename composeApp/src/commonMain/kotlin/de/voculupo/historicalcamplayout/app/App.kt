@@ -74,6 +74,7 @@ import kotlinx.datetime.todayIn
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.copy_suffix
+import lagerplaner.composeapp.generated.resources.delete_failed
 import lagerplaner.composeapp.generated.resources.export_failed
 import lagerplaner.composeapp.generated.resources.import_failed
 import lagerplaner.composeapp.generated.resources.import_missing_types
@@ -381,6 +382,7 @@ private val Notice.text: StringResource
             Notice.IMPORT_MISSING_TYPES -> Res.string.import_missing_types
             Notice.EXPORT_FAILED -> Res.string.export_failed
             Notice.SAVE_FAILED -> Res.string.save_failed
+            Notice.DELETE_FAILED -> Res.string.delete_failed
         }
 
 /** Desktop shortcuts; true when [event] was one. */

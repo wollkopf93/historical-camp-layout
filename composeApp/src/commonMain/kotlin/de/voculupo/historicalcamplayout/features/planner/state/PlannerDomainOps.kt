@@ -48,6 +48,27 @@ internal object PlannerDomainOps {
             )
         }
 
+    /** Tents in [project] still on the defaults of [old] follow the type to [new]; ones the user tuned keep their own values. */
+    fun withEditedType(
+        project: PlannerProject,
+        old: TentPreset,
+        new: TentPreset,
+    ): PlannerProject {
+        val oldRopes = defaultRopes(old)
+        val newRopes = defaultRopes(new)
+        return project.copy(
+            assets =
+                project.assets.map { a ->
+                    if (a.presetId != old.id) return@map a
+                    val margin = a.safetyMarginMeters
+                    a.copy(
+                        ropes = if (a.ropes == oldRopes) newRopes else a.ropes,
+                        safetyMarginMeters = if (margin == old.defaultSafetyMarginMeters) new.defaultSafetyMarginMeters else margin,
+                    )
+                },
+        )
+    }
+
     /** [project] as it goes into an exported file: with the user's own and edited tent types it uses. */
     fun withCustomPresets(
         project: PlannerProject,

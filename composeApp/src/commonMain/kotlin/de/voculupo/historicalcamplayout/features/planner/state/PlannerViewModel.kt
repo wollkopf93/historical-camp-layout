@@ -208,7 +208,10 @@ class PlannerViewModel(
         }
     }
 
-    private fun markSeen(hint: String) = storage.saveSeenHints(storage.loadSeenHints().orEmpty() + hint)
+    /** Not worth a message when it fails: the hint just shows again on the next start. */
+    private fun markSeen(hint: String) {
+        runCatching { storage.saveSeenHints(storage.loadSeenHints().orEmpty() + hint) }
+    }
 
     /** Saves the open camp; see [CampLibrary.saveOpen]. */
     fun saveProject(): Boolean = camps.saveOpen()
@@ -392,26 +395,8 @@ class PlannerViewModel(
         _uiState.update { state -> state.copy(presets = (state.presets.filterNot { it.id == saved.id } + saved).sortedBy { it.name }) }
         camps.saveInventory()
         if (old == null) return recomputeWarnings()
-        // Placed tents still on the old defaults follow the type; ones the user tuned keep their own values.
-        mutateProject {
-            copy(
-                assets =
-                    assets.map { a ->
-                        if (a.presetId != old.id) return@map a
-                        a.copy(
-                            ropes = if (a.ropes == defaultRopes(old)) defaultRopes(saved) else a.ropes,
-                            safetyMarginMeters =
-                                if (a.safetyMarginMeters ==
-                                    old.defaultSafetyMarginMeters
-                                ) {
-                                    saved.defaultSafetyMarginMeters
-                                } else {
-                                    a.safetyMarginMeters
-                                },
-                        )
-                    },
-            )
-        }
+        session.changeWithHistory { PlannerDomainOps.withEditedType(this, old, saved) }
+        camps.editOthers { PlannerDomainOps.withEditedType(this, old, saved) }
         recomputeWarnings()
     }
 
