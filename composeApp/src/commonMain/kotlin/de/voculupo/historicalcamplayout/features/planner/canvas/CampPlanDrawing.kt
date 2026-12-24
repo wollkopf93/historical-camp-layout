@@ -87,6 +87,7 @@ internal fun DrawScope.drawCampPlan(
             .filter { it.id in selectedAssetIds }
             .mapNotNull { it.groupId }
             .toSet()
+    val sails = sailOutlines(project.assets, presetsById)
     // Low tents first, so a sail's canopy covers what stands under it.
     project.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
         val preset = presetsById[asset.presetId] ?: return@forEach
@@ -101,6 +102,7 @@ internal fun DrawScope.drawCampPlan(
             origin,
             selectedRopeIndex.takeIf { asset.id in selectedAssetIds },
             hiddenRopeIndices[asset.id].orEmpty(),
+            otherSails = if (asset.id in sails) (sails - asset.id).values.toList() else emptyList(),
         )
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)

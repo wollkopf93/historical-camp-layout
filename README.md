@@ -53,7 +53,7 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Planning to scale
 
 - Plot size in metres, with a measure tool to check distances.
-- 28 tent and sun sail presets (Saxon, round, wedge, sun sails), searchable and filterable. Drag them onto the plot.
+- 52 tent and sun sail presets (Saxon, Viking, knight, cone, merchant, sun sails), searchable by name, size or ropes and filterable. Drag them onto the plot.
 - Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
 - While you move a tent, guide lines show where it lines up with others, and the gaps to its nearest neighbours in metres.

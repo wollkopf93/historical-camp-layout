@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.update.ReleaseAsset
 import de.voculupo.historicalcamplayout.update.Update
@@ -55,7 +58,7 @@ class PlannerVisualRegressionTest : VisualRegression() {
         phone("properties") {
             it.selectFirst()
             settle()
-            press("Sonnensegel 6x6 (Flach/Dach)")
+            press("Sonnensegel 6×6 flach")
         }
 
     @Test
@@ -109,6 +112,35 @@ class PlannerVisualRegressionTest : VisualRegression() {
 
     @Test
     fun phoneTents() = phone("tents") { press("Zelte") }
+
+    @Test
+    fun phoneTentSearch() =
+        phone("tent-search") {
+            press("Zelte")
+            onNode(hasSetTextAction()).performTextInput("eckig 4x6")
+        }
+
+    /** The tents of every kind, two overlapping sails without shadow on each other, and a search by another name. */
+    @Test
+    fun desktopTentKinds() =
+        desktop("tent-kinds", planner()) { vm ->
+            vm.updateParcel(44f, 26f)
+            listOf(
+                "viking_oseberg_large" to Vec2(4f, 5f),
+                "geteld_5x3" to Vec2(11f, 4f),
+                "norman_6x3" to Vec2(18f, 4f),
+                "soldier_4x2_5" to Vec2(24f, 4f),
+                "cone_4" to Vec2(29f, 5f),
+                "trader_4x6" to Vec2(37f, 6f),
+                "pavilion_7x11" to Vec2(8f, 18f),
+                "knight_rect_5x8" to Vec2(22f, 17f),
+                "sun_sail_6x6_flat" to Vec2(34f, 16f),
+                "sun_sail_4x4_flat" to Vec2(37.5f, 19.5f),
+            ).forEach { (id, at) -> vm.placePresetAt(id, at) }
+            vm.setSelection(emptySet())
+            settle()
+            onNode(hasSetTextAction() and hasText("Name, Größe oder Seile")).performTextInput("oseberg")
+        }
 
     @Test
     fun desktopMenu() = desktop("menu") { press("Burgfest ▾") }

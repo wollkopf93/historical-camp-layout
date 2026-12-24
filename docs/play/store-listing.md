@@ -16,7 +16,7 @@ Lay out Saxon tents, round tents, wedge tents and sun sails on a to-scale plot, 
 
 PLAN TO SCALE
 • Plot size in metres, with a measure tool to check distances
-• 28 tent and sun sail presets, searchable and filterable
+• 52 tent and sun sail presets, searchable and filterable
 • Every tent has guy ropes and a door; change length, angle and anchor point
 • Move, rotate, duplicate, group and lock tents; undo and redo for every step
 
@@ -60,7 +60,7 @@ Stelle Sachsenzelte, Rundzelte, Keilzelte und Sonnensegel maßstabsgetreu auf de
 
 MASSSTABSGETREU PLANEN
 • Platzgröße in Metern, mit Messwerkzeug für Abstände
-• 28 Vorlagen für Zelte und Sonnensegel, durchsuchbar und filterbar
+• 52 Vorlagen für Zelte und Sonnensegel, durchsuchbar und filterbar
 • Jedes Zelt hat Abspannseile und eine Tür; Länge, Winkel und Ankerpunkt sind änderbar
 • Zelte verschieben, drehen, duplizieren, gruppieren und sperren; Rückgängig und Wiederholen für jeden Schritt
 

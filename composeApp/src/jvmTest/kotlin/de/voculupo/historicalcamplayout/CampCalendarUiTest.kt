@@ -33,6 +33,7 @@ import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** The calendar turns by swiping, and goes back no further than the oldest camp. */
 @OptIn(ExperimentalTestApi::class)
@@ -75,6 +76,29 @@ class CampCalendarUiTest {
             swipe(back = true)
             onNodeWithText("December 2026").assertIsDisplayed()
             onNodeWithText("2026").assertIsDisplayed()
+        }
+
+    /** January 2027 touches five weeks, February exactly four (one of them with two camps), May six. */
+    @Test
+    fun nothingBelowMoves_whileAMonthTurns() =
+        calendar {
+            camps = camps +
+                listOf("a", "b").map { PlannerProject(id = it, name = it, startDate = LocalDate(2027, 2, 9)) }
+            waitForIdle()
+
+            fun legendTop() = onNodeWithText("Settled").fetchSemanticsNode().boundsInRoot.top
+            val before = legendTop()
+            mainClock.autoAdvance = false
+            repeat(4) { month ->
+                onRoot().performTouchInput { swipeLeft(width * 0.8f, width * 0.2f) }
+                repeat(60) { frame ->
+                    mainClock.advanceTimeByFrame()
+                    assertEquals(before, legendTop(), 0.5f, "swipe $month, frame $frame")
+                }
+            }
+            mainClock.autoAdvance = true
+            waitForIdle()
+            onNodeWithText("May 2027").assertIsDisplayed()
         }
 
     @Test

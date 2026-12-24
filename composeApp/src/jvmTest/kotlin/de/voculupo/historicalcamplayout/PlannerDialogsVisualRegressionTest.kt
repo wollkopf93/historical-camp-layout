@@ -41,7 +41,7 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
         phone("tent-type") {
             it.selectFirst()
             settle()
-            press("Sonnensegel 6x6 (Flach/Dach)")
+            press("Sonnensegel 6×6 flach")
             onNodeWithText("Zelttyp bearbeiten").performScrollTo().performClick()
         }
 

@@ -66,7 +66,10 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.app.appSwitchColors
+import de.voculupo.historicalcamplayout.features.inventory.CategoryChips
+import de.voculupo.historicalcamplayout.features.inventory.NoPresetFound
 import de.voculupo.historicalcamplayout.features.inventory.PresetCategory
+import de.voculupo.historicalcamplayout.features.inventory.searchPresets
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.presetDisplayName
 import de.voculupo.historicalcamplayout.rememberPresetNames
@@ -465,20 +468,20 @@ internal fun AllTents(
             modifier = Modifier.fillMaxWidth(),
         )
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PresetCategory.entries.filter { it != PresetCategory.SUN_SAIL }.forEach { c ->
-                FilterChip(
-                    selected = c == category,
-                    onClick = { category = c },
-                    label = { Text(stringResource(c.label)) },
-                    shape = CircleShape,
-                )
+            CategoryChips(PresetCategory.entries.filter { it != PresetCategory.SUN_SAIL }, category, query) {
+                category = it
+                query = ""
             }
         }
         val across = metersAcross(tents)
-        tents
-            .filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
-            .filter { names.getValue(it.id).contains(query.trim(), ignoreCase = true) }
-            .forEach { p -> CountRow(p, req.tentPresetIds.count { it == p.id }, across) { add -> onTent(p, add) } }
+        val found =
+            if (query.isBlank()) {
+                tents.filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
+            } else {
+                searchPresets(tents, names, query)
+            }
+        if (found.isEmpty() && query.isNotBlank()) NoPresetFound()
+        found.forEach { p -> CountRow(p, req.tentPresetIds.count { it == p.id }, across) { add -> onTent(p, add) } }
     }
 }
 

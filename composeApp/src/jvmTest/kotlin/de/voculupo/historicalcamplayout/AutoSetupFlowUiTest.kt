@@ -65,14 +65,17 @@ class AutoSetupFlowUiTest {
     fun fromNothingToACamp() =
         setup { vm ->
             onNodeWithText("Pick a tent").assertIsNotEnabled()
-            clickIcon("Add Saxon tent 4x6")
-            clickIcon("Add Saxon tent 4x6")
-            clickIcon("Add Sun sail 6x6 (flat/roof)")
+            clickIcon("Add Saxon tent 4×6 with porch")
+            clickIcon("Add Saxon tent 4×6 with porch")
+            clickIcon("Add Sun sail 6×6 flat")
             click("Next with 2 tents")
             click("Not known yet")
             await("Needed at least")
             click("See suggestions")
-            await("Everything fits.")
+            // On the tightest site that is enough, tents may have to leave the ring; the text then says so.
+            waitUntil(timeoutMillis = 30_000) {
+                onAllNodesWithText("Everything fits", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
             click("Apply")
             awaitGone("Apply")
             assertEquals(
@@ -120,7 +123,7 @@ class AutoSetupFlowUiTest {
     @Test
     fun aSeamOpensAndClosesAgain() =
         setup { vm ->
-            repeat(2) { clickIcon("Add Sun sail 4x4 (flat/roof)") }
+            repeat(2) { clickIcon("Add Sun sail 4×4 flat") }
             onNodeWithText("Combine sails").performScrollTo().performClick()
             waitForIdle()
             onNodeWithText("One area", substring = true).assertExists()
@@ -157,10 +160,10 @@ class AutoSetupFlowUiTest {
             placePresetAt("sun_sail_3x3_diamond", Vec2(12f, 11f))
             camps.saveOpen()
         }) {
-            onNodeWithContentDescription("Add Wedge tent 2x3 (minimal)").assertExists()
-            onNodeWithContentDescription("Add Sun sail 3x3 (diagonal/diamond)").assertExists()
+            onNodeWithContentDescription("Add Wedge tent 2×3").assertExists()
+            onNodeWithContentDescription("Add Sun sail 3×3 as a diamond").assertExists()
             // The usual ones fill up what is left.
-            onNodeWithContentDescription("Add Saxon tent 4x6").assertExists()
-            onNodeWithContentDescription("Add Wedge tent 3x4 (wooden frame)").assertDoesNotExist()
+            onNodeWithContentDescription("Add Saxon tent 4×6 with porch").assertExists()
+            onNodeWithContentDescription("Add Wedge tent 3×4").assertDoesNotExist()
         }
 }

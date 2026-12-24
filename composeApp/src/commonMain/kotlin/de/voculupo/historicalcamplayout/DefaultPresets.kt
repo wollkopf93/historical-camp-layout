@@ -8,7 +8,7 @@ import kotlin.math.sin
  * Saxon tent footprint: straight sides under the ridge, rounded (half-elliptic) ends where the end gores
  * come down, and an optional porch sticking out at the front (-y, the entry side).
  */
-private fun saxonOutline(
+internal fun saxonOutline(
     ridgeHalf: Float,
     halfDepth: Float,
     halfLength: Float,
@@ -38,12 +38,14 @@ private fun saxonOutline(
         } else {
             emptyList()
         }
-    return listOf(Vec2(-ridgeHalf, halfDepth), Vec2(ridgeHalf, halfDepth)) +
-        arc(1f, quarter, -quarter) +
-        Vec2(ridgeHalf, -halfDepth) +
-        porch +
-        Vec2(-ridgeHalf, -halfDepth) +
-        arc(-1f, -quarter, quarter)
+    val outline =
+        listOf(Vec2(-ridgeHalf, halfDepth), Vec2(ridgeHalf, halfDepth)) +
+            arc(1f, quarter, -quarter) +
+            Vec2(ridgeHalf, -halfDepth) +
+            porch +
+            Vec2(-ridgeHalf, -halfDepth) +
+            arc(-1f, -quarter, quarter)
+    return outline.distinct() // a porch as wide as the ridge starts at the same corner
 }
 
 fun defaultPresets(): List<TentPreset> =
@@ -53,7 +55,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "saxon_2x4",
-            name = "Sachsenzelt 2x4",
+            name = "Sachsenzelt 2×4 mit Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 4f,
             heightMeters = 3f,
@@ -70,15 +72,15 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "saxon_3x5",
-            name = "Sachsenzelt 3x5",
+            name = "Sachsenzelt 3×5 mit Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 5f,
             heightMeters = 4.2f,
-            polygonPoints = saxonOutline(ridgeHalf = 1.5f, halfDepth = 1.5f, halfLength = 2.5f, porchHalfWidth = 0.75f, porchDepth = 1.2f),
+            polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 1.5f, halfLength = 2.5f, porchHalfWidth = 0.75f, porchDepth = 1.2f),
             ropeAnchors =
                 listOf(
-                    RopeAnchor(localX = -1.5f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 1.5f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 0f),
+                    RopeAnchor(localX = -1.0f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 180f),
+                    RopeAnchor(localX = 1.0f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 0f),
                     RopeAnchor(localX = 0.75f, localY = -2.7f, lengthMeters = 1.8f, outwardAngleDeg = -45f),
                     RopeAnchor(localX = -0.75f, localY = -2.7f, lengthMeters = 1.8f, outwardAngleDeg = 225f),
                 ),
@@ -87,15 +89,15 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "saxon_4x6",
-            name = "Sachsenzelt 4x6",
+            name = "Sachsenzelt 4×6 mit Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 6f,
             heightMeters = 5.5f,
-            polygonPoints = saxonOutline(ridgeHalf = 1.5f, halfDepth = 2.0f, halfLength = 3.0f, porchHalfWidth = 1.0f, porchDepth = 1.5f),
+            polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 2.0f, halfLength = 3.0f, porchHalfWidth = 1.0f, porchDepth = 1.5f),
             ropeAnchors =
                 listOf(
-                    RopeAnchor(localX = -1.5f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 1.5f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 0f),
+                    RopeAnchor(localX = -1.0f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 180f),
+                    RopeAnchor(localX = 1.0f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 0f),
                     RopeAnchor(localX = 1.0f, localY = -3.5f, lengthMeters = 2.0f, outwardAngleDeg = -45f),
                     RopeAnchor(localX = -1.0f, localY = -3.5f, lengthMeters = 2.0f, outwardAngleDeg = 225f),
                 ),
@@ -108,7 +110,7 @@ fun defaultPresets(): List<TentPreset> =
         // 1. Sachsen 2x4 Geschlossen (Reine Grundfläche ca. 2x4m)
         TentPreset(
             id = "saxon_2x4_closed",
-            name = "Sachsenzelt 2x4 (Geschlossen)",
+            name = "Sachsenzelt 2×4 ohne Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 4.0f,
             heightMeters = 2.0f,
@@ -126,7 +128,7 @@ fun defaultPresets(): List<TentPreset> =
         // 2. Sachsen 3x5 Geschlossen (Reine Grundfläche ca. 3x5m)
         TentPreset(
             id = "saxon_3x5_closed",
-            name = "Sachsenzelt 3x5 (Geschlossen)",
+            name = "Sachsenzelt 3×5 ohne Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 5.0f,
             heightMeters = 3.0f,
@@ -142,7 +144,7 @@ fun defaultPresets(): List<TentPreset> =
         // 3. Sachsen 4x6 Geschlossen (Reine Grundfläche ca. 4x6m)
         TentPreset(
             id = "saxon_4x6_closed",
-            name = "Sachsenzelt 4x6 (Geschlossen)",
+            name = "Sachsenzelt 4×6 ohne Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 6.0f,
             heightMeters = 4.0f,
@@ -157,7 +159,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "saxon_niord_6",
-            name = "Sachsenzelt Niord 6m",
+            name = "Sachsenzelt 2,5×6 mit Vordach",
             shape = TentShapeType.SAXON,
             widthMeters = 6f,
             heightMeters = 4f,
@@ -177,7 +179,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "a_tent_2x3_basic",
-            name = "Keilzelt 2x3 (Minimal)",
+            name = "Keilzelt 2×3",
             shape = TentShapeType.A_FRAME,
             widthMeters = 2.0f,
             heightMeters = 3.0f,
@@ -191,7 +193,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "a_tent_2_5x3_full",
-            name = "Keilzelt 2.5x3 (Sturm-Setup)",
+            name = "Keilzelt 2,5×3",
             shape = TentShapeType.A_FRAME,
             widthMeters = 2.5f,
             heightMeters = 3.0f,
@@ -207,7 +209,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "a_tent_3x4_frame",
-            name = "Keilzelt 3x4 (Holzgestell)",
+            name = "Keilzelt 3×4",
             shape = TentShapeType.A_FRAME,
             widthMeters = 3.0f,
             heightMeters = 4.0f,
@@ -217,7 +219,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "a_tent_4x5_pro",
-            name = "Keilzelt 4x5 (V-Abspannung)",
+            name = "Keilzelt 4×5",
             shape = TentShapeType.A_FRAME,
             widthMeters = 4.0f,
             heightMeters = 5.0f,
@@ -232,69 +234,45 @@ fun defaultPresets(): List<TentPreset> =
             defaultSafetyMarginMeters = 0.8f,
         ),
         // ==========================================
-        // RUNDZELTE & SPEICHENRADZELTE (Kapseln)
+        // RITTERZELTE RUND & OVAL (Kapseln)
         // ==========================================
         TentPreset(
             id = "oval_6x4",
-            name = "Speichenrad 6x4",
+            name = "Ritterzelt oval 4×6",
             shape = TentShapeType.CAPSULE,
             widthMeters = 6f,
             heightMeters = 4f,
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = -3f, localY = 0f, lengthMeters = 1.5f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 3f, localY = 0f, lengthMeters = 1.5f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0f, localY = -2f, lengthMeters = 1.5f, outwardAngleDeg = -90f),
-                    RopeAnchor(localX = 0f, localY = 2f, lengthMeters = 1.5f, outwardAngleDeg = 90f),
-                ),
+            ropeAnchors = wallRopes(6f, 4f, count = 18, length = 1.5f),
             defaultHeightRange = HeightRange(0f, 2.3f),
             defaultSafetyMarginMeters = 0.8f,
         ),
         TentPreset(
             id = "round_4",
-            name = "Rundzelt 4m",
+            name = "Ritterzelt rund 4 m, 12 Seile",
             shape = TentShapeType.CIRCLE,
             widthMeters = 4f,
             heightMeters = 4f,
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = 0f, localY = -2f, lengthMeters = 1.5f, outwardAngleDeg = -90f),
-                    RopeAnchor(localX = 2f, localY = 0f, lengthMeters = 1.5f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0f, localY = 2f, lengthMeters = 1.5f, outwardAngleDeg = 90f),
-                    RopeAnchor(localX = -2f, localY = 0f, lengthMeters = 1.5f, outwardAngleDeg = 180f),
-                ),
+            ropeAnchors = wallRopes(4f, 4f, count = 12, length = 1.5f),
             defaultHeightRange = HeightRange(0f, 2.6f),
             defaultSafetyMarginMeters = 0.6f,
         ),
         TentPreset(
             id = "round_3x3",
-            name = "Rundzelt 3x3",
+            name = "Ritterzelt rund 3 m",
             shape = TentShapeType.CIRCLE,
             widthMeters = 3f,
             heightMeters = 3f,
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = 0f, localY = -1.5f, lengthMeters = 1.3f, outwardAngleDeg = -90f),
-                    RopeAnchor(localX = 1.5f, localY = 0f, lengthMeters = 1.3f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0f, localY = 1.5f, lengthMeters = 1.3f, outwardAngleDeg = 90f),
-                    RopeAnchor(localX = -1.5f, localY = 0f, lengthMeters = 1.3f, outwardAngleDeg = 180f),
-                ),
+            ropeAnchors = wallRopes(3f, 3f, count = 10, length = 1.3f),
             defaultHeightRange = HeightRange(0f, 2.3f),
             defaultSafetyMarginMeters = 0.6f,
         ),
         TentPreset(
             id = "round_5",
-            name = "Rundzelt 5m",
+            name = "Ritterzelt rund 5 m",
             shape = TentShapeType.CIRCLE,
             widthMeters = 5f,
             heightMeters = 5f,
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = 0f, localY = -2.5f, lengthMeters = 1.8f, outwardAngleDeg = -90f),
-                    RopeAnchor(localX = 2.5f, localY = 0f, lengthMeters = 1.8f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0f, localY = 2.5f, lengthMeters = 1.8f, outwardAngleDeg = 90f),
-                    RopeAnchor(localX = -2.5f, localY = 0f, lengthMeters = 1.8f, outwardAngleDeg = 180f),
-                ),
+            ropeAnchors = wallRopes(5f, 5f, count = 16, length = 1.8f),
             defaultHeightRange = HeightRange(0f, 3.5f),
             defaultSafetyMarginMeters = 0.8f,
         ),
@@ -303,7 +281,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "sun_sail_6x6_flat",
-            name = "Sonnensegel 6x6 (Flach/Dach)",
+            name = "Sonnensegel 6×6 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 6f,
             heightMeters = 6f,
@@ -331,7 +309,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_6x6_diamond",
-            name = "Sonnensegel 6x6 (Diagonal/Raute)",
+            name = "Sonnensegel 6×6 als Raute",
             shape = TentShapeType.POLYGON,
             widthMeters = 8.5f,
             heightMeters = 8.5f,
@@ -359,7 +337,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_6x2_flat",
-            name = "Sonnensegel 6x2 (Flach aufgebaut)",
+            name = "Sonnensegel 2×6 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 6f,
             heightMeters = 2f,
@@ -383,7 +361,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_6x2_folded",
-            name = "Sonnensegel 6x2 (als 4x2, Seiten geklappt)",
+            name = "Sonnensegel 2×6 geklappt",
             shape = TentShapeType.POLYGON,
             widthMeters = 4f,
             heightMeters = 2f,
@@ -410,7 +388,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "sun_sail_5x5_flat",
-            name = "Sonnensegel 5x5 (Flach/Dach)",
+            name = "Sonnensegel 5×5 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 5f,
             heightMeters = 5f,
@@ -438,7 +416,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_5x5_diamond",
-            name = "Sonnensegel 5x5 (Diagonal/Raute)",
+            name = "Sonnensegel 5×5 als Raute",
             shape = TentShapeType.POLYGON,
             widthMeters = 7.1f,
             heightMeters = 7.1f,
@@ -466,7 +444,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_5x3_flat",
-            name = "Sonnensegel 5x3 (Flach/Dach)",
+            name = "Sonnensegel 3×5 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 5f,
             heightMeters = 3f,
@@ -493,7 +471,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "sun_sail_4x6",
-            name = "Sonnensegel 4x6",
+            name = "Sonnensegel 4×6 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 6f,
             heightMeters = 4f,
@@ -517,7 +495,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_4x4_flat",
-            name = "Sonnensegel 4x4 (Flach/Dach)",
+            name = "Sonnensegel 4×4 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 4f,
             heightMeters = 4f,
@@ -537,7 +515,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_4x4_diamond",
-            name = "Sonnensegel 4x4 (Diagonal/Raute)",
+            name = "Sonnensegel 4×4 als Raute",
             shape = TentShapeType.POLYGON,
             widthMeters = 5.6f,
             heightMeters = 5.6f,
@@ -560,7 +538,7 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         TentPreset(
             id = "sun_sail_3x3_flat",
-            name = "Sonnensegel 3x3 (Flach/Dach)",
+            name = "Sonnensegel 3×3 flach",
             shape = TentShapeType.POLYGON,
             widthMeters = 3f,
             heightMeters = 3f,
@@ -580,7 +558,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_3x3_diamond",
-            name = "Sonnensegel 3x3 (Diagonal/Raute)",
+            name = "Sonnensegel 3×3 als Raute",
             shape = TentShapeType.POLYGON,
             widthMeters = 4.2f,
             heightMeters = 4.2f,
@@ -600,7 +578,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "sun_sail_3x3_lean_to",
-            name = "Sonnensegel 3x3 (Schrägdach/Kröte)",
+            name = "Sonnensegel 3×3 als Schrägdach",
             shape = TentShapeType.POLYGON,
             widthMeters = 3f,
             heightMeters = 2.5f,
@@ -618,7 +596,7 @@ fun defaultPresets(): List<TentPreset> =
                 ),
             defaultHeightRange = HeightRange(0f, 2.0f),
         ),
-    ).map { preset ->
+    ).plus(medievalTents() + marketTents()).map { preset ->
         if (preset.polygonPoints.isNotEmpty()) {
             preset
         } else {

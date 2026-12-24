@@ -104,7 +104,7 @@ internal object PlannerDomainOps {
         val outline = GeometryEngine.localOutlinePoints(preset)
         val edgeSpots =
             outline.zip(outline.drop(1) + outline.first()).flatMap { (a, b) ->
-                listOf(0f, 0.25f, 0.5f, 0.75f).map { t -> Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+                (0 until 8).map { i -> Vec2(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) }
             }
         val spot =
             GeometryEngine.anchorSlotsForPreset(preset).firstOrNull { room(it) > SAME_ANCHOR_METERS }

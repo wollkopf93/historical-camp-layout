@@ -31,7 +31,13 @@ class WarningTextsUiTest {
 
     @Test
     fun collision_isWordedInAppLanguage_withTranslatedTentNames() {
-        assertEquals(listOf("Collision between Round tent 4m and Round tent 4m."), warningTexts(Locale.ENGLISH))
-        assertEquals(listOf("Kollision zwischen Rundzelt 4m und Rundzelt 4m."), warningTexts(Locale.GERMAN))
+        assertEquals(
+            listOf("Collision between Round knight tent 4 m, 12 ropes and Round knight tent 4 m, 12 ropes."),
+            warningTexts(Locale.ENGLISH),
+        )
+        assertEquals(
+            listOf("Kollision zwischen Ritterzelt rund 4 m, 12 Seile und Ritterzelt rund 4 m, 12 Seile."),
+            warningTexts(Locale.GERMAN),
+        )
     }
 }

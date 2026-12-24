@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -40,6 +42,7 @@ private val SUN = Vec2(-0.6f, -0.8f)
  * A tent seen from straight above: roof panels shaded by the sun, seams, poles and a cast shadow.
  * Draws in the tent's local frame: call it inside `rotate(rotationDeg, center)`.
  * [outline] is the preset's local outline in meters, [heightMeters] sets the shadow length (0 = none).
+ * A sun sail casts no shadow on the areas [noShadowOn] (local, in meters): the other sails, which hang about as high.
  */
 internal fun DrawScope.drawTentArt(
     preset: TentPreset,
@@ -50,6 +53,7 @@ internal fun DrawScope.drawTentArt(
     heightMeters: Float,
     tint: Color?,
     edge: Color = CANVAS_EDGE,
+    noShadowOn: List<List<Vec2>> = emptyList(),
 ) {
     if (outline.size < 3) return
 
@@ -70,7 +74,8 @@ internal fun DrawScope.drawTentArt(
     if (preset.shape == TentShapeType.POLYGON) {
         // Sun sail: a flat sheet up on poles, sagging a little in the middle.
         val sheet = path(outline)
-        drawPath(path(outline, shadow), SHADOW)
+        val sails = Path().apply { noShadowOn.filter { it.size >= 3 }.forEach { addPath(path(it)) } }
+        clipPath(sails, ClipOp.Difference) { drawPath(path(outline, shadow), SHADOW) }
         drawPath(sheet, CANVAS_LIGHT.copy(alpha = 0.94f))
         val reach = outline.maxOf { sqrt(it.x * it.x + it.y * it.y) } * ppm
         drawPath(sheet, Brush.radialGradient(0f to Color(0x306B5838), 1f to Color.Transparent, center = center, radius = reach))
