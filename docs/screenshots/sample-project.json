@@ -1,5 +1,5 @@
 {
-    "id": "6514kvb735n4",
+    "id": "3a5wzh8ew12h4",
     "name": "Summer camp",
     "parcel": {
         "widthMeters": 30.0,
@@ -7,7 +7,7 @@
     },
     "assets": [
         {
-            "id": "cs1zty0xh4ju",
+            "id": "31637x2yyqz6z",
             "presetId": "sun_sail_6x6_flat",
             "label": "Sonnensegel 6×6 flach",
             "position": {
@@ -119,7 +119,7 @@
             ]
         },
         {
-            "id": "1x137ll66qbvz",
+            "id": "zwqz1wja915j",
             "presetId": "saxon_4x6",
             "label": "Sachsenzelt 4×6 mit Vordach",
             "position": {
@@ -158,7 +158,7 @@
             ]
         },
         {
-            "id": "28ojw5zeahxna",
+            "id": "7g4ny68isqz4",
             "presetId": "round_5",
             "label": "Ritterzelt rund 5 m",
             "position": {
@@ -270,7 +270,7 @@
             ]
         },
         {
-            "id": "4xuepizrqm3y",
+            "id": "1r4o02x76rty0",
             "presetId": "saxon_3x5",
             "label": "Sachsenzelt 3×5 mit Vordach",
             "position": {
@@ -309,7 +309,7 @@
             ]
         },
         {
-            "id": "2ugqem6dwf4va",
+            "id": "1y030dmb8idrv",
             "presetId": "a_tent_3x4_frame",
             "label": "Keilzelt 3×4",
             "position": {
@@ -323,7 +323,7 @@
             }
         },
         {
-            "id": "yhvdlpcig2bq",
+            "id": "1xc0ygp89q64l",
             "presetId": "round_4",
             "label": "Ritterzelt rund 4 m",
             "position": {
@@ -411,7 +411,7 @@
             ]
         },
         {
-            "id": "20sgurza0w7vg",
+            "id": "2m2ygknlw1tbe",
             "presetId": "saxon_2x4",
             "label": "Sachsenzelt 2×4 mit Vordach",
             "position": {
@@ -449,7 +449,7 @@
     ],
     "blockZones": [
         {
-            "id": "auto-j7ejyz39ipn1",
+            "id": "auto-1as2o0po70vhl",
             "points": [
                 {
                     "x": 16.156137,
