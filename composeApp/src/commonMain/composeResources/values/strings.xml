@@ -35,6 +35,8 @@
     <string name="import_missing_types">Die Datei enthält Zelttypen, die es hier nicht gibt; diese Zelte fehlen auf dem Plan. Exportiere sie auf dem anderen Gerät mit der aktuellen App-Version neu.</string>
     <string name="export_failed">Der Export hat nicht geklappt, die Datei ist unvollständig. Ist genug Speicherplatz frei?</string>
     <string name="save_failed">Das Projekt konnte nicht gespeichert werden. Ist genug Speicherplatz frei? Exportiere es zur Sicherheit als Datei.</string>
+    <string name="delete_failed">Das Lager konnte nicht gelöscht werden. Es ist noch da; versuche es später noch einmal.</string>
+    <string name="already_running">Der Lagerplaner ist schon geöffnet. Zwei Fenster würden sich gegenseitig die Lager überschreiben.</string>
     <string name="export_png">Export PNG</string>
     <string name="selection_title">Auswahl (%1$d)</string>
     <string name="copy_suffix">(Kopie)</string>

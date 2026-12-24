@@ -1,9 +1,9 @@
 ﻿package de.voculupo.historicalcamplayout.features.inventory
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -262,7 +263,7 @@ private fun PresetRow(
                 .fillMaxWidth()
                 .onGloballyPositioned { rowRootOrigin = it.positionInRoot() }
                 .clip(MaterialTheme.shapes.small)
-                .pointerInput(preset.id) { detectTapGestures { onSelect() } }
+                .clickable(role = Role.Button, onClick = onSelect)
                 .pointerInput(preset.id) {
                     detectPresetDrag(
                         longPress = longPressDrag,

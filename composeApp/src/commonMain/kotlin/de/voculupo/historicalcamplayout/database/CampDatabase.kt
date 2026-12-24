@@ -32,14 +32,9 @@ interface CampDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addTentTypes(types: List<TentTypeRow>)
 
-    @Query("DELETE FROM tent_types")
-    suspend fun deleteTentTypes()
-
-    @Transaction
-    suspend fun replaceTentTypes(types: List<TentTypeRow>) {
-        deleteTentTypes()
-        addTentTypes(types)
-    }
+    /** Removes nothing: a type that this version can't read must still be there for the next one. */
+    @Upsert
+    suspend fun saveTentTypes(types: List<TentTypeRow>)
 
     @Query("SELECT EXISTS(SELECT 1 FROM imports WHERE source = :source)")
     suspend fun isImported(source: String): Boolean

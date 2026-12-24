@@ -22,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +73,12 @@ internal fun PresetDialog(
 ) {
     // Built-in types show their name in the app language; it is only stored when the user changes it.
     val shownName = presetDisplayName(preset)
-    var draft by remember(preset.id) { mutableStateOf(preset.copy(name = shownName)) }
+    var draft by rememberSaveable(preset.id, stateSaver = jsonSaver<TentPreset>()) { mutableStateOf(preset.copy(name = shownName)) }
 
     fun finalName(name: String) = if (name == shownName) preset.name else name
     // Rope helper: kept in the dialog only, it just fills in the peg distances.
-    var ropeHeight by remember { mutableStateOf<Float?>(null) }
-    var ropeSlope by remember { mutableStateOf<Float?>(SLOPE_DEFAULT_DEG) }
+    var ropeHeight by rememberSaveable { mutableStateOf<Float?>(null) }
+    var ropeSlope by rememberSaveable { mutableStateOf<Float?>(SLOPE_DEFAULT_DEG) }
     // Bumped when ropes change from outside their own field (removal, slope helper) so the fields reload.
     var ropeRevision by remember { mutableIntStateOf(0) }
     val builtInSail = preset.id.startsWith("sun_sail_")

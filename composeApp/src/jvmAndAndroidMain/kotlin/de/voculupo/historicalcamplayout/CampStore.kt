@@ -55,7 +55,7 @@ internal class CampStore(
             .getOrElse { if (firstStart) oldTentTypes() else null }
             ?.ifEmpty { null }
 
-    fun saveTentTypes(types: List<TentPreset>) = query { replaceTentTypes(types.toRows()) }
+    fun saveTentTypes(types: List<TentPreset>) = query { saveTentTypes(types.toRows()) }
 
     override fun close() {
         if (opened.isInitialized()) opened.value.close()

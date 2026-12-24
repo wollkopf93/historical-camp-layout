@@ -33,6 +33,12 @@ internal class UndoHistory(
         return undoStack.last()
     }
 
+    /** Changes every version alike, for what undo must not take back. */
+    fun changeAll(transform: (PlannerProject) -> PlannerProject) {
+        undoStack.indices.forEach { undoStack[it] = transform(undoStack[it]) }
+        redoStack.indices.forEach { redoStack[it] = transform(redoStack[it]) }
+    }
+
     fun redo(): PlannerProject? {
         val next = redoStack.removeLastOrNull() ?: return null
         undoStack.addLast(next)
