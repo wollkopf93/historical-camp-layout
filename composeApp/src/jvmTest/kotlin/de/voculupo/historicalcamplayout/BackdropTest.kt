@@ -18,6 +18,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.features.planner.canvas.Backdrop
+import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +58,26 @@ class BackdropTest {
             assertEquals(1, drawnAfter(Triple("camp", 20f, Offset(500f, 90f))), "beyond the edge of the picture")
             assertEquals(1, drawnAfter(Triple("camp", 40f, Offset(500f, 90f))), "zoomed in")
             assertEquals(1, drawnAfter(Triple("other camp", 40f, Offset(500f, 90f))), "other surroundings")
+        }
+
+    /** Skia crashes the whole app when a picture is recorded on one thread while another one draws it. */
+    @Test
+    fun paintingInTheBackground_doesNotDisturbTheDrawing() =
+        runDesktopComposeUiTest(width = 400, height = 400) {
+            var origin by mutableStateOf(Offset.Zero)
+            setContent {
+                val layer = rememberGraphicsLayer()
+                val backdrop = remember { Backdrop(layer) }
+                LaunchedEffect(backdrop) { backdrop.paintPictures(Dispatchers.Default) }
+                Canvas(Modifier.fillMaxSize()) {
+                    with(backdrop) { draw("camp", 20f, origin, ground = { _, _ -> }) { _, _ -> drawRect(Color.Red) } }
+                }
+            }
+            repeat(1500) {
+                origin = Offset(it * 90f, 0f)
+                waitForIdle()
+                captureToImage()
+            }
         }
 
     /** A screen this wide needs more than the largest picture, so it gets a coarser one that still fills it. */

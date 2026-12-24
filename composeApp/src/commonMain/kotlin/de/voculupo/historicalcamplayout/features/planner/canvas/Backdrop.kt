@@ -68,15 +68,16 @@ internal class Backdrop(
             }
     }
 
-    private var shown by mutableStateOf<Picture?>(null)
+    private var painted by mutableStateOf<Pair<Picture, ImageBitmap>?>(null)
+
+    /** What [layer] holds. */
+    private var shown: Picture? = null
     private var wanted by mutableStateOf<Picture?>(null)
 
     /** Paints the pictures that [draw] asks for, in [context], until it is cancelled. */
     suspend fun paintPictures(context: CoroutineContext) =
         snapshotFlow { wanted }.filterNotNull().conflate().collect { picture ->
-            val image = withContext(context) { picture.paint() }
-            layer.record(picture.density, LayoutDirection.Ltr, picture.size) { drawImage(image) }
-            shown = picture
+            painted = picture to withContext(context) { picture.paint() }
         }
 
     /**
@@ -105,7 +106,12 @@ internal class Backdrop(
             val middle = (origin - center) / scale + Offset(pictureSize.width / 2f, pictureSize.height / 2f)
             wanted = Picture(key, stepPpm, middle, pictureSize, Density(density, fontScale), content)
         }
-        val picture = shown ?: return content(ppm, origin)
+        val (picture, image) = painted ?: return content(ppm, origin)
+        if (shown !== picture) {
+            // Only here: Skia crashes when another thread records the layer while this one draws it.
+            layer.record(picture.density, LayoutDirection.Ltr, picture.size) { drawImage(image) }
+            shown = picture
+        }
         if (!picture.covers(size, ppm, origin, 0f)) ground(ppm, origin)
         val scale = ppm / picture.ppm
         val at = origin - picture.origin * scale
