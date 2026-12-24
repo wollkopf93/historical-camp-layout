@@ -26,6 +26,9 @@ class SceneryTest {
             "Castle Fair",
             "Medieval market at Bodiam Castle",
             "Fort Days",
+            "Ronneburg",
+            "Ronneburger Markt",
+            "Newcastle Fair",
         ).forEach {
             assertEquals(listOf(SceneryKind.Castle), landmarksFor(it), it)
         }
@@ -37,9 +40,7 @@ class SceneryTest {
             kind: SceneryKind,
             name: String,
         ) = landmarksFor(name).let { all -> all.count { it == kind } / all.size.toFloat() }
-        listOf("Ronneburg", "Ronneburger Markt", "Mittelaltermarkt Hamburg", "Newcastle Fair").forEach {
-            assertTrue(share(SceneryKind.Castle, it) in 0.5f..0.9f, it)
-        }
+        assertEquals(listOf(SceneryKind.Castle), landmarksFor("Ostermarkt", place = "Ronneburg"))
         listOf("Ritterturnier", "Jousting Weekend", "Knights' Tournament").forEach { assertTrue(share(SceneryKind.Tourney, it) > 0.5f, it) }
         listOf("Lager am Bodensee", "Lakeside Camp").forEach { assertTrue(share(SceneryKind.Pond, it) > 0.5f, it) }
         listOf("Markt im Stadtpark", "Dorffest", "City Park Market", "Village Fair").forEach {
@@ -64,7 +65,6 @@ class SceneryTest {
                         item.kind == SceneryKind.Stall
                     }
                 }
-            // A castle right across the road leaves no room for one.
             assertTrue(markets.count { it.isNotEmpty() } > 35, "hardly any market at $side")
             markets.forEach { stalls ->
                 stalls.forEach { (_, at) ->
@@ -77,6 +77,23 @@ class SceneryTest {
                         }
                     assertTrue(isThere, "a stall at $at, but the visitors come from $side")
                 }
+            }
+        }
+
+    @Test
+    fun roadsAreOnlyWhereTheVisitorsComeFrom() =
+        VisitorSide.entries.forEach { side ->
+            (1..50).flatMap { sceneryFor("$it", parcel, visitorSide = side).roads.flatten() }.forEach { p ->
+                val isThere =
+                    when (side) {
+                        VisitorSide.TOP -> p.y < 0f
+                        VisitorSide.RIGHT -> p.x > parcel.widthMeters
+                        VisitorSide.BOTTOM -> p.y > parcel.heightMeters
+                        VisitorSide.LEFT -> p.x < 0f
+                    }
+                // Far away it may wind.
+                val beside = p.x in -20f..parcel.widthMeters + 20f && p.y in -20f..parcel.heightMeters + 20f
+                assertTrue(isThere || !beside, "a road at $p, but the visitors come from $side")
             }
         }
 
@@ -105,20 +122,23 @@ class SceneryTest {
             }
         }
 
+    /** The walls have no gates. */
     @Test
-    fun everyRoadThroughAnOuterWallHasAGate() {
-        val withRoads = (1..100).mapNotNull { sceneryFor("$it", parcel).outworks }.filter { it.gates.isNotEmpty() }
-        assertTrue(withRoads.isNotEmpty())
-        (1..100).map { sceneryFor("$it", parcel) }.forEach { scenery ->
-            val walls = scenery.outworks?.walls.orEmpty()
-            val gates = scenery.outworks?.gates.orEmpty()
-            scenery.roads.flatten().filter { it.y !in -20f..42f || it.x !in -20f..50f }.forEach { p ->
-                val blocked =
-                    walls.any { wall ->
-                        GeometryEngine.distance(wall.first, p) < 0.5f ||
-                            GeometryEngine.distance(wall.second, p) < 0.5f
-                    }
-                assertTrue(!blocked || gates.any { GeometryEngine.distance(it.at, p) < 12f }, "a road ends at a wall")
+    fun noRoadRunsThroughAnOuterWall() {
+        val fortified =
+            VisitorSide.entries.flatMap { side ->
+                listOf(parcel, Parcel(4f, 4f), Parcel(120f, 60f)).flatMap { site ->
+                    (1..100).map { sceneryFor("$it", site, visitorSide = side) }.filter { it.outworks != null }
+                }
+            }
+        assertTrue(fortified.isNotEmpty())
+        fortified.forEach { scenery ->
+            // The last road is the way into the castle itself.
+            scenery.roads.first().forEach {
+                assertTrue(
+                    scenery.outworks!!.distanceTo(it) > ROAD_WIDTH / 2f,
+                    "a wall across the road at $it",
+                )
             }
         }
     }

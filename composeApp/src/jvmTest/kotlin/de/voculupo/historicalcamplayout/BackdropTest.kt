@@ -2,6 +2,8 @@ package de.voculupo.historicalcamplayout
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,22 +18,31 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.features.planner.canvas.Backdrop
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class BackdropTest {
+    /** Paints on the thread of the test, so that waitForIdle waits for the pictures. */
+    @Composable
+    private fun testBackdrop(): Backdrop {
+        val layer = rememberGraphicsLayer()
+        val backdrop = remember { Backdrop(layer) }
+        LaunchedEffect(backdrop) { backdrop.paintPictures(EmptyCoroutineContext) }
+        return backdrop
+    }
+
     @Test
     fun theGroundIsDrawnAgain_onlyWhenItHasTo() =
         runDesktopComposeUiTest(width = 400, height = 400) {
             var view by mutableStateOf(Triple("camp", 20f, Offset(100f, 100f)))
             var drawn = 0
             setContent {
-                val layer = rememberGraphicsLayer()
-                val backdrop = remember { Backdrop(layer) }
+                val backdrop = testBackdrop()
                 Canvas(Modifier.fillMaxSize()) {
                     val (key, ppm, origin) = view
-                    with(backdrop) { draw(key, ppm, origin) { _, _ -> drawn++ } }
+                    with(backdrop) { draw(key, ppm, origin, ground = { _, _ -> }) { _, _ -> drawn++ } }
                 }
             }
 
@@ -55,11 +66,10 @@ class BackdropTest {
             var origin by mutableStateOf(Offset(100f, 100f))
             var drawn = 0
             setContent {
-                val layer = rememberGraphicsLayer()
-                val backdrop = remember { Backdrop(layer) }
+                val backdrop = testBackdrop()
                 Canvas(Modifier.fillMaxSize()) {
                     with(backdrop) {
-                        draw("camp", 20f, origin) { _, _ ->
+                        draw("camp", 20f, origin, ground = { _, _ -> }) { _, _ ->
                             drawn++
                             drawRect(Color.Red)
                         }
@@ -67,9 +77,10 @@ class BackdropTest {
                 }
             }
             waitForIdle()
+            val before = drawn
             origin = Offset(200f, 60f)
             waitForIdle()
-            assertEquals(1, drawn)
+            assertEquals(before, drawn)
             val pixels = onRoot().captureToImage().toPixelMap()
             listOf(0 to 0, 3839 to 0, 0 to 999, 3839 to 999).forEach { (x, y) -> assertEquals(Color.Red, pixels[x, y], "$x, $y") }
         }

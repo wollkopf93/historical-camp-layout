@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -36,7 +39,6 @@ import lagerplaner.composeapp.generated.resources.ic_light_mode
 import lagerplaner.composeapp.generated.resources.ic_redo
 import lagerplaner.composeapp.generated.resources.ic_undo
 import lagerplaner.composeapp.generated.resources.ic_warning
-import lagerplaner.composeapp.generated.resources.more_count
 import lagerplaner.composeapp.generated.resources.redo
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.undo
@@ -82,12 +84,14 @@ internal fun ThemeToggleButton(
     }
 }
 
+/** Cuts through a line, which shows that there is more to scroll to. */
+private val MAX_LIST_HEIGHT = 370.dp
+
 /** The warning list: errors in red, spacing hints in ochre; a tap on one selects its tents. */
 @Composable
 internal fun WarningsCard(
     warnings: List<CollisionIssue>,
     texts: List<String>,
-    maxShown: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onIssueClick: ((CollisionIssue) -> Unit)? = null,
@@ -110,45 +114,47 @@ internal fun WarningsCard(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
-            warnings.zip(texts).take(maxShown).forEach { (issue, text) ->
-                val error = issue.isError
-                Surface(
-                    onClick = { onIssueClick?.invoke(issue) ?: onClick() },
-                    shape = MaterialTheme.shapes.small,
-                    color = Color.Transparent,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
+                // Shrinks first when there is little room, so that the explanation below stays in view.
+                modifier = Modifier.weight(1f, fill = false).heightIn(max = MAX_LIST_HEIGHT).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                warnings.zip(texts).forEach { (issue, text) ->
+                    val error = issue.isError
+                    Surface(
+                        onClick = { onIssueClick?.invoke(issue) ?: onClick() },
+                        shape = MaterialTheme.shapes.small,
+                        color = Color.Transparent,
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .background(
-                                        if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                        CircleShape,
-                                    ),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                painterResource(if (error) Res.drawable.ic_error else Res.drawable.ic_warning),
-                                null,
-                                modifier = Modifier.size(18.dp),
-                                tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(32.dp)
+                                        .background(
+                                            if (error) {
+                                                MaterialTheme.colorScheme.errorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            },
+                                            CircleShape,
+                                        ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(if (error) Res.drawable.ic_error else Res.drawable.ic_warning),
+                                    null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                         }
-                        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-            }
-            if (warnings.size > maxShown) {
-                Text(
-                    stringResource(Res.string.more_count, warnings.size - maxShown),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (onLegendDismiss != null) {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))

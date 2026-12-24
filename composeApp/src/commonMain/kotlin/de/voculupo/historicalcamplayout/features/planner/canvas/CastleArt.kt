@@ -739,11 +739,7 @@ internal fun DrawScope.drawOutworks(
             wall(bailey, place(a), place(b), 3.2f, 7f, fromTower = false, toTower = false)
         }
     val towers = outworks.towers.filter(::isVisible).map { roundTower(bailey, place(it), 4.2f, 10f) }
-    val gates =
-        outworks.gates.filter { isVisible(it.at) }.map { gate ->
-            squareTower(bailey, bailey.block(gate.at.x, gate.at.y, 8.5f, 8.5f, gate.degrees), 13f, ROOFS[variant % ROOFS.size])
-        }
-    drawSolids(bailey, walls + towers + gates)
+    drawSolids(bailey, walls + towers)
 }
 
 private fun planOf(

@@ -20,10 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -59,13 +55,12 @@ internal fun PlannerCanvas(
 ) {
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
-    val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
+    val grassBrush = remember { newGrassBrush() }
     val planText = rememberPlanText()
-    val groundLayer = rememberGraphicsLayer()
-    val backdrop = remember(groundLayer) { Backdrop(groundLayer) }
+    val backdrop = rememberBackdrop()
     val visitorSide = state.project.visitorSide
     val scenerySeed = LocalScenerySeed.current ?: state.project.id
-    val landmarks = remember(state.project.name) { landmarksFor(state.project.name) }
+    val landmarks = remember(state.project.name, state.project.place) { landmarksFor(state.project.name, state.project.place) }
     val scenery =
         remember(scenerySeed, state.project.parcel, landmarks, visitorSide) {
             sceneryFor(scenerySeed, state.project.parcel, landmarks, visitorSide)

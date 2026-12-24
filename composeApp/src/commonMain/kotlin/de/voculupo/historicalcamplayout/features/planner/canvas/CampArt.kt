@@ -7,8 +7,11 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -389,6 +392,8 @@ private val grass by lazy(::paintGrass)
  * transition, so the app makes it early and off the main thread.
  */
 internal fun grassTexture(): ImageBitmap = grass
+
+internal fun newGrassBrush(): Brush = ShaderBrush(ImageShader(grass, TileMode.Repeated, TileMode.Repeated))
 
 /** Mottled patches plus thousands of short blades. */
 private fun paintGrass(): ImageBitmap {

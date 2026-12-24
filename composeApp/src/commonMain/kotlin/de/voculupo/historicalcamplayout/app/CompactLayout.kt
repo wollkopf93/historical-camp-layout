@@ -253,7 +253,6 @@ internal fun CompactLayout(
                 WarningsCard(
                     warnings = shown.warnings,
                     texts = rememberWarningTexts(shown),
-                    maxShown = 6,
                     onClick = { showWarnings = false },
                     // Closes too: the list would cover the tents it just selected.
                     onIssueClick = {

@@ -8,11 +8,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -86,14 +83,20 @@ internal fun DrawScope.drawCampPlan(
 ) {
     val ppm = project.pixelsPerMeter
     val drawBackdrop: DrawScope.(Float, Offset) -> Unit = { groundPpm, groundOrigin ->
-        drawGround(grassBrush, groundPpm, groundOrigin)
+        // A brush of its own: they are not made for two threads, and the backdrop is painted in the background.
+        drawGround(newGrassBrush(), groundPpm, groundOrigin)
         drawMeadowPatches(groundPpm, groundOrigin)
         drawMeadowDetails(groundPpm, groundOrigin)
         scenery?.let { drawScenery(it, groundPpm, groundOrigin) }
         // Without the road there is nothing outside the site that a path could lead to.
         drawCampPaths(if (scenery == null) paths.filter { project.parcel.contains(it.at) } else paths, groundPpm, groundOrigin)
     }
-    if (backdrop == null) drawBackdrop(ppm, origin) else with(backdrop) { draw(scenery to paths, ppm, origin, drawBackdrop) }
+    if (backdrop == null) {
+        drawBackdrop(ppm, origin)
+    } else {
+        val ground: DrawScope.(Float, Offset) -> Unit = { groundPpm, groundOrigin -> drawGround(grassBrush, groundPpm, groundOrigin) }
+        with(backdrop) { draw(scenery to paths, ppm, origin, ground, drawBackdrop) }
+    }
     drawVignette()
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
@@ -166,7 +169,7 @@ internal fun renderCampPng(
             presetNames = presetNames,
             hiddenRopeIndices = SailJoins.hiddenRopeIndices(scaled, presets),
             origin = frame.parcel.topLeft,
-            grassBrush = ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)),
+            grassBrush = newGrassBrush(),
             planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
             everyName = true,
         )

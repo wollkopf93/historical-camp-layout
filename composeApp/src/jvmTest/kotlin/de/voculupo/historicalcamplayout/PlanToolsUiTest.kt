@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -41,6 +44,7 @@ import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.apply_area
 import lagerplaner.composeapp.generated.resources.issue_collision
 import lagerplaner.composeapp.generated.resources.status_warning_one
+import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.width_m
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.getString
@@ -259,6 +263,32 @@ class PlanToolsUiTest {
             waitForIdle()
             assertEquals(2, vm.uiState.value.selectedAssetIds.size)
             assertEquals(0, onAllNodes(hasText(text)).fetchSemanticsNodes().size, "the list is out of the way")
+        }
+
+    @Test
+    fun onPhones_everyWarningCanBeReached() =
+        runDesktopComposeUiTest(width = 411, height = 915) {
+            val vm =
+                PlannerViewModel(InMemoryStorage()).apply {
+                    // Five tents on one spot: ten pairs.
+                    repeat(5) { placePresetAt("round_4", Vec2(8f + it * 0.1f, 8f)) }
+                    setSelection(emptySet())
+                }
+            assertEquals(10, vm.uiState.value.warnings.size)
+            setContent {
+                MaterialTheme {
+                    val state by vm.uiState.collectAsState()
+                    CompactLayout(state, vm, remember { PresetDrag() }, ShellActions({}, {}, {}, {}, {}))
+                }
+            }
+            waitForIdle()
+            onNodeWithText(runBlocking { getString(Res.string.status_warnings, 10) }).performClick()
+            waitForIdle()
+            val text = runBlocking { getString(Res.string.issue_collision, "Ritterzelt rund 4 m", "Ritterzelt rund 4 m") }
+            onAllNodes(hasText(text)).assertCountEquals(10)
+            onAllNodes(hasText(text))[9].performScrollTo().assertIsDisplayed().performClick()
+            waitForIdle()
+            assertEquals(2, vm.uiState.value.selectedAssetIds.size)
         }
 
     @Test

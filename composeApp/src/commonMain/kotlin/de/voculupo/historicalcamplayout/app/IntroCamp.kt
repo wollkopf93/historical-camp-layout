@@ -6,9 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.BlockZone
@@ -21,7 +18,7 @@ import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.defaultPresets
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawCampPlan
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawMeasurement
-import de.voculupo.historicalcamplayout.features.planner.canvas.grassTexture
+import de.voculupo.historicalcamplayout.features.planner.canvas.newGrassBrush
 import de.voculupo.historicalcamplayout.features.planner.canvas.rememberPlanText
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.rememberPresetNames
@@ -44,7 +41,7 @@ internal fun IntroCamp(
     val presetNames = rememberPresetNames(presets.values.toList())
     val fireLabel = stringResource(Res.string.area_fire)
     val camp = remember(fireLabel) { exampleCamp(presets, fireLabel) }
-    val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
+    val grassBrush = remember { newGrassBrush() }
     val planText = rememberPlanText()
     Canvas(modifier.clipToBounds()) {
         val freeWidth = size.width - start.toPx() - END_MARGIN.toPx()

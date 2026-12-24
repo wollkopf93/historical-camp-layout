@@ -1,6 +1,5 @@
 <resources>
     <string name="warnings_title">Warnungen (%1$d)</string>
-    <string name="more_count">… %1$d weitere</string>
     <string name="inventory">Zelte</string>
     <string name="properties">Eigenschaften</string>
     <string name="close">Schließen</string>

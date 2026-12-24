@@ -286,7 +286,6 @@ internal fun ExpandedLayout(
                     WarningsCard(
                         warnings = shown.warnings,
                         texts = rememberWarningTexts(shown),
-                        maxShown = 8,
                         onClick = { showWarnings = false },
                         onIssueClick = { viewModel.setSelection(it.assetIds.toSet()) },
                         onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },

@@ -7,7 +7,6 @@ import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -25,18 +24,21 @@ private val LANDMARKS =
 private val LANDMARKS_BY_NAME =
     listOf(
         Regex("ruine?\\b|ruinen|ruins|ruined") to listOf(SceneryKind.Ruin),
-        Regex("\\bburg(?!er)|schlo(ss|ß)(?!er)|festung|\\bveste\\b|\\bcastle|fortress|\\bfort\\b|citadel") to listOf(SceneryKind.Castle),
-        // Many a town is called something-burg or something-castle, with or without one.
-        Regex("\\B(burg|castle)") to LANDMARKS + List(LANDMARKS.size / 2) { SceneryKind.Castle },
+        // Towns called something-burg or something-castle count too: whoever camps at the Ronneburg expects to see it.
+        Regex("\\bburg(?!er)|\\Bburg|schlo(ss|ß)(?!er)|festung|\\bveste\\b|castle|fortress|\\bfort\\b|citadel") to
+            listOf(SceneryKind.Castle),
         Regex("turnier|tjost|tournament|tourney|joust") to LANDMARKS + List(LANDMARKS.size) { SceneryKind.Tourney },
         Regex("see\\b|teich|weiher|\\blake|\\bpond") to LANDMARKS + List(LANDMARKS.size) { SceneryKind.Pond },
         Regex("stadt|dorf|park|wald|wiese|feld|town|\\bcity|village|forest|\\bwoods?\\b|meadow|field") to
             LANDMARKS + listOf(SceneryKind.Pond, SceneryKind.Tourney, SceneryKind.Field),
     )
 
-/** What may stand beside a camp of this [name]: a castle at a "Burgfest", less often one in a "Stadtpark". */
-internal fun landmarksFor(name: String): List<SceneryKind> {
-    val words = name.lowercase()
+/** What may stand beside a camp of this [name] at this [place]: a castle at a "Burgfest", less often one in a "Stadtpark". */
+internal fun landmarksFor(
+    name: String,
+    place: String = "",
+): List<SceneryKind> {
+    val words = "$name $place".lowercase()
     return LANDMARKS_BY_NAME.firstOrNull { (hint, _) -> hint.containsMatchIn(words) }?.second ?: LANDMARKS
 }
 
@@ -62,18 +64,12 @@ internal data class Outworks(
     val of: SceneryItem,
     val walls: List<Pair<Vec2, Vec2>>,
     val towers: List<Vec2>,
-    val gates: List<Gate>,
 ) {
     fun distanceTo(p: Vec2): Float =
         minOf(
             walls.minOfOrNull { (a, b) -> distanceToLine(p, a, b) } ?: Float.MAX_VALUE,
-            (towers + gates.map { it.at }).minOfOrNull { GeometryEngine.distance(it, p) - 4f } ?: Float.MAX_VALUE,
+            towers.minOfOrNull { GeometryEngine.distance(it, p) - 4f } ?: Float.MAX_VALUE,
         )
-
-    data class Gate(
-        val at: Vec2,
-        val degrees: Float,
-    )
 }
 
 private fun distanceToLine(
@@ -112,7 +108,9 @@ private const val TOWN_CASTLES = 4
 /** Walls end this far from the middle of a tower: one of the castle, or one of their own. */
 private const val CASTLE_TOWER = 4.6f
 private const val OUTWORKS_TOWER = 2.8f
-private const val GATE_WIDTH = 8f
+
+/** Room for the stalls between the road and the landmark. */
+private const val STALLS_DEPTH = 5f
 
 /** Nothing stands closer to the site than this. */
 internal const val SCENERY_CLEARANCE = 1.5f
@@ -194,15 +192,13 @@ private class SceneryBuilder(
     }
 
     fun build(): Scenery {
-        val order = (0..3).shuffled(random).sortedByDescending { it == visitorSide }
-        val sides = order.take(1 + random.nextInt(4)).map(::Side)
-        sides.forEach { roads += roadAlong(it) }
-        // Mostly above or below: there a phone has room to show it.
-        val landmarkSide = sides.filter { it.index % 2 == 0 }.randomOrNull(random) ?: sides.first()
-        placeLandmark(landmarkSide)
+        // The only road: behind the camps is just grass. The landmark is across it, as a way leads there.
+        val front = Side(visitorSide)
+        roads += roadAlong(front)
+        placeLandmark(front)
         val bustle = between(0.45f, 0.95f)
-        placeStalls(sides.first(), bustle)
-        repeat(3 + random.nextInt(4)) { placeNeighbours(sides[random.nextInt(sides.size)]) }
+        placeStalls(front, bustle)
+        repeat(3 + random.nextInt(4)) { placeNeighbours(Side(random.nextInt(4))) }
         repeat((20 + 40 * bustle).toInt()) { placePeople() }
         placeWoods()
         return Scenery(roads, items.sortedBy { it.kind.ordinal }, outworks)
@@ -216,7 +212,8 @@ private class SceneryBuilder(
         return (0..steps).map { i ->
             val along = -ROAD_REACH + i * ROAD_STEP
             val beyond = maxOf(-along - ROAD_DISTANCE, along - side.length - ROAD_DISTANCE, 0f)
-            val bend = sin(along / 13f + phase) * swing * (beyond / 30f).coerceAtMost(1f)
+            // Only ever away from the site, so it never turns up behind the camp.
+            val bend = (1f + sin(along / 13f + phase)) * swing * (beyond / 30f).coerceAtMost(1f)
             side.at(along, ROAD_DISTANCE + 0.35f * sin(along / 5f + phase) + bend)
         }
     }
@@ -234,7 +231,7 @@ private class SceneryBuilder(
     private fun placeLandmark(side: Side) {
         val kind = landmarks[random.nextInt(landmarks.size)]
         val radius = radiusOf(kind)
-        val at = side.at(side.length * between(0.2f, 0.8f), ROAD_DISTANCE + ROAD_WIDTH / 2f + radius + between(3f, 6f))
+        val at = side.at(side.length * between(0.2f, 0.8f), ROAD_DISTANCE + ROAD_WIDTH / 2f + STALLS_DEPTH + radius + between(0f, 3f))
         place(kind, at, radius, side.facingDeg, onRoad = true)
         roads.replaceAll { road -> road.map { aroundLandmark(it, at, radius + ROAD_WIDTH / 2f + 1f) } }
         when (kind) {
@@ -259,7 +256,6 @@ private class SceneryBuilder(
     private fun outworksOf(castle: SceneryItem): Outworks {
         val shape = Random(castle.variant)
         val towers = mutableListOf<Vec2>()
-        val gates = mutableListOf<Outworks.Gate>()
         val walls = mutableListOf<Pair<Vec2, Vec2>>()
         val away = (castle.rotationDeg + 90f) * PI.toFloat() / 180f
         flanksOf(castle).forEach { flank ->
@@ -274,53 +270,13 @@ private class SceneryBuilder(
                 val along = Vec2(-sin(away) * sideways + cos(away) * turn, cos(away) * sideways + sin(away) * turn)
                 val length = 26f + shape.nextFloat() * 10f
                 val to = Vec2(from.x + along.x * length, from.y + along.y * length)
-                addWall(between(from, to, reach / length), between(from, to, 1f - OUTWORKS_TOWER / length), walls, gates)
+                walls += between(from, to, reach / length) to between(from, to, 1f - OUTWORKS_TOWER / length)
                 towers += to
                 from = to
                 reach = OUTWORKS_TOWER
             }
         }
-        return Outworks(castle, walls, towers, gates)
-    }
-
-    /** The wall from [a] to [b], with a gate wherever a road goes through. */
-    private fun addWall(
-        a: Vec2,
-        b: Vec2,
-        walls: MutableList<Pair<Vec2, Vec2>>,
-        gates: MutableList<Outworks.Gate>,
-    ) {
-        val length = GeometryEngine.distance(a, b)
-        // Beside a tower, not inside it.
-        val nearest = (GATE_WIDTH / 2f + 0.5f) / length
-        val crossings =
-            roads
-                .flatMap { road -> road.zipWithNext().mapNotNull { (c, d) -> crossing(a, b, c, d) } }
-                .map { it.coerceIn(nearest, 1f - nearest) }
-                .sorted()
-        var start = 0f
-        crossings.forEach { share ->
-            // Roads that wind along the wall do not get a gate at every turn.
-            if (gates.any { GeometryEngine.distance(it.at, between(a, b, share)) < GATE_WIDTH * 2f }) return@forEach
-            if ((share - start) * length > GATE_WIDTH / 2f) walls += between(a, b, start) to between(a, b, share - GATE_WIDTH / 2f / length)
-            gates += Outworks.Gate(between(a, b, share), atan2(b.y - a.y, b.x - a.x) * 180f / PI.toFloat())
-            start = share + GATE_WIDTH / 2f / length
-        }
-        if ((1f - start) * length > 1f) walls += between(a, b, start) to b
-    }
-
-    /** How far along [a]-[b] the road from [c] to [d] crosses it. */
-    private fun crossing(
-        a: Vec2,
-        b: Vec2,
-        c: Vec2,
-        d: Vec2,
-    ): Float? {
-        val turn = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x)
-        if (abs(turn) < 0.0001f) return null
-        val onWall = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / turn
-        val onRoad = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / turn
-        return onWall.takeIf { it in 0f..1f && onRoad in 0f..1f }
+        return Outworks(castle, walls, towers)
     }
 
     private fun aroundLandmark(
