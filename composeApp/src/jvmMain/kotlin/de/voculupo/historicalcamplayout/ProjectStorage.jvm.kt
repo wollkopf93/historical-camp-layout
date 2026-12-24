@@ -36,18 +36,19 @@ internal class JvmProjectStorage(
     override fun deleteProject(id: String) = store.deleteCamp(id)
 
     override fun exportProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
     ) {
         // A cancelled dialog means "don't export", not "write to a default location".
-        val target = chooseFile(FileDialog.SAVE, title = Res.string.export_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
-        runCatching { SafeFiles.write(target, PlannerJson.json.encodeToString(project)) }.onFailure { onFailed() }
+        val target = chooseFile(FileDialog.SAVE, title = Res.string.export_file, defaultName = fileName) ?: return
+        runCatching { SafeFiles.write(target, text) }.onFailure { onFailed() }
     }
 
-    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
+    override fun importProjectFile(onImported: (String?) -> Unit) {
         val file = chooseFile(FileDialog.LOAD, title = Res.string.import_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
         // Import must not move the user's chosen file aside, so it doesn't go through SafeFiles.read.
-        onImported(runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull())
+        onImported(runCatching { file.readText() }.getOrNull())
     }
 
     override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)

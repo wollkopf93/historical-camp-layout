@@ -31,6 +31,13 @@
     <string name="reset_project">Projekt zurücksetzen</string>
     <string name="export_file">Export Datei</string>
     <string name="import_file">Import Datei</string>
+    <string name="import_done">Alles aus der Datei ist jetzt hier.</string>
+    <string name="import_conflict_title">Schon mit anderem Inhalt da</string>
+    <string name="import_conflict_text">„Ersetzen“ übernimmt die Fassung aus der Datei, die hiesige geht verloren. „Beide behalten“ legt die Fassung aus der Datei daneben.</string>
+    <string name="import_keep_both">Beide behalten</string>
+    <string name="import_replace">Ersetzen</string>
+    <string name="setup_export">Alles exportieren</string>
+    <string name="setup_share">Alles teilen</string>
     <string name="import_failed">Die Datei konnte nicht gelesen werden. Ist es eine Lagerplaner-Projektdatei?</string>
     <string name="import_missing_types">Die Datei enthält Zelttypen, die es hier nicht gibt; diese Zelte fehlen auf dem Plan. Exportiere sie auf dem anderen Gerät mit der aktuellen App-Version neu.</string>
     <string name="export_failed">Der Export hat nicht geklappt, die Datei ist unvollständig. Ist genug Speicherplatz frei?</string>

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -72,12 +74,18 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.copy_suffix
 import lagerplaner.composeapp.generated.resources.delete_failed
 import lagerplaner.composeapp.generated.resources.export_failed
+import lagerplaner.composeapp.generated.resources.import_conflict_text
+import lagerplaner.composeapp.generated.resources.import_conflict_title
+import lagerplaner.composeapp.generated.resources.import_done
 import lagerplaner.composeapp.generated.resources.import_failed
+import lagerplaner.composeapp.generated.resources.import_keep_both
 import lagerplaner.composeapp.generated.resources.import_missing_types
+import lagerplaner.composeapp.generated.resources.import_replace
 import lagerplaner.composeapp.generated.resources.save_failed
 import lagerplaner.composeapp.generated.resources.site_tight_keep
 import lagerplaner.composeapp.generated.resources.site_tight_rearrange
@@ -343,6 +351,14 @@ fun App(
                 text = { Text(stringResource(notice.text)) },
             )
         }
+        state.pendingImport?.let { import ->
+            ImportConflictDialog(
+                names = import.camps + import.typeIds.map { presetNames[it] ?: it },
+                onReplace = { viewModel.camps.resolveImport(replace = true, copySuffix) },
+                onKeepBoth = { viewModel.camps.resolveImport(replace = false, copySuffix) },
+                onDismiss = viewModel.camps::cancelImport,
+            )
+        }
         state.presets.firstOrNull { it.id == editingPresetId }?.let { preset ->
             PresetDialog(
                 preset = preset,
@@ -375,9 +391,35 @@ private fun SiteTooTightDialog(
     )
 }
 
+/** The file has other versions of what is here under [names]. */
+@Composable
+private fun ImportConflictDialog(
+    names: List<String>,
+    onReplace: () -> Unit,
+    onKeepBoth: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.import_conflict_title)) },
+        text = {
+            Text(
+                names.joinToString("\n") { "• $it" } + "\n\n" + stringResource(Res.string.import_conflict_text),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = { Button(onClick = onKeepBoth) { Text(stringResource(Res.string.import_keep_both)) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+            TextButton(onClick = onReplace) { Text(stringResource(Res.string.import_replace)) }
+        },
+    )
+}
+
 private val Notice.text: StringResource
     get() =
         when (this) {
+            Notice.IMPORT_DONE -> Res.string.import_done
             Notice.IMPORT_FAILED -> Res.string.import_failed
             Notice.IMPORT_MISSING_TYPES -> Res.string.import_missing_types
             Notice.EXPORT_FAILED -> Res.string.export_failed

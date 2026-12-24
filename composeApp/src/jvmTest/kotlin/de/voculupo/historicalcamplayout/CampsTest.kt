@@ -116,13 +116,14 @@ class CampsTest {
     }
 
     @Test
-    fun importAddsACamp_evenWhenItIsAnExportOfTheOpenOne() {
-        val storage = storage("a")
+    fun importOfAnUnchangedCampOpensTheOneThatIsHere() {
+        val storage = storage("a", "b")
         val vm = PlannerViewModel(storage)
-        storage.importResult = Result.success(vm.state.project)
+        storage.importResult = Result.success(storage.camps["a"])
         vm.camps.importFile()
-        assertEquals(2, storage.camps.size)
-        assertNotEquals("a", vm.state.project.id)
+        assertEquals(setOf("a", "b"), storage.camps.keys.toSet())
+        assertEquals("a", vm.state.project.id)
+        assertNull(vm.state.pendingImport)
     }
 
     @Test

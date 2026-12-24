@@ -128,11 +128,12 @@ private class MemoryStorage : ProjectStorage {
     override fun deleteProject(id: String) = Unit
 
     override fun exportProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
     ) = Unit
 
-    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) = Unit
+    override fun importProjectFile(onImported: (String?) -> Unit) = Unit
 
     override fun saveInventory(presets: List<TentPreset>) = Unit
 

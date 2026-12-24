@@ -56,6 +56,14 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
     fun phoneSiteTooTight() = phone("site-too-tight") { it.updateParcel(16f, 12f) }
 
     @Test
+    fun phoneImportConflict() {
+        val open = planned("Burgfest", null)
+        phone("import-conflict", saved(open) { importResult = Result.success(open.copy(notes = "Holz")) }) {
+            it.camps.importFile()
+        }
+    }
+
+    @Test
     fun desktopNotice() =
         desktop("notice", saved(planned("Burgfest", null)) { importResult = Result.success(null) }) {
             press("Burgfest ▾")

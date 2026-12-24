@@ -18,7 +18,6 @@ import java.io.OutputStream
 
 /** In the cache; the only folder other apps get to read, see share_paths.xml. */
 private const val SHARE_DIR = "share"
-private const val PROJECT_EXCHANGE_FILE = "historical_camp_project_exchange.json"
 private const val HINTS_FILE = "historical_camp_hints.json"
 private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
@@ -82,27 +81,25 @@ class AndroidProjectStorage(
     override fun deleteProject(id: String) = store.deleteCamp(id)
 
     override fun exportProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
     ) {
-        val text = PlannerJson.json.encodeToString(project)
-        AndroidFilePicker.createJson(PROJECT_EXCHANGE_FILE) { uri ->
+        AndroidFilePicker.createJson(fileName) { uri ->
             write(uri, onFailed) { it.bufferedWriter().use { w -> w.write(text) } }
         }
     }
 
-    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
+    override fun importProjectFile(onImported: (String?) -> Unit) {
         AndroidFilePicker.open { uri ->
-            val project =
+            val text =
                 runCatching {
-                    val text =
-                        context.contentResolver
-                            .openInputStream(uri)!!
-                            .bufferedReader()
-                            .use { it.readText() }
-                    PlannerJson.json.decodeFromString<PlannerProject>(text)
+                    context.contentResolver
+                        .openInputStream(uri)!!
+                        .bufferedReader()
+                        .use { it.readText() }
                 }.getOrNull()
-            onImported(project)
+            onImported(text)
         }
     }
 
@@ -125,11 +122,10 @@ class AndroidProjectStorage(
     override val canShare: Boolean get() = true
 
     override fun shareProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
-    ) = share("${project.fileName()}.json", "application/json", onFailed) {
-        it.write(PlannerJson.json.encodeToString(project).encodeToByteArray())
-    }
+    ) = share(fileName, "application/json", onFailed) { it.write(text.encodeToByteArray()) }
 
     override fun shareProjectPng(
         name: String,

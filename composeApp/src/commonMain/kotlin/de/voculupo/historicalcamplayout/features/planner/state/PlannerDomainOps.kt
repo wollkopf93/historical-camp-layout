@@ -84,6 +84,22 @@ internal object PlannerDomainOps {
         return project.copy(customPresets = presets.filter { it.userModified && it.id in used })
     }
 
+    /** A tent type from a file as it is kept here; null when it can't be used. */
+    fun importedPreset(preset: TentPreset): TentPreset? =
+        preset
+            .takeIf { it.widthMeters > 0f && it.heightMeters > 0f }
+            // Sails are partly recognized by their id, which may change here.
+            ?.copy(userModified = true, isSunSail = GeometryEngine.isSunSailPreset(preset))
+
+    /** The type in [known] that looks like [own], the one with its id first. */
+    fun sameType(
+        known: List<TentPreset>,
+        own: TentPreset,
+    ): TentPreset? =
+        known
+            .filter { it.copy(id = own.id, isSunSail = GeometryEngine.isSunSailPreset(it)) == own }
+            .let { same -> same.firstOrNull { it.id == own.id } ?: same.firstOrNull() }
+
     /**
      * Takes the tent types out of an imported [project]: returns the project and the types to add to [known].
      * A type that is known under the same id but looks different here gets a new id, so neither side's version
@@ -96,10 +112,8 @@ internal object PlannerDomainOps {
     ): Pair<PlannerProject, List<TentPreset>> {
         val added = mutableListOf<TentPreset>()
         val renamed = mutableMapOf<String, String>()
-        project.customPresets.filter { it.widthMeters > 0f && it.heightMeters > 0f }.forEach { preset ->
-            // Sails are partly recognized by their id, which may change here.
-            val own = preset.copy(userModified = true, isSunSail = GeometryEngine.isSunSailPreset(preset))
-            val same = known.firstOrNull { it.copy(id = own.id, isSunSail = GeometryEngine.isSunSailPreset(it)) == own }
+        project.customPresets.mapNotNull(::importedPreset).forEach { own ->
+            val same = sameType(known, own)
             when {
                 same != null -> renamed[own.id] = same.id
                 known.none { it.id == own.id } -> added += own

@@ -17,25 +17,11 @@ class EditingAndFilesTest {
 
     private fun PlannerViewModel.preset(id: String) = uiState.value.presets.first { it.id == id }
 
-    /** Storage whose exported file can be handed to another ViewModel, as a real file would be. */
-    private class FileStorage(
-        private val memory: InMemoryStorage = InMemoryStorage(),
-    ) : ProjectStorage by memory {
-        var exported = ""
-
-        override fun exportProjectFile(
-            project: PlannerProject,
-            onFailed: () -> Unit,
-        ) {
-            exported = PlannerJson.json.encodeToString(project)
-        }
-    }
-
     private fun deviceImporting(file: String) =
         PlannerViewModel(InMemoryStorage().apply { importResult = Result.success(PlannerJson.json.decodeFromString(file)) })
 
     private fun exportWithOwnType(width: Float): String {
-        val storage = FileStorage()
+        val storage = InMemoryStorage()
         val vm = PlannerViewModel(storage)
         vm.savePreset(vm.preset("round_4").copy(id = "custom_x", name = "Mine", widthMeters = width))
         vm.placePresetAt("custom_x", Vec2(5f, 5f))

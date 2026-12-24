@@ -29,7 +29,7 @@ Every camp of the season, as a list and a calendar, with place, dates and notes.
 - Camps go from draft to applied to settled (or declined).
 - Start a new camp from an earlier plan, or keep typical setups as templates. Plans with a fitting number of tents come first.
 - For the application to a market: number of tents, width and depth including guy ropes, and a sketch to that size.
-- Each camp is a file of its own, and importing a file adds a camp.
+- Export all camps, templates and your own tent types as one file, for example to Google Drive, and import it on another device. Importing adds what is missing, asks before replacing a camp that differs, and never deletes anything.
 
 ### Auto setup
 
