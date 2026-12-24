@@ -77,8 +77,8 @@ internal class RingPacker(
 
     private val cloth = rules.tentToTent <= 0f
 
-    /** Cloth to cloth, but some ropes have nowhere to swing (a round tent has them on all sides): keep them all clear instead. */
-    private var ropesStay = false
+    /** Cloth to cloth, unless some ropes have nowhere to swing (a round tent has them on all sides): then all are kept clear. */
+    private var ropesSwing = cloth
     private val fireClear = SpotFinder.fireClear(rules.tentToTent)
     private val sailSpots = sails.map { (a, p) -> spot(a, p) }
     private val turned = mutableMapOf<Pair<String, Float>, Spot>()
@@ -97,12 +97,12 @@ internal class RingPacker(
                 val limit = arc / 360f * PI.toFloat()
                 val closed = shape == RingShape.FULL_CIRCLE
                 var packing = smallest(limit, stretch, closed)
-                if (packing == null && cloth) {
+                if (packing == null && ropesSwing) {
                     // Walls that touch leave a rope no room, however wide the ring gets.
-                    ropesStay = true
+                    ropesSwing = false
                     packing = smallest(limit, stretch, closed)
                     // Another form may have room for them again.
-                    ropesStay = false
+                    ropesSwing = true
                 }
                 if (packing == null) continue
                 val box = footprint(packing)
@@ -276,7 +276,7 @@ internal class RingPacker(
         other: Spot,
     ): Boolean {
         // Cloth to cloth: tent ropes get staked behind the neighbour afterwards; sail ropes can't.
-        if (cloth && !ropesStay && !owner.isSail) return false
+        if (ropesSwing && !owner.isSail) return false
         val under = !owner.isSail && owner.asset.heightRange.maxMeters <= other.asset.heightRange.minMeters
         return !under && owner.ropes.any { Polygons.lineIntersectsPolygon(it, other.outline) }
     }

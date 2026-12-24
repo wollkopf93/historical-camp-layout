@@ -69,15 +69,58 @@ internal fun boxRopes(
 }
 
 /** Two ropes from the poles 1 m left and right of the middle, two from the porch poles at -[front]. */
-private fun porchRopes(
+internal fun porchRopes(
     ridgeLength: Float,
     front: Float,
     porchLength: Float,
+    porchHalfWidth: Float = 1f,
 ) = listOf(
     RopeAnchor(-1f, 0f, ridgeLength, 180f),
     RopeAnchor(1f, 0f, ridgeLength, 0f),
-    RopeAnchor(1f, -front, porchLength, -45f),
-    RopeAnchor(-1f, -front, porchLength, 225f),
+    RopeAnchor(porchHalfWidth, -front, porchLength, -45f),
+    RopeAnchor(-porchHalfWidth, -front, porchLength, 225f),
+)
+
+/** A round or oval knight tent with [ropes] around its wall, [height] meters high. */
+internal fun roundKnightTent(
+    id: String,
+    name: String,
+    width: Float,
+    depth: Float,
+    ropes: Int,
+    height: Float,
+    margin: Float,
+    ropeLength: Float = 1.5f,
+) = TentPreset(
+    id = id,
+    name = name,
+    shape = if (width == depth) TentShapeType.CIRCLE else TentShapeType.CAPSULE,
+    widthMeters = width,
+    heightMeters = depth,
+    ropeAnchors = wallRopes(width, depth, ropes, ropeLength),
+    defaultHeightRange = HeightRange(0f, height),
+    defaultSafetyMarginMeters = margin,
+)
+
+/** A rectangular knight tent with a rope per side pole, [height] meters high. */
+private fun boxKnightTent(
+    id: String,
+    name: String,
+    width: Float,
+    depth: Float,
+    alongWidth: Int,
+    alongDepth: Int,
+    height: Float,
+    margin: Float,
+) = TentPreset(
+    id = id,
+    name = name,
+    shape = TentShapeType.RECTANGLE,
+    widthMeters = width,
+    heightMeters = depth,
+    ropeAnchors = boxRopes(width, depth, alongWidth, alongDepth, length = 1.5f),
+    defaultHeightRange = HeightRange(0f, height),
+    defaultSafetyMarginMeters = margin,
 )
 
 /** Tents known from finds or medieval pictures, in the sizes and with the ropes reenactment tent makers sell them. */
@@ -190,111 +233,21 @@ internal fun medievalTents(): List<TentPreset> =
             defaultSafetyMarginMeters = 0.3f,
         ),
         // One rope per side pole. The pegs stand at least 1.5 m from the wall, farther in wind.
-        TentPreset(
-            id = "pavilion_4",
-            name = "Ritterzelt rund 4 m, hoch",
-            shape = TentShapeType.CIRCLE,
-            widthMeters = 4.0f,
-            heightMeters = 4.0f,
-            ropeAnchors = wallRopes(4f, 4f, count = 16, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "pavilion_3x6",
-            name = "Ritterzelt oval 3×6",
-            shape = TentShapeType.CAPSULE,
-            widthMeters = 6.0f,
-            heightMeters = 3.0f,
-            ropeAnchors = wallRopes(6f, 3f, count = 20, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "pavilion_4x8",
-            name = "Ritterzelt oval 4×8",
-            shape = TentShapeType.CAPSULE,
-            widthMeters = 8.0f,
-            heightMeters = 4.0f,
-            ropeAnchors = wallRopes(8f, 4f, count = 26, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
-        TentPreset(
-            id = "pavilion_7x11",
-            name = "Ritterzelt oval 7×11",
-            shape = TentShapeType.CAPSULE,
-            widthMeters = 11.0f,
-            heightMeters = 7.0f,
-            ropeAnchors = wallRopes(11f, 7f, count = 40, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 4.0f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
+        roundKnightTent("pavilion_4", "Ritterzelt rund 4 m, hoch", 4f, 4f, ropes = 16, height = 3.5f, margin = 0.6f),
+        roundKnightTent("pavilion_3x6", "Ritterzelt oval 3×6", 6f, 3f, ropes = 20, height = 3.5f, margin = 0.6f),
+        roundKnightTent("pavilion_4x8", "Ritterzelt oval 4×8", 8f, 4f, ropes = 26, height = 3.5f, margin = 0.8f),
+        roundKnightTent("pavilion_7x11", "Ritterzelt oval 7×11", 11f, 7f, ropes = 40, height = 4f, margin = 0.8f),
     )
 
 /** Sold as medieval and common on markets, but hardly known from the Middle Ages; the list marks them. */
 internal fun marketTents(): List<TentPreset> =
     listOf(
-        TentPreset(
-            id = "knight_square_3",
-            name = "Ritterzelt eckig 3×3",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 3.0f,
-            heightMeters = 3.0f,
-            ropeAnchors = boxRopes(3f, 3f, alongWidth = 2, alongDepth = 2, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 2.6f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "knight_square_4",
-            name = "Ritterzelt eckig 4×4",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 4.0f,
-            heightMeters = 4.0f,
-            ropeAnchors = boxRopes(4f, 4f, alongWidth = 4, alongDepth = 4, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.0f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "knight_square_5",
-            name = "Ritterzelt eckig 5×5",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 5.0f,
-            heightMeters = 5.0f,
-            ropeAnchors = boxRopes(5f, 5f, alongWidth = 4, alongDepth = 4, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.0f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
-        TentPreset(
-            id = "knight_square_6",
-            name = "Ritterzelt eckig 6×6",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 6.0f,
-            heightMeters = 6.0f,
-            ropeAnchors = boxRopes(6f, 6f, alongWidth = 5, alongDepth = 5, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.0f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
-        TentPreset(
-            id = "knight_rect_4x6",
-            name = "Ritterzelt eckig 4×6",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 6.0f,
-            heightMeters = 4.0f,
-            ropeAnchors = boxRopes(6f, 4f, alongWidth = 6, alongDepth = 4, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
-        TentPreset(
-            id = "knight_rect_5x8",
-            name = "Ritterzelt eckig 5×8",
-            shape = TentShapeType.RECTANGLE,
-            widthMeters = 8.0f,
-            heightMeters = 5.0f,
-            ropeAnchors = boxRopes(8f, 5f, alongWidth = 6, alongDepth = 4, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
+        boxKnightTent("knight_square_3", "Ritterzelt eckig 3×3", 3f, 3f, alongWidth = 2, alongDepth = 2, height = 2.6f, margin = 0.6f),
+        boxKnightTent("knight_square_4", "Ritterzelt eckig 4×4", 4f, 4f, alongWidth = 4, alongDepth = 4, height = 3f, margin = 0.6f),
+        boxKnightTent("knight_square_5", "Ritterzelt eckig 5×5", 5f, 5f, alongWidth = 4, alongDepth = 4, height = 3f, margin = 0.8f),
+        boxKnightTent("knight_square_6", "Ritterzelt eckig 6×6", 6f, 6f, alongWidth = 5, alongDepth = 5, height = 3f, margin = 0.8f),
+        boxKnightTent("knight_rect_4x6", "Ritterzelt eckig 4×6", 6f, 4f, alongWidth = 6, alongDepth = 4, height = 3.5f, margin = 0.8f),
+        boxKnightTent("knight_rect_5x8", "Ritterzelt eckig 5×8", 8f, 5f, alongWidth = 6, alongDepth = 4, height = 3.5f, margin = 0.8f),
         TentPreset(
             id = "trader_4x2_5",
             name = "Händlerzelt 2,5×4",

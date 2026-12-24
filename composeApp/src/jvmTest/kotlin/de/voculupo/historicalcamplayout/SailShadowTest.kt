@@ -52,7 +52,7 @@ class SailShadowTest {
                     Offset.Zero,
                     selectedRopeIndex = null,
                     hiddenRopeIndices = emptySet(),
-                    otherSails = (sails - a.id).values.toList(),
+                    sails = sails,
                 )
             }
         }

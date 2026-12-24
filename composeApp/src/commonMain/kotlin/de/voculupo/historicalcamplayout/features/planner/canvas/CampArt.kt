@@ -35,6 +35,9 @@ private val RIDGE = Color(0x80503F26)
 private val POLE = Color(0xFF3F2C1B)
 private val SHADOW = Color(0x47000000)
 
+/** Length of a shadow per meter of height. */
+internal const val SHADOW_PER_HEIGHT = 0.3f
+
 /** Direction towards the sun in world space (top left of the screen), so light and shadows stay put when a tent turns. */
 private val SUN = Vec2(-0.6f, -0.8f)
 
@@ -68,7 +71,7 @@ internal fun DrawScope.drawTentArt(
         close()
     }
     val sun = rotateVec(SUN, -rotationDeg)
-    val shadow = Offset(-sun.x, -sun.y) * (heightMeters * 0.3f * ppm)
+    val shadow = Offset(-sun.x, -sun.y) * (heightMeters * SHADOW_PER_HEIGHT * ppm)
     val poleRadius = (0.07f * ppm).coerceIn(1.5f, 5f)
 
     if (preset.shape == TentShapeType.POLYGON) {

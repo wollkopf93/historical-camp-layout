@@ -100,13 +100,7 @@ fun defaultPresets(): List<TentPreset> =
             widthMeters = 4f,
             heightMeters = 3f,
             polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 1.0f, halfLength = 2.0f, porchHalfWidth = 0.5f, porchDepth = 1.0f),
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = -1.0f, localY = 0f, lengthMeters = 2.0f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 1.0f, localY = 0f, lengthMeters = 2.0f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0.5f, localY = -2.0f, lengthMeters = 1.5f, outwardAngleDeg = -45f),
-                    RopeAnchor(localX = -0.5f, localY = -2.0f, lengthMeters = 1.5f, outwardAngleDeg = 225f),
-                ),
+            ropeAnchors = porchRopes(ridgeLength = 2f, front = 2f, porchLength = 1.5f, porchHalfWidth = 0.5f),
             defaultHeightRange = HeightRange(0f, 2.0f),
             defaultSafetyMarginMeters = 0.5f,
         ),
@@ -117,13 +111,7 @@ fun defaultPresets(): List<TentPreset> =
             widthMeters = 5f,
             heightMeters = 4.2f,
             polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 1.5f, halfLength = 2.5f, porchHalfWidth = 0.75f, porchDepth = 1.2f),
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = -1.0f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 1.0f, localY = 0f, lengthMeters = 2.5f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 0.75f, localY = -2.7f, lengthMeters = 1.8f, outwardAngleDeg = -45f),
-                    RopeAnchor(localX = -0.75f, localY = -2.7f, lengthMeters = 1.8f, outwardAngleDeg = 225f),
-                ),
+            ropeAnchors = porchRopes(ridgeLength = 2.5f, front = 2.7f, porchLength = 1.8f, porchHalfWidth = 0.75f),
             defaultHeightRange = HeightRange(0f, 2.2f),
             defaultSafetyMarginMeters = 0.6f,
         ),
@@ -134,13 +122,7 @@ fun defaultPresets(): List<TentPreset> =
             widthMeters = 6f,
             heightMeters = 5.5f,
             polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 2.0f, halfLength = 3.0f, porchHalfWidth = 1.0f, porchDepth = 1.5f),
-            ropeAnchors =
-                listOf(
-                    RopeAnchor(localX = -1.0f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 180f),
-                    RopeAnchor(localX = 1.0f, localY = 0f, lengthMeters = 3.0f, outwardAngleDeg = 0f),
-                    RopeAnchor(localX = 1.0f, localY = -3.5f, lengthMeters = 2.0f, outwardAngleDeg = -45f),
-                    RopeAnchor(localX = -1.0f, localY = -3.5f, lengthMeters = 2.0f, outwardAngleDeg = 225f),
-                ),
+            ropeAnchors = porchRopes(ridgeLength = 3f, front = 3.5f, porchLength = 2f),
             defaultHeightRange = HeightRange(0f, 2.5f),
             defaultSafetyMarginMeters = 0.8f,
         ),
@@ -276,46 +258,10 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         // RITTERZELTE RUND & OVAL (Kapseln)
         // ==========================================
-        TentPreset(
-            id = "oval_6x4",
-            name = "Ritterzelt oval 4×6",
-            shape = TentShapeType.CAPSULE,
-            widthMeters = 6f,
-            heightMeters = 4f,
-            ropeAnchors = wallRopes(6f, 4f, count = 18, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 2.3f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
-        TentPreset(
-            id = "round_4",
-            name = "Ritterzelt rund 4 m",
-            shape = TentShapeType.CIRCLE,
-            widthMeters = 4f,
-            heightMeters = 4f,
-            ropeAnchors = wallRopes(4f, 4f, count = 12, length = 1.5f),
-            defaultHeightRange = HeightRange(0f, 2.6f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "round_3x3",
-            name = "Ritterzelt rund 3 m",
-            shape = TentShapeType.CIRCLE,
-            widthMeters = 3f,
-            heightMeters = 3f,
-            ropeAnchors = wallRopes(3f, 3f, count = 10, length = 1.3f),
-            defaultHeightRange = HeightRange(0f, 2.3f),
-            defaultSafetyMarginMeters = 0.6f,
-        ),
-        TentPreset(
-            id = "round_5",
-            name = "Ritterzelt rund 5 m",
-            shape = TentShapeType.CIRCLE,
-            widthMeters = 5f,
-            heightMeters = 5f,
-            ropeAnchors = wallRopes(5f, 5f, count = 16, length = 1.8f),
-            defaultHeightRange = HeightRange(0f, 3.5f),
-            defaultSafetyMarginMeters = 0.8f,
-        ),
+        roundKnightTent("oval_6x4", "Ritterzelt oval 4×6", 6f, 4f, ropes = 18, height = 2.3f, margin = 0.8f),
+        roundKnightTent("round_4", "Ritterzelt rund 4 m", 4f, 4f, ropes = 12, height = 2.6f, margin = 0.6f),
+        roundKnightTent("round_3x3", "Ritterzelt rund 3 m", 3f, 3f, ropes = 10, height = 2.3f, margin = 0.6f, ropeLength = 1.3f),
+        roundKnightTent("round_5", "Ritterzelt rund 5 m", 5f, 5f, ropes = 16, height = 3.5f, margin = 0.8f, ropeLength = 1.8f),
         // ==========================================
         // SONNENSEGEL - 6 METER KLASSE
         // ==========================================

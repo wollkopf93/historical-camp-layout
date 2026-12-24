@@ -27,12 +27,11 @@ import org.jetbrains.compose.resources.getString
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import java.awt.Desktop
-import java.io.File
 import java.net.URI
 import javax.swing.JOptionPane
 
 fun main() {
-    if (!AppLock.claim(File(System.getProperty("user.home"), "Lagerplaner"))) {
+    if (!AppLock.claim(campFolder)) {
         val message = runBlocking { getString(Res.string.already_running) }
         JOptionPane.showMessageDialog(null, message, "Lagerplaner", JOptionPane.INFORMATION_MESSAGE)
         return

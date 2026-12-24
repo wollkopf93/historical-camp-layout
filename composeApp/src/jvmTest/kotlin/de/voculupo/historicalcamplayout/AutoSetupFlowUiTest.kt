@@ -53,8 +53,10 @@ class AutoSetupFlowUiTest {
         waitForIdle()
     }
 
-    private fun DesktopComposeUiTest.await(text: String) =
-        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun DesktopComposeUiTest.await(
+        text: String,
+        substring: Boolean = false,
+    ) = waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
 
     private fun DesktopComposeUiTest.awaitGone(text: String) =
         waitUntil(timeoutMillis = 30_000) { onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
@@ -73,9 +75,7 @@ class AutoSetupFlowUiTest {
             await("Needed at least")
             click("See suggestions")
             // On the tightest site that is enough, tents may have to leave the ring; the text then says so.
-            waitUntil(timeoutMillis = 30_000) {
-                onAllNodesWithText("Everything fits", substring = true).fetchSemanticsNodes().isNotEmpty()
-            }
+            await("Everything fits", substring = true)
             click("Apply")
             awaitGone("Apply")
             assertEquals(

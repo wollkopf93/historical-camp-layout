@@ -119,7 +119,7 @@ internal fun DrawScope.drawCampPlan(
             origin,
             selectedRopeIndex.takeIf { asset.id in selectedAssetIds },
             hiddenRopeIndices[asset.id].orEmpty(),
-            otherSails = if (asset.id in sails) (sails - asset.id).values.toList() else emptyList(),
+            sails = sails,
         )
         if (asset.id in selectedAssetIds) drawAnchorSlots(asset, preset, ppm, origin)
         drawEntryArrow(asset, preset, ppm, origin)
