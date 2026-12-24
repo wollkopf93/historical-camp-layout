@@ -130,11 +130,7 @@ internal fun InventoryPane(
     val presetNames = rememberPresetNames(state.presets)
     val visiblePresets =
         remember(state.presets, presetNames, presetFilter, category) {
-            if (presetFilter.isBlank()) {
-                state.presets.filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
-            } else {
-                searchPresets(state.presets, presetNames, presetFilter)
-            }
+            searchPresets(state.presets, presetNames, presetFilter, category)
         }
     val recentPresets =
         remember(state.recentPresetIds, state.presets) {

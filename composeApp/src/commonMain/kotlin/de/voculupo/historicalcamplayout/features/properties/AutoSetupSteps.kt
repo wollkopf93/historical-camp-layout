@@ -456,7 +456,7 @@ internal fun AllTents(
     var category by rememberSaveable { mutableStateOf(PresetCategory.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     val names = rememberPresetNames(presets)
-    val tents = presets.filterNot(GeometryEngine::isSunSailPreset).oftenFirst(often)
+    val tents = remember(presets, often) { presets.filterNot(GeometryEngine::isSunSailPreset).oftenFirst(often) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = query,
@@ -474,12 +474,7 @@ internal fun AllTents(
             }
         }
         val across = metersAcross(tents)
-        val found =
-            if (query.isBlank()) {
-                tents.filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
-            } else {
-                searchPresets(tents, names, query)
-            }
+        val found = remember(tents, names, query, category) { searchPresets(tents, names, query, category) }
         if (found.isEmpty() && query.isNotBlank()) NoPresetFound()
         found.forEach { p -> CountRow(p, req.tentPresetIds.count { it == p.id }, across) { add -> onTent(p, add) } }
     }

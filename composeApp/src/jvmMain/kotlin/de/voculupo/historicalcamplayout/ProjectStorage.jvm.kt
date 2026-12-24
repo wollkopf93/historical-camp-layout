@@ -21,8 +21,11 @@ private const val HINTS_FILE = "historical_camp_hints.json"
 private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
+/** Where the camps are stored, and what [AppLock] guards. */
+internal val campFolder = File(System.getProperty("user.home"), "Lagerplaner")
+
 internal class JvmProjectStorage(
-    private val baseDir: File = File(System.getProperty("user.home"), "Lagerplaner"),
+    private val baseDir: File = campFolder,
 ) : ProjectStorage {
     private val store = CampStore(baseDir)
 
@@ -82,7 +85,7 @@ private fun chooseFile(
 ): File? {
     val dialog =
         FileDialog(null as Frame?, runBlocking { getString(title) }, mode).apply {
-            directory = File(System.getProperty("user.home"), "Lagerplaner").absolutePath
+            directory = campFolder.absolutePath
             file = defaultName
             isVisible = true
         }

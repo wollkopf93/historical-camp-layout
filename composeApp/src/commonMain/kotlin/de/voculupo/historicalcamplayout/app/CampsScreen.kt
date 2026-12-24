@@ -660,7 +660,7 @@ internal fun PlanPreview(
                 origin,
                 selectedRopeIndex = null,
                 hiddenRopeIndices = emptySet(),
-                otherSails = if (asset.id in sails) (sails - asset.id).values.toList() else emptyList(),
+                sails = sails,
             )
         }
     }

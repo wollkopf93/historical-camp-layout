@@ -4,61 +4,73 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.formerPresetNames
 import kotlin.math.abs
 
+// Tags that a whole family of tents shares.
+private const val SAIL = "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail"
+private const val ROUND = "Ritter, Rundzelt, Pavillon, Glockenzelt, Einmaster, Knight, Round"
+private const val OVAL = "Ritter, Ovalzelt, Pavillon, Zweimaster, Knight"
+private const val SQUARE = "Ritter, Pavillon, Viereckzelt, Knight, Square"
+private const val VIKING = "Wikinger, Viking, Oseberg, A-Zelt, A-Frame, Keilzelt, Holzgestell, ohne Seile"
+private const val SOLDIER = "Soldat, Landsknecht, Heerlager, Keilzelt, Soldier, ohne Seile"
+private const val TRADER = "Händler, Marktstand, Verkaufszelt, Vordach, Porch, Sachsenzelt, Merchant, Marktform"
+private const val CONE = "Einmastzelt, Spitzzelt, Rundzelt, Cone, ohne Seile"
+private const val WEDGE = "A-Zelt, A-Frame, Firstzelt, Wedge"
+private const val SAXON = "Geteld, Angelsachsen, Saxon"
+
 /** Other words people use for a built-in tent, German and English. Finds and makers' model names belong here, not in the name. */
 internal val presetSearchTags: Map<String, String> =
     mapOf(
-        "saxon_2x4" to "Geteld, Angelsachsen, Saxon, klein, Eingang",
-        "saxon_3x5" to "Geteld, Angelsachsen, Saxon, Jorvik, Eingang",
-        "saxon_4x6" to "Geteld, Angelsachsen, Saxon, Jorvik, Eingang",
-        "saxon_2x4_closed" to "Geteld, Angelsachsen, Saxon, klein, geschlossen",
-        "saxon_3x5_closed" to "Geteld, Angelsachsen, Saxon, geschlossen",
-        "saxon_4x6_closed" to "Geteld, Angelsachsen, Saxon, geschlossen",
-        "saxon_niord_6" to "Geteld, Angelsachsen, Saxon, Niord, Eingang",
-        "a_tent_2x3_basic" to "A-Zelt, A-Frame, Firstzelt, Wedge",
-        "a_tent_2_5x3_full" to "A-Zelt, A-Frame, Firstzelt, Wedge",
-        "a_tent_3x4_frame" to "A-Zelt, A-Frame, Firstzelt, Wedge, Wikinger, Viking",
-        "a_tent_4x5_pro" to "A-Zelt, A-Frame, Firstzelt, Wedge",
-        "oval_6x4" to "Ritter, Ovalzelt, Pavillon, Zweimaster, Knight, Burgund",
-        "round_4" to "Ritter, Rundzelt, Pavillon, Glockenzelt, Einmaster, Knight, Round",
-        "round_3x3" to "Ritter, Rundzelt, Pavillon, Glockenzelt, Einmaster, Knight, Round",
-        "round_5" to "Ritter, Rundzelt, Pavillon, Glockenzelt, Einmaster, Knight, Round",
-        "sun_sail_6x6_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_6x6_diamond" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, diagonal",
-        "sun_sail_6x2_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_6x2_folded" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, 4×2, Seiten geklappt",
-        "sun_sail_5x5_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_5x5_diamond" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, diagonal",
-        "sun_sail_5x3_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_4x6" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_4x4_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_4x4_diamond" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, diagonal",
-        "sun_sail_3x3_flat" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Dach",
-        "sun_sail_3x3_diamond" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, diagonal",
-        "sun_sail_3x3_lean_to" to "Plane, Tarp, Sonnenschutz, Sonnendach, Sun sail, Kröte, Schrägdach",
-        "viking_3x2_7" to "Wikinger, Viking, Oseberg, A-Zelt, A-Frame, Keilzelt, Holzgestell, ohne Seile, Gokstad, klein",
-        "viking_oseberg_large" to "Wikinger, Viking, Oseberg, A-Zelt, A-Frame, Keilzelt, Holzgestell, ohne Seile, groß, Schiffsgrab, Fund",
-        "viking_oseberg_small" to "Wikinger, Viking, Oseberg, A-Zelt, A-Frame, Keilzelt, Holzgestell, ohne Seile, Schiffsgrab, Fund",
+        "saxon_2x4" to "$SAXON, klein, Eingang",
+        "saxon_3x5" to "$SAXON, Jorvik, Eingang",
+        "saxon_4x6" to "$SAXON, Jorvik, Eingang",
+        "saxon_2x4_closed" to "$SAXON, klein, geschlossen",
+        "saxon_3x5_closed" to "$SAXON, geschlossen",
+        "saxon_4x6_closed" to "$SAXON, geschlossen",
+        "saxon_niord_6" to "$SAXON, Niord, Eingang",
+        "a_tent_2x3_basic" to WEDGE,
+        "a_tent_2_5x3_full" to WEDGE,
+        "a_tent_3x4_frame" to "$WEDGE, Wikinger, Viking",
+        "a_tent_4x5_pro" to WEDGE,
+        "oval_6x4" to "$OVAL, Burgund",
+        "round_4" to ROUND,
+        "round_3x3" to ROUND,
+        "round_5" to ROUND,
+        "sun_sail_6x6_flat" to "$SAIL, Dach",
+        "sun_sail_6x6_diamond" to "$SAIL, diagonal",
+        "sun_sail_6x2_flat" to "$SAIL, Dach",
+        "sun_sail_6x2_folded" to "$SAIL, 4×2, Seiten geklappt",
+        "sun_sail_5x5_flat" to "$SAIL, Dach",
+        "sun_sail_5x5_diamond" to "$SAIL, diagonal",
+        "sun_sail_5x3_flat" to "$SAIL, Dach",
+        "sun_sail_4x6" to "$SAIL, Dach",
+        "sun_sail_4x4_flat" to "$SAIL, Dach",
+        "sun_sail_4x4_diamond" to "$SAIL, diagonal",
+        "sun_sail_3x3_flat" to "$SAIL, Dach",
+        "sun_sail_3x3_diamond" to "$SAIL, diagonal",
+        "sun_sail_3x3_lean_to" to "$SAIL, Kröte, Schrägdach",
+        "viking_3x2_7" to "$VIKING, Gokstad, klein",
+        "viking_oseberg_large" to "$VIKING, groß, Schiffsgrab, Fund",
+        "viking_oseberg_small" to "$VIKING, Schiffsgrab, Fund",
         "geteld_4x2_5" to "Sachsenzelt, Angelsachsen, Saxon, ohne Seile, klein",
         "geteld_5x3" to "Sachsenzelt, Angelsachsen, Saxon, ohne Seile, groß",
         "norman_6x3" to "Normannen, Norman, Geteld, Keilzelt, ohne Seile",
-        "soldier_2_75x1_25" to "Soldat, Landsknecht, Heerlager, Keilzelt, Soldier, ohne Seile, klein",
-        "soldier_4x2_5" to "Soldat, Landsknecht, Heerlager, Keilzelt, Soldier, ohne Seile, groß",
-        "cone_3" to "Einmastzelt, Spitzzelt, Rundzelt, Cone, ohne Seile",
-        "cone_4" to "Einmastzelt, Spitzzelt, Rundzelt, Cone, ohne Seile",
-        "cone_5" to "Einmastzelt, Spitzzelt, Rundzelt, Cone, ohne Seile",
-        "pavilion_4" to "Ritter, Rundzelt, Pavillon, Glockenzelt, Einmaster, Knight, Round",
-        "pavilion_3x6" to "Ritter, Ovalzelt, Pavillon, Zweimaster, Knight",
-        "pavilion_4x8" to "Ritter, Ovalzelt, Pavillon, Zweimaster, Knight",
-        "pavilion_7x11" to "Ritter, Ovalzelt, Pavillon, Zweimaster, Knight, groß, Festzelt",
-        "knight_square_3" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Herold, quadratisch, Marktform",
-        "knight_square_4" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Herold, quadratisch, Marktform",
-        "knight_square_5" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Herold, quadratisch, Marktform",
-        "knight_square_6" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Herold, quadratisch, Marktform",
-        "trader_4x2_5" to "Händler, Marktstand, Verkaufszelt, Vordach, Porch, Sachsenzelt, Merchant, Marktform",
-        "knight_rect_4x6" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Markward, rechteckig, Marktform",
-        "knight_rect_5x8" to "Ritter, Pavillon, Viereckzelt, Knight, Square, Markward, rechteckig, Marktform",
-        "saxon_5x7" to "Geteld, Angelsachsen, Saxon, Jorvik, groß, Eingang, Marktform",
-        "trader_4x6" to "Händler, Marktstand, Verkaufszelt, Vordach, Porch, Sachsenzelt, Merchant, Marktform",
+        "soldier_2_75x1_25" to "$SOLDIER, klein",
+        "soldier_4x2_5" to "$SOLDIER, groß",
+        "cone_3" to CONE,
+        "cone_4" to CONE,
+        "cone_5" to CONE,
+        "pavilion_4" to ROUND,
+        "pavilion_3x6" to OVAL,
+        "pavilion_4x8" to OVAL,
+        "pavilion_7x11" to "$OVAL, groß, Festzelt",
+        "knight_square_3" to "$SQUARE, Herold, quadratisch, Marktform",
+        "knight_square_4" to "$SQUARE, Herold, quadratisch, Marktform",
+        "knight_square_5" to "$SQUARE, Herold, quadratisch, Marktform",
+        "knight_square_6" to "$SQUARE, Herold, quadratisch, Marktform",
+        "trader_4x2_5" to TRADER,
+        "knight_rect_4x6" to "$SQUARE, Markward, rechteckig, Marktform",
+        "knight_rect_5x8" to "$SQUARE, Markward, rechteckig, Marktform",
+        "saxon_5x7" to "$SAXON, Jorvik, groß, Eingang, Marktform",
+        "trader_4x6" to TRADER,
     )
 
 private const val NUMBER = """\d+(?:[.,]\d+)?"""
@@ -76,16 +88,18 @@ private const val SIZE_TOLERANCE = 0.11f
 /**
  * The [presets] that fit everything in [query], best match first: words of the name, search tag or former name (with one
  * typo if nothing fits exactly), a size in either order ("6x3"), one length ("4 m") or the ropes ("16 Seile", "no ropes").
+ * A query looks through all [presets]; without one, those of [category] are left.
  */
 internal fun searchPresets(
     presets: List<TentPreset>,
     names: Map<String, String>,
     query: String,
+    category: PresetCategory = PresetCategory.ALL,
 ): List<TentPreset> {
     var text = query.trim().lowercase()
-    if (text.isEmpty()) return presets
+    if (text.isEmpty()) return presets.filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
 
-    val sizes = SIZE.findAll(text).map { listOf(it.groupValues[1].meters(), it.groupValues[2].meters()).sorted() }.toList()
+    val sizes = SIZE.findAll(text).map { it.breadthAndLength() }.toList()
     text = SIZE.replace(text, " ")
     val ropes = ROPES.find(text)?.let { it.groupValues[1].toIntOrNull() ?: 0 }
     text = ROPES.replace(text, " ")
@@ -165,6 +179,9 @@ private fun differsOnce(
 
 private fun String.meters() = replace(',', '.').toFloat()
 
+/** The two numbers of a [SIZE] match, the smaller one first. */
+private fun MatchResult.breadthAndLength() = listOf(groupValues[1].meters(), groupValues[2].meters()).sorted()
+
 private fun near(
     a: Float,
     b: Float,
@@ -172,10 +189,7 @@ private fun near(
 
 /** Breadth and length without a porch, as the name says them; without a size in the name, those of the footprint. */
 private fun floorSize(preset: TentPreset): List<Float> =
-    (
-        SIZE.find(preset.name.lowercase())?.let { listOf(it.groupValues[1].meters(), it.groupValues[2].meters()) }
-            ?: listOf(preset.widthMeters, preset.heightMeters)
-    ).sorted()
+    SIZE.find(preset.name.lowercase())?.breadthAndLength() ?: listOf(preset.widthMeters, preset.heightMeters).sorted()
 
 /** Lower-case words with umlauts spelled out, so "Haendler" finds "Händler". "A-Frame" is one word. */
 private fun words(text: String): List<String> =

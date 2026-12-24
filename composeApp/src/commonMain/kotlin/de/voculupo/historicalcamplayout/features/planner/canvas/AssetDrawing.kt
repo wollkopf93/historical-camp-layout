@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.TentShapeType
 import de.voculupo.historicalcamplayout.Vec2
@@ -38,7 +39,7 @@ internal fun sailOutlines(
 
 /**
  * One tent or sail: safety buffer, art (tinted by warnings), selection ring and ropes.
- * A sail leaves no shadow on [otherSails] (world outlines).
+ * A sail leaves no shadow on the others in [sails], the [sailOutlines] of the plan.
  */
 internal fun DrawScope.drawAsset(
     asset: PlacedAsset,
@@ -50,7 +51,7 @@ internal fun DrawScope.drawAsset(
     origin: Offset,
     selectedRopeIndex: Int?,
     hiddenRopeIndices: Set<Int>,
-    otherSails: List<List<Vec2>> = emptyList(),
+    sails: Map<String, List<Vec2>>,
 ) {
     val tint =
         when {
@@ -78,11 +79,21 @@ internal fun DrawScope.drawAsset(
             heightMeters = asset.heightRange.maxMeters,
             tint = tint,
             edge = outlineColor,
-            noShadowOn = otherSails.map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
+            noShadowOn = sailsInShadow(asset, sails).map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
         )
         if (highlighted) drawSelectionRing(preset, center, pixelsPerMeter)
     }
     if (asset.showRopes) drawRopes(asset, pixelsPerMeter, origin, selectedRopeIndex, hiddenRopeIndices)
+}
+
+/** The other sails that the shadow of [asset] can reach; none when it is no sail itself. */
+private fun sailsInShadow(
+    asset: PlacedAsset,
+    sails: Map<String, List<Vec2>>,
+): List<List<Vec2>> {
+    val bounds = Polygons.boundsOf(sails[asset.id] ?: return emptyList())
+    val reach = asset.heightRange.maxMeters * SHADOW_PER_HEIGHT
+    return sails.filter { (id, sail) -> id != asset.id && Polygons.boxDistance(bounds, Polygons.boundsOf(sail)) <= reach }.values.toList()
 }
 
 private fun DrawScope.drawRopes(

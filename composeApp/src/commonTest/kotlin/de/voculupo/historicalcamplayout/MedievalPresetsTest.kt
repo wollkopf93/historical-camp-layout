@@ -57,8 +57,8 @@ class MedievalPresetsTest {
     fun ropesPointAwayFromTheTent() {
         presets.values.forEach { preset ->
             preset.ropeAnchors.filter { it.localX != 0f || it.localY != 0f }.forEach {
-                val a = (it.outwardAngleDeg ?: 0f) * 3.14159f / 180f
-                val out = it.localX * kotlin.math.cos(a) + it.localY * kotlin.math.sin(a)
+                val dir = GeometryEngine.rotatePoint(Vec2(1f, 0f), it.outwardAngleDeg ?: 0f)
+                val out = it.localX * dir.x + it.localY * dir.y
                 assertTrue(out > 0f, "${preset.id}: rope at ${it.localX}, ${it.localY} points inwards")
             }
         }
