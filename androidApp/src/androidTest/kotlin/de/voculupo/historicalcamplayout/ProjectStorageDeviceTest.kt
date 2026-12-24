@@ -146,13 +146,13 @@ class ProjectStorageDeviceTest {
         // The picker may hand back an existing, longer file; nothing of it may remain.
         file.writeText("x".repeat(100_000))
         var failed = false
-        pick(file) { storage.exportProjectFile(camp) { failed = true } }
+        pick(file) { storage.exportProjectFile("export.json", camp.toJson()) { failed = true } }
         assertFalse(failed)
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, pickerIntent?.action)
         assertEquals("application/json", pickerIntent?.type)
 
         val imported = mutableListOf<PlannerProject?>()
-        pick(file) { storage.importProjectFile { imported += it } }
+        pick(file) { storage.importProjectFile { imported += it?.let(::readCampFile)?.camps?.single() } }
         assertEquals(listOf(camp), imported)
         // Chat apps send JSON under other types, so the picker must offer every file.
         assertEquals("*/*", pickerIntent?.type)
@@ -161,8 +161,8 @@ class ProjectStorageDeviceTest {
     @Test
     fun importOfAnUnreadableFile_reportsNull() {
         val imported = mutableListOf<PlannerProject?>()
-        pick(File(dir, "photo.jpg").apply { writeText("not a project") }) { storage.importProjectFile { imported += it } }
-        pick(File(dir, "gone.json")) { storage.importProjectFile { imported += it } }
+        pick(File(dir, "photo.jpg").apply { writeText("not a project") }) { storage.importProjectFile { imported += it?.let(::readCampFile)?.camps?.single() } }
+        pick(File(dir, "gone.json")) { storage.importProjectFile { imported += it?.let(::readCampFile)?.camps?.single() } }
         assertEquals(listOf(null, null), imported)
     }
 
@@ -186,7 +186,7 @@ class ProjectStorageDeviceTest {
     fun failedExport_tellsTheUser_insteadOfCrashing() {
         val unwritable = File(dir, "missing-folder/export")
         var failures = 0
-        pick(unwritable) { storage.exportProjectFile(camp) { failures++ } }
+        pick(unwritable) { storage.exportProjectFile("export.json", camp.toJson()) { failures++ } }
         assertEquals(1, failures)
         val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         pick(unwritable) { storage.exportProjectPng(image) { failures++ } }
@@ -196,7 +196,7 @@ class ProjectStorageDeviceTest {
     @Test
     fun cancelledPicker_isNeitherAFailureNorAnImport() {
         var calls = 0
-        pick(null) { storage.exportProjectFile(camp) { calls++ } }
+        pick(null) { storage.exportProjectFile("export.json", camp.toJson()) { calls++ } }
         pick(null) { storage.importProjectFile { calls++ } }
         assertEquals(0, calls)
     }
@@ -208,7 +208,7 @@ class ProjectStorageDeviceTest {
         rule.scenario.onActivity { activity ->
             activity.setContent { }
         }
-        pick(file) { storage.exportProjectFile(camp) { } }
+        pick(file) { storage.exportProjectFile("export.json", camp.toJson()) { } }
         assertTrue(file.exists())
     }
 }

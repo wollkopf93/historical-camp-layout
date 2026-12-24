@@ -270,8 +270,15 @@ data class PlannerProject(
         )
 }
 
-/** Something went wrong with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
-enum class Notice { IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED, DELETE_FAILED }
+/** An import that waits for the user: these camps (names) and tent types (ids) are here with other content. */
+data class PendingImport(
+    val file: CampSetup,
+    val camps: List<String>,
+    val typeIds: List<String>,
+)
+
+/** Something happened with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
+enum class Notice { IMPORT_DONE, IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED, DELETE_FAILED }
 
 /** The app's screens, as keys for Navigation 3. The overview is always at the bottom, so Back leads there. */
 @Serializable
@@ -336,6 +343,7 @@ data class PlannerUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val notice: Notice? = null,
+    val pendingImport: PendingImport? = null,
     /** Plan labels: tent names on every tent, or numbered badges with the name only on the selection. */
     val showNames: Boolean = false,
     /** First-start screen; see [OnboardingHint]. */

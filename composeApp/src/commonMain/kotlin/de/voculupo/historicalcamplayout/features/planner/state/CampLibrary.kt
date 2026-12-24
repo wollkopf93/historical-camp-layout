@@ -1,13 +1,18 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
 import de.voculupo.historicalcamplayout.CampPlans
+import de.voculupo.historicalcamplayout.CampSetup
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.PendingImport
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.ProjectStorage
 import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
+import de.voculupo.historicalcamplayout.fileName
+import de.voculupo.historicalcamplayout.readCampFile
+import de.voculupo.historicalcamplayout.toJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
@@ -166,34 +171,82 @@ class CampLibrary internal constructor(
             notes = from.notes,
         )
 
-    fun exportFile() {
+    private fun openCampFile() = uiState.value.let { PlannerDomainOps.withCustomPresets(it.project, it.presets) }
+
+    fun exportFile() = storage.exportProjectFile(CAMP_FILE, openCampFile().toJson(), ::exportFailed)
+
+    fun shareFile() = openCampFile().let { storage.shareProjectFile("${it.fileName()}.json", it.toJson(), ::exportFailed) }
+
+    val canShare: Boolean get() = storage.canShare
+
+    /** Every camp and template and the user's tent types, in one file for another device. */
+    fun exportSetup() = storage.exportProjectFile(SETUP_FILE, setupFile(), ::exportFailed)
+
+    fun shareSetup() = storage.shareProjectFile(SETUP_FILE, setupFile(), ::exportFailed)
+
+    private fun setupFile(): String {
+        saveOpen()
         val state = uiState.value
-        storage.exportProjectFile(PlannerDomainOps.withCustomPresets(state.project, state.presets)) { uiState.tell(Notice.EXPORT_FAILED) }
+        return CampSetup(state.camps, state.presets.filter { it.userModified }).toJson()
     }
 
-    fun shareFile() {
-        val state = uiState.value
-        storage.shareProjectFile(PlannerDomainOps.withCustomPresets(state.project, state.presets)) { uiState.tell(Notice.EXPORT_FAILED) }
-    }
+    private fun exportFailed() = uiState.tell(Notice.EXPORT_FAILED)
 
-    /** Adds the camp in a file the user picks and opens it, with the tent types the file brings along. */
+    /** Adds what is in a file the user picks: one camp, which then opens, or a whole setup. */
     fun importFile() {
-        storage.importProjectFile { imported ->
-            if (imported == null) return@importProjectFile uiState.tell(Notice.IMPORT_FAILED)
+        storage.importProjectFile { text ->
+            val file = text?.let(::readCampFile) ?: return@importProjectFile uiState.tell(Notice.IMPORT_FAILED)
             saveOpen()
-            val (adopted, newTypes) = PlannerDomainOps.adoptCustomPresets(imported, uiState.value.presets) { newId("custom_") }
-            if (newTypes.isNotEmpty()) {
-                uiState.update { state -> state.copy(presets = (state.presets + newTypes).sortedBy { it.name }) }
-                saveInventory()
+            val result = uiState.value.let { CampImport(file, it.camps, it.presets) }
+            if (result.campConflicts.isEmpty() && result.typeConflicts.isEmpty()) {
+                finishImport(file, result)
+            } else {
+                uiState.update { it.copy(pendingImport = PendingImport(file, result.campConflicts, result.typeConflicts)) }
             }
-            val presets = uiState.value.presets.associateBy { it.id }
-            // A new id: the file may be an export of a camp that is still here.
-            val camp = PlannerDomainOps.sanitized(adopted, presets).copy(id = newId())
-            store(camp)
-            open(camp.id)
-            // Files from before the types were exported along.
-            if (adopted.assets.any { it.presetId !in presets }) uiState.tell(Notice.IMPORT_MISSING_TYPES)
         }
+    }
+
+    /** The user's answer to [PlannerUiState.pendingImport]; without [replace] both versions stay. */
+    fun resolveImport(
+        replace: Boolean,
+        copySuffix: String,
+    ) {
+        val file = uiState.value.pendingImport?.file ?: return
+        cancelImport()
+        saveOpen()
+        finishImport(file, uiState.value.let { CampImport(file, it.camps, it.presets, replace, copySuffix) })
+    }
+
+    fun cancelImport() = uiState.update { it.copy(pendingImport = null) }
+
+    private fun finishImport(
+        file: CampSetup,
+        result: CampImport,
+    ) {
+        val before = uiState.value
+        val newTypes = result.presets != before.presets
+        if (newTypes) {
+            uiState.update { it.copy(presets = result.presets.sortedBy { type -> type.name }) }
+            saveInventory()
+        }
+        // The open plan first, or saving it would undo its replacement.
+        result.camps.firstOrNull { it.id == before.project.id }?.let { if (newTypes || it != before.project) show(it) }
+        // A camp that was deleted here may come back from a file.
+        if (result.camps.any { it.id == lastDeletedId }) lastDeletedId = null
+        (result.camps - before.camps.toSet()).forEach(::store)
+        if (file.isSetup) {
+            showOverview()
+            if (uiState.value.notice == null) uiState.tell(Notice.IMPORT_DONE)
+        } else {
+            open(result.importedIds.single())
+        }
+        // Files from before the types were exported along.
+        if (result.missesTypes) uiState.tell(Notice.IMPORT_MISSING_TYPES)
+    }
+
+    private companion object {
+        const val CAMP_FILE = "historical_camp_project_exchange.json"
+        const val SETUP_FILE = "lagerplaner_setup.json"
     }
 }
 

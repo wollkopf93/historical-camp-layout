@@ -24,16 +24,29 @@ class InMemoryStorage : ProjectStorage {
         camps.remove(id)
     }
 
+    /** The text of the file exported last. */
+    var exported = ""
+
     override fun exportProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
-    ) = Unit
+    ) {
+        exported = text
+    }
+
+    /** The next import reads what [other] exported. */
+    fun importFrom(other: InMemoryStorage) {
+        importText = other.exported
+    }
+
+    var importText: String? = null
 
     /** What the next import "reads": a project, null for an unreadable file. Unset = the user cancels. */
     var importResult: Result<PlannerProject?>? = null
 
-    override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
-        importResult?.let { onImported(it.getOrNull()) }
+    override fun importProjectFile(onImported: (String?) -> Unit) {
+        importText?.let(onImported) ?: importResult?.let { onImported(it.getOrNull()?.toJson()) }
     }
 
     override fun saveInventory(presets: List<TentPreset>) = Unit

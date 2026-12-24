@@ -2,8 +2,11 @@
 
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /** Keys stored by [ProjectStorage.saveSeenHints]. */
 object OnboardingHint {
@@ -29,15 +32,16 @@ interface ProjectStorage {
 
     /** Lets the user pick a target. [onFailed] is called when writing fails, not when the user cancels. */
     fun exportProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
     )
 
     /**
-     * Lets the user pick a project file. [onImported] gets the project, or null when the file can't be read;
+     * Lets the user pick a project file. [onImported] gets its text, or null when the file can't be read;
      * it is not called when the user cancels. Android's picker answers later, so this is a callback.
      */
-    fun importProjectFile(onImported: (PlannerProject?) -> Unit)
+    fun importProjectFile(onImported: (String?) -> Unit)
 
     fun saveInventory(presets: List<TentPreset>)
 
@@ -63,7 +67,8 @@ interface ProjectStorage {
 
     /** Offers the project file to other apps; only where [canShare]. */
     fun shareProjectFile(
-        project: PlannerProject,
+        fileName: String,
+        text: String,
         onFailed: () -> Unit,
     ) = Unit
 
@@ -94,3 +99,26 @@ object PlannerJson {
 }
 
 fun PlannerProject.toJson(): String = PlannerJson.json.encodeToString(this)
+
+/** What an exported file holds: a whole setup, or one camp when it [isSetup] not. */
+@Serializable
+data class CampSetup(
+    /** Without a default, so it is always in the file: [readCampFile] tells the two kinds of files apart by it. */
+    val camps: List<PlannerProject>,
+    /** The user's own and edited tent types. */
+    val customPresets: List<TentPreset> = emptyList(),
+    @Transient val isSetup: Boolean = true,
+)
+
+fun CampSetup.toJson(): String = PlannerJson.json.encodeToString(this)
+
+/** Null when [text] is neither a setup nor a camp. */
+fun readCampFile(text: String): CampSetup? =
+    runCatching {
+        val file = PlannerJson.json.parseToJsonElement(text).jsonObject
+        if ("camps" in file) {
+            PlannerJson.json.decodeFromJsonElement<CampSetup>(file)
+        } else {
+            CampSetup(listOf(PlannerJson.json.decodeFromJsonElement<PlannerProject>(file)), isSetup = false)
+        }
+    }.getOrNull()

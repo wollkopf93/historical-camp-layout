@@ -114,11 +114,15 @@ import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_map
 import lagerplaner.composeapp.generated.resources.ic_more
 import lagerplaner.composeapp.generated.resources.ic_restart
+import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_template
 import lagerplaner.composeapp.generated.resources.ic_tent
+import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.no_tents_yet
+import lagerplaner.composeapp.generated.resources.setup_export
+import lagerplaner.composeapp.generated.resources.setup_share
 import lagerplaner.composeapp.generated.resources.template_open
 import lagerplaner.composeapp.generated.resources.template_save
 import lagerplaner.composeapp.generated.resources.templates
@@ -160,6 +164,10 @@ internal fun CampsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = viewModel::importFile) { Text(stringResource(Res.string.import_file)) }
+                                TextButton(onClick = viewModel::exportSetup) { Text(stringResource(Res.string.setup_export)) }
+                                if (viewModel.canShare) {
+                                    TextButton(onClick = viewModel::shareSetup) { Text(stringResource(Res.string.setup_share)) }
+                                }
                                 Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
                             }
                             Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -237,6 +245,14 @@ private fun PhoneCamps(
             )
             IconButton(onClick = viewModel::importFile) {
                 Icon(painterResource(Res.drawable.ic_download), stringResource(Res.string.import_file))
+            }
+            IconButton(onClick = viewModel::exportSetup) {
+                Icon(painterResource(Res.drawable.ic_upload), stringResource(Res.string.setup_export))
+            }
+            if (viewModel.canShare) {
+                IconButton(onClick = viewModel::shareSetup) {
+                    Icon(painterResource(Res.drawable.ic_share), stringResource(Res.string.setup_share))
+                }
             }
         }
         Surface(modifier = Modifier.padding(vertical = 10.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
