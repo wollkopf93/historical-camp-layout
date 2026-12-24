@@ -166,7 +166,7 @@
     <string name="preset_a_tent_3x4_frame">Wedge tent 3×4</string>
     <string name="preset_a_tent_4x5_pro">Wedge tent 4×5</string>
     <string name="preset_oval_6x4">Oval knight tent 4×6</string>
-    <string name="preset_round_4">Round knight tent 4 m, 12 ropes</string>
+    <string name="preset_round_4">Round knight tent 4 m</string>
     <string name="preset_round_3x3">Round knight tent 3 m</string>
     <string name="preset_round_5">Round knight tent 5 m</string>
     <string name="preset_sun_sail_6x6_flat">Sun sail 6×6 flat</string>
@@ -193,7 +193,7 @@
     <string name="preset_cone_3">Cone tent 3 m</string>
     <string name="preset_cone_4">Cone tent 4 m</string>
     <string name="preset_cone_5">Cone tent 5 m</string>
-    <string name="preset_pavilion_4">Round knight tent 4 m, 16 ropes</string>
+    <string name="preset_pavilion_4">Round knight tent 4 m, tall</string>
     <string name="preset_pavilion_3x6">Oval knight tent 3×6</string>
     <string name="preset_pavilion_4x8">Oval knight tent 4×8</string>
     <string name="preset_pavilion_7x11">Oval knight tent 7×11</string>

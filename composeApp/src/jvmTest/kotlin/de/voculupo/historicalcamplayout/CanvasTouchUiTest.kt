@@ -189,6 +189,48 @@ class CanvasTouchUiTest {
             assertEquals(emptySet(), vm.uiState.value.selectedAssetIds)
         }
 
+    /** The drag begins before it is clear that the tap is no double tap. */
+    @Test
+    fun tapAndDragRightAway_movesTheTent() =
+        runApp(setup = {
+            placePresetAt("round_4", Vec2(10f, 8f))
+            setSelection(emptySet())
+        }) { vm ->
+            val start = canvasPx(vm, Vec2(10f, 8f))
+            val ppm = vm.uiState.value.project.pixelsPerMeter
+            onNodeWithTag(PLANNER_CANVAS_TAG).performTouchInput {
+                down(start)
+                up()
+                advanceEventTime(120)
+                down(start)
+                (1..10).forEach { moveTo(start + Offset(3f * ppm * it / 10f, 0f)) }
+                up()
+            }
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+
+            assertEquals(Vec2(13f, 8f), vm.positions().values.single())
+            assertEquals(vm.positions().keys, vm.uiState.value.selectedAssetIds)
+            assertEquals(null, vm.uiState.value.selectedRopeIndex)
+        }
+
+    @Test
+    fun aGroup_isDraggedByAnyOfItsTents() =
+        runApp(setup = {
+            placePresetAt("round_4", Vec2(6f, 8f))
+            placePresetAt("round_4", Vec2(14f, 8f))
+            selectAll()
+            groupSelection()
+            val first =
+                uiState.value.project.assets
+                    .first()
+            setSelection(setOf(first.id))
+        }) { vm ->
+            val start = canvasPx(vm, Vec2(14f, 8f))
+            fingerDrag(listOf(start, start + Offset(0f, 2f * vm.uiState.value.project.pixelsPerMeter)))
+            assertEquals(listOf(Vec2(6f, 10f), Vec2(14f, 10f)), vm.positions().values.toList())
+        }
+
     /** The first finger lands on the selected tent and moves before the second one is down. */
     @Test
     fun pinchThatBeginsAsADrag_putsTheTentBack() =

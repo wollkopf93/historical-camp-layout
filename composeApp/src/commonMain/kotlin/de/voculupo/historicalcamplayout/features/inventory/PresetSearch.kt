@@ -82,8 +82,9 @@ internal fun searchPresets(
     names: Map<String, String>,
     query: String,
 ): List<TentPreset> {
-    var text = query.trim().lowercase()
-    if (text.isEmpty()) return presets
+    val whole = query.trim().lowercase()
+    if (whole.isEmpty()) return presets
+    var text = whole
 
     val sizes = SIZE.findAll(text).map { listOf(it.groupValues[1].meters(), it.groupValues[2].meters()).sorted() }.toList()
     text = SIZE.replace(text, " ")
@@ -97,6 +98,8 @@ internal fun searchPresets(
 
     val hits =
         presets.mapNotNull { preset ->
+            // What users call their own tents may look like a size: "Tent 2".
+            if (preset.userModified && whole in names[preset.id].orEmpty().lowercase()) return@mapNotNull Hit(preset, -1, typo = false)
             val floor = floorSize(preset)
             val fits =
                 (sizes.isEmpty() || sizes.any { near(it[0], floor[0]) && near(it[1], floor[1]) }) &&

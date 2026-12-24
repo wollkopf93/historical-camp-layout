@@ -64,14 +64,6 @@ internal fun PlannerCanvas(
     val groundLayer = rememberGraphicsLayer()
     val backdrop = remember(groundLayer) { Backdrop(groundLayer) }
     val visitorSide = state.project.visitorSide
-    val paths =
-        remember(
-            visitorSide,
-            state.project.assets,
-            state.project.blockZones,
-            state.project.parcel,
-            presetsById,
-        ) { campPaths(state.project, presetsById) }
     val scenerySeed = LocalScenerySeed.current ?: state.project.id
     val landmarks = remember(state.project.name) { landmarksFor(state.project.name) }
     val scenery =
@@ -79,6 +71,13 @@ internal fun PlannerCanvas(
             sceneryFor(scenerySeed, state.project.parcel, landmarks, visitorSide)
         }
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
+    // While a finger drags something the paths stay as they are: finding them for every step is too slow on phones.
+    val walked = remember { arrayOf(state.project) }
+    if (!view.pressed || walked[0].id != state.project.id) walked[0] = state.project
+    val paths =
+        walked[0].let { camp ->
+            remember(camp.visitorSide, camp.assets, camp.blockZones, camp.parcel, presetsById) { campPaths(camp, presetsById) }
+        }
     val density = LocalDensity.current
     val leftPx = with(density) { leftInset.toPx() }
     val rightPx = with(density) { rightInset.toPx() }

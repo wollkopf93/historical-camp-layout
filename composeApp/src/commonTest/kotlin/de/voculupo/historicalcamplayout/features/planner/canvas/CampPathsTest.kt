@@ -99,6 +99,34 @@ class CampPathsTest {
     }
 
     @Test
+    fun pathsLeadAroundClosedAreas_butUseLanes() {
+        fun zone(
+            kind: FreeAreaKind,
+            left: Float,
+            top: Float,
+            right: Float,
+            bottom: Float,
+        ) = BlockZone("$kind", listOf(Vec2(left, top), Vec2(right, top), Vec2(right, bottom), Vec2(left, bottom)), "", kind)
+
+        fun steps(vararg zones: BlockZone) =
+            campPaths(
+                PlannerProject(parcel = Parcel(40f, 20f), assets = listOf(tent("a", Vec2(4f, 10f), 90f)), blockZones = zones.toList()),
+                presets,
+            )
+        // One between the tent and the middle, one where the visitors would come in.
+        val tree = zone(FreeAreaKind.CUSTOM, 10f, 8f, 14f, 12f)
+        val arena = zone(FreeAreaKind.ARENA, 17f, 16f, 23f, 20f)
+        val around = steps(tree, arena)
+        assertTrue(steps().any { it.at.x in 11f..13f && it.at.y in 9f..11f }, "straight through without them")
+        assertTrue(around.none { it.at.x in 11f..13f && it.at.y in 9f..11f }, "not through the tree")
+        assertTrue(around.none { it.at.x in 18f..22f && it.at.y in 17f..20f }, "not through the arena")
+
+        fun onLane(at: Footfall) = at.at.x in 8f..18f && at.at.y in 11.8f..15f
+        val lane = zone(FreeAreaKind.LANE, 6f, 12f, 20f, 15f)
+        assertTrue(steps(lane).count(::onLane) > steps().count(::onLane) + 10, "along the lane")
+    }
+
+    @Test
     fun aHugeSite_staysQuick() {
         val assets = (0 until 60).map { tent("$it", Vec2(20f + it % 10 * 40f, 20f + it / 10 * 60f), it * 30f) }
         val steps = campPaths(PlannerProject(parcel = Parcel(500f, 500f), assets = assets), presets)

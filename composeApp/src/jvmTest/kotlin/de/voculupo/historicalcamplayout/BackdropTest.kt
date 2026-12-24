@@ -8,8 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.features.planner.canvas.Backdrop
 import kotlin.test.Test
@@ -42,5 +46,31 @@ class BackdropTest {
             assertEquals(1, drawnAfter(Triple("camp", 20f, Offset(500f, 90f))), "beyond the edge of the picture")
             assertEquals(1, drawnAfter(Triple("camp", 40f, Offset(500f, 90f))), "zoomed in")
             assertEquals(1, drawnAfter(Triple("other camp", 40f, Offset(500f, 90f))), "other surroundings")
+        }
+
+    /** A screen this wide needs more than the largest picture, so it gets a coarser one that still fills it. */
+    @Test
+    fun aVeryLargeScreen_keepsThePictureToo() =
+        runDesktopComposeUiTest(width = 3840, height = 1000) {
+            var origin by mutableStateOf(Offset(100f, 100f))
+            var drawn = 0
+            setContent {
+                val layer = rememberGraphicsLayer()
+                val backdrop = remember { Backdrop(layer) }
+                Canvas(Modifier.fillMaxSize()) {
+                    with(backdrop) {
+                        draw("camp", 20f, origin) { _, _ ->
+                            drawn++
+                            drawRect(Color.Red)
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            origin = Offset(200f, 60f)
+            waitForIdle()
+            assertEquals(1, drawn)
+            val pixels = onRoot().captureToImage().toPixelMap()
+            listOf(0 to 0, 3839 to 0, 0 to 999, 3839 to 999).forEach { (x, y) -> assertEquals(Color.Red, pixels[x, y], "$x, $y") }
         }
 }

@@ -72,6 +72,14 @@ class PresetSearchTest {
         names.forEach { (id, name) -> assertEquals(id, find(name).firstOrNull(), "\"$name\"") }
     }
 
+    /** A number in the name of an own tent is no length; another tent that happens to have it comes later. */
+    @Test
+    fun findsOwnTentsWithANumberInTheirName() {
+        val own = presets.first { it.id == "saxon_4x6" }.copy(id = "own", name = "Zelt 2", userModified = true)
+        val found = searchPresets(presets + own, names + ("own" to own.name), "zelt 2")
+        assertEquals("own", found.first().id)
+    }
+
     @Test
     fun onlyOwnTentsAreOther() = assertTrue(presets.none { PresetCategory.of(it) == PresetCategory.OTHER })
 }

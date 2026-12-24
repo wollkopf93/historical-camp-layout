@@ -31,10 +31,11 @@ internal class Backdrop(
         origin: Offset,
         content: DrawScope.(ppm: Float, origin: Offset) -> Unit,
     ) {
-        val picture = IntSize(ceil(size.width * ZOOM_STEP * MARGIN).toInt(), ceil(size.height * ZOOM_STEP * MARGIN).toInt())
-        // Larger ones do not fit into the memory of every graphics chip and would stay blank.
-        if (maxOf(picture.width, picture.height) > MAX_PICTURE_PX) return content(ppm, origin)
-        val stepPpm = ZOOM_STEP.pow(ceil(log2(ppm) / log2(ZOOM_STEP) - 0.001f))
+        val full = size * (ZOOM_STEP * MARGIN)
+        // Larger ones do not fit into the memory of every graphics chip and would stay blank; a very large screen gets a coarser one.
+        val detail = (MAX_PICTURE_PX / full.maxDimension).coerceAtMost(1f)
+        val picture = IntSize(ceil(full.width * detail).toInt(), ceil(full.height * detail).toInt())
+        val stepPpm = ZOOM_STEP.pow(ceil(log2(ppm) / log2(ZOOM_STEP) - 0.001f)) * detail
         val scale = ppm / stepPpm
         val corner = origin - drawnOrigin * scale
         val covers =
@@ -63,6 +64,6 @@ internal class Backdrop(
         /** Small steps, so that the picture is never shrunk enough to look soft. */
         const val ZOOM_STEP = 1.19f
         const val MARGIN = 1.2f
-        const val MAX_PICTURE_PX = 4096
+        const val MAX_PICTURE_PX = 4096f
     }
 }

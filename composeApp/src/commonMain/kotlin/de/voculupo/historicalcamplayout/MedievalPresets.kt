@@ -192,7 +192,7 @@ internal fun medievalTents(): List<TentPreset> =
         // One rope per side pole. The pegs stand at least 1.5 m from the wall, farther in wind.
         TentPreset(
             id = "pavilion_4",
-            name = "Ritterzelt rund 4 m, 16 Seile",
+            name = "Ritterzelt rund 4 m, hoch",
             shape = TentShapeType.CIRCLE,
             widthMeters = 4.0f,
             heightMeters = 4.0f,

@@ -1,8 +1,10 @@
 package de.voculupo.historicalcamplayout.features.planner.canvas
 
+import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
@@ -23,7 +25,7 @@ private const val MAX_CELLS = 6000f
 private const val MIN_CELL_METERS = 0.75f
 
 /**
- * Where the grass in the camp is worn: from every entry to the fires and the largest sun sail, around the tents.
+ * Where the grass in the camp is worn: from every entry to the fires and the largest sun sail, around tents and closed areas.
  * Visitors have a path in from the road as well.
  * Paths that lead the same way become one, which is wider the more tents use it.
  */
@@ -60,7 +62,7 @@ internal fun campPaths(
 /** As long as nobody has said otherwise, visitors come from below, as in a new auto setup. */
 internal val PlannerProject.visitorSide get() = autoSetup?.visitorSide ?: VisitorSide.BOTTOM
 
-/** Where visitors step onto the site, and where they leave the road for it: as near to the middle of their side as the tents allow. */
+/** Where visitors step onto the site, and where they leave the road for it: as near to the middle of their side as tents and closed areas allow. */
 private fun gateOf(
     project: PlannerProject,
     presetsById: Map<String, TentPreset>,
@@ -77,16 +79,23 @@ private fun gateOf(
         VisitorSide.BOTTOM -> Vec2(along, height - depth)
         VisitorSide.LEFT -> Vec2(depth, along)
     }
+    val closed = project.blockZones.filter(::isClosed).map { it.points }
     val length = if (side == VisitorSide.TOP || side == VisitorSide.BOTTOM) width else height
     val tents = project.assets.mapNotNull { a -> presetsById[a.presetId]?.takeUnless(GeometryEngine::isSunSailPreset)?.let { a to it } }
     val along =
         generateSequence(0.5f) { it + 0.5f }
             .takeWhile { it < length }
             .filter { along ->
-                listOf(0f, 1f, 2f).none { depth -> tents.any { (a, preset) -> GeometryEngine.isPointInAsset(at(along, depth), a, preset) } }
+                listOf(0f, 1f, 2f).map { at(along, it) }.none { p ->
+                    tents.any { (a, preset) -> GeometryEngine.isPointInAsset(p, a, preset) } ||
+                        closed.any { Polygons.pointInPolygon(p, it) }
+                }
             }.minByOrNull { abs(it - length / 2f) } ?: (length / 2f)
     return at(along, 0.4f) to at(along, -ROAD_DISTANCE)
 }
+
+/** Nobody walks through it: a tree, a neighbour, the arena. Fires are where the paths lead, lanes are there to walk on. */
+private fun isClosed(zone: BlockZone) = zone.kind != FreeAreaKind.FIRE && zone.kind != FreeAreaKind.LANE
 
 /** Where people sit together: every fire and the largest sun sail; without any of them the middle of the site. */
 private fun goalsOf(
@@ -138,7 +147,7 @@ private fun footfalls(
         }
     }
 
-/** A net of cells over the site; crossing a tent is hard work, following a path that is already there is easy. */
+/** A net of cells over the site; crossing a tent or a closed area is hard work, following a lane or a path that is already there is easy. */
 private class PathNet(
     project: PlannerProject,
     presetsById: Map<String, TentPreset>,
@@ -152,12 +161,22 @@ private class PathNet(
     init {
         val bodies =
             project.assets.mapNotNull { a ->
-                presetsById[a.presetId]?.takeUnless(GeometryEngine::isSunSailPreset)?.let { a to it }
+                presetsById[a.presetId]?.takeUnless(GeometryEngine::isSunSailPreset)?.let { GeometryEngine.assetWorldOutline(a, it) }
             }
-        effort.indices.forEach { i ->
-            val middle = middleOf(i)
-            // Not forbidden: a tent in the way of every path must not leave its neighbours without one.
-            if (bodies.any { (asset, preset) -> GeometryEngine.isPointInAsset(middle, asset, preset) }) effort[i] += 40f
+        project.blockZones.filter { it.kind == FreeAreaKind.LANE }.forEach { lane -> cellsIn(lane.points).forEach { effort[it] *= 0.4f } }
+        val closed = project.blockZones.filter(::isClosed).map { it.points }
+        // Not forbidden: a tent in the way of every path must not leave its neighbours without one.
+        (bodies + closed).flatMap(::cellsIn).toSet().forEach { effort[it] += 40f }
+    }
+
+    /** The cells with their middle in [outline]. */
+    private fun cellsIn(outline: List<Vec2>): List<Int> {
+        if (outline.isEmpty()) return emptyList()
+        val box = Polygons.boundsOf(outline)
+        val from = cellAt(Vec2(box.left, box.top))
+        val to = cellAt(Vec2(box.right, box.bottom))
+        return (from / columns..to / columns).flatMap { row ->
+            (from % columns..to % columns).map { row * columns + it }.filter { Polygons.pointInPolygon(middleOf(it), outline) }
         }
     }
 

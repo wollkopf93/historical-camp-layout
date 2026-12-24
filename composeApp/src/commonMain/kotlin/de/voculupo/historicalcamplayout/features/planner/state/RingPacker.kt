@@ -97,10 +97,12 @@ internal class RingPacker(
                 val limit = arc / 360f * PI.toFloat()
                 val closed = shape == RingShape.FULL_CIRCLE
                 var packing = smallest(limit, stretch, closed)
-                if (packing == null && cloth && !ropesStay) {
+                if (packing == null && cloth) {
                     // Walls that touch leave a rope no room, however wide the ring gets.
                     ropesStay = true
                     packing = smallest(limit, stretch, closed)
+                    // Another form may have room for them again.
+                    ropesStay = false
                 }
                 if (packing == null) continue
                 val box = footprint(packing)

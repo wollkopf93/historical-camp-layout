@@ -185,13 +185,13 @@ class CoreFlowsUiTest {
     @Test
     fun renameTent_inPropertiesPane_undoRevertsWholeName() =
         runApp(setup = { placePresetAt("round_4", Vec2(5f, 5f)) }) { vm, _ ->
-            onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m, 12 Seile")).performTextReplacement("Küche")
+            onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m")).performTextReplacement("Küche")
             waitForIdle()
             assertEquals("Küche", vm.assets().single().label)
 
             onNodeWithContentDescription(text(Res.string.undo)).performClick()
             waitForIdle()
-            assertEquals("Ritterzelt rund 4 m, 12 Seile", vm.assets().single().label)
+            assertEquals("Ritterzelt rund 4 m", vm.assets().single().label)
         }
 
     @Test

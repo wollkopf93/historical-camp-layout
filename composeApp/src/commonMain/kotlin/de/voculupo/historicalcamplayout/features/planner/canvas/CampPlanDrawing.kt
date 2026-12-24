@@ -81,6 +81,8 @@ internal fun DrawScope.drawCampPlan(
     scenery: Scenery? = null,
     paths: List<Footfall> = campPaths(project, presetsById),
     backdrop: Backdrop? = null,
+    /** On paper nobody can zoom in or tap, so there every tent has its name, even where it is crowded. */
+    everyName: Boolean = false,
 ) {
     val ppm = project.pixelsPerMeter
     val drawBackdrop: DrawScope.(Float, Offset) -> Unit = { groundPpm, groundOrigin ->
@@ -88,11 +90,11 @@ internal fun DrawScope.drawCampPlan(
         drawMeadowPatches(groundPpm, groundOrigin)
         drawMeadowDetails(groundPpm, groundOrigin)
         scenery?.let { drawScenery(it, groundPpm, groundOrigin) }
+        // Without the road there is nothing outside the site that a path could lead to.
+        drawCampPaths(if (scenery == null) paths.filter { project.parcel.contains(it.at) } else paths, groundPpm, groundOrigin)
     }
-    if (backdrop == null) drawBackdrop(ppm, origin) else with(backdrop) { draw(scenery, ppm, origin, drawBackdrop) }
+    if (backdrop == null) drawBackdrop(ppm, origin) else with(backdrop) { draw(scenery to paths, ppm, origin, drawBackdrop) }
     drawVignette()
-    // Without the road there is nothing outside the site that a path could lead to.
-    drawCampPaths(if (scenery == null) paths.filter { project.parcel.contains(it.at) } else paths, ppm, origin)
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
     if (scenery != null) drawPennants(project, origin)
@@ -123,7 +125,7 @@ internal fun DrawScope.drawCampPlan(
         drawEntryArrow(asset, preset, ppm, origin)
     }
     drawSeamPoles(SailJoins.poles(project.assets, presetsById), ppm) { it.toOffsetPx(ppm, origin) }
-    drawLabels(project, presetsById, presetNames, origin, showNames, selectedAssetIds, selectedGroupIds, planText)
+    drawLabels(project, presetsById, presetNames, origin, showNames, everyName, selectedAssetIds, selectedGroupIds, planText)
     drawParcelDimensionGuides(project, origin, planText)
 }
 
@@ -166,6 +168,7 @@ internal fun renderCampPng(
             origin = frame.parcel.topLeft,
             grassBrush = ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)),
             planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
+            everyName = true,
         )
     }
     return image
@@ -210,6 +213,7 @@ private fun DrawScope.drawLabels(
     presetNames: Map<String, String>,
     origin: Offset,
     showNames: Boolean,
+    everyName: Boolean,
     selectedAssetIds: Set<String>,
     selectedGroupIds: Set<String>,
     planText: PlanText,
@@ -244,6 +248,7 @@ private fun DrawScope.drawLabels(
                         taken,
                         (bodies - asset.id).values,
                         planText,
+                        always = highlighted || everyName,
                     )
                 } else {
                     null
@@ -277,7 +282,7 @@ private fun DrawScope.drawLabels(
 
 /**
  * Name and size on the tent when they fit on it; else the name alone, smaller, on it, below or above it,
- * so the plate does not hide a small tent. Null when that would be crowded; only the selection always has its name.
+ * so the plate does not hide a small tent. Null when that would be crowded, unless the name is wanted [always].
  */
 private fun DrawScope.namePlate(
     asset: PlacedAsset,
@@ -288,6 +293,7 @@ private fun DrawScope.namePlate(
     taken: List<Rect>,
     otherTents: Collection<Rect>,
     planText: PlanText,
+    always: Boolean,
 ): NamePlate? {
     val raw = assetDisplayLabel(asset, presetName).trim()
     if (raw.isEmpty()) return null
@@ -330,9 +336,8 @@ private fun DrawScope.namePlate(
     val free = spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } }
     if (selected) return free ?: centred
     // Beside its own tent a name must not lie on another one, which would then seem to be called that.
-    return free?.takeIf { plate ->
-        plate.rect.width <= body.width * MAX_PLATE_TO_TENT && (plate === centred || otherTents.none { it.overlaps(plate.rect) })
-    }
+    val clear = free?.takeIf { plate -> plate === centred || otherTents.none { it.overlaps(plate.rect) } }
+    return if (always) clear ?: centred else clear?.takeIf { it.rect.width <= body.width * MAX_PLATE_TO_TENT }
 }
 
 /** How much wider than its tent a name may be; beyond that the names say more about each other than about the tents. */

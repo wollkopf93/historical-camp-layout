@@ -176,7 +176,7 @@ class PlanToolsUiTest {
     @Test
     fun touchingThePlan_takesTheFocusFromTheNameField() =
         runApp(setup = { placePresetAt("round_4", Vec2(10f, 8f)) }) { vm ->
-            onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m, 12 Seile")).performClick()
+            onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m")).performClick()
             waitForIdle()
             tap(vm, Vec2(10f, 8f))
             onRoot().performKeyInput { pressKey(Key.Backspace) }
@@ -254,7 +254,7 @@ class PlanToolsUiTest {
             onNodeWithText(runBlocking { getString(Res.string.status_warning_one) }).performClick()
             waitForIdle()
             val text =
-                runBlocking { getString(Res.string.issue_collision, "Ritterzelt rund 4 m, 12 Seile", "Ritterzelt rund 4 m, 12 Seile") }
+                runBlocking { getString(Res.string.issue_collision, "Ritterzelt rund 4 m", "Ritterzelt rund 4 m") }
             onNodeWithText(text).performClick()
             waitForIdle()
             assertEquals(2, vm.uiState.value.selectedAssetIds.size)

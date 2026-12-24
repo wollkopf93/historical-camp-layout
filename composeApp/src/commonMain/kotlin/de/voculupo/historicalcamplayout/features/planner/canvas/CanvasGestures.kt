@@ -12,7 +12,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -40,6 +42,15 @@ internal class CanvasViewState(
 
     /** detectDragGestures starts after the touch slop; moves are measured from here so the tent stays under the finger. */
     var fingerDownPx by mutableStateOf<Offset?>(null)
+
+    /** Where and when the last tap ended. */
+    var lastTap: Pair<Offset, Long>? = null
+
+    /** The tap right before the finger that is down now; as it may become a double tap, it has not been acted on yet. */
+    var waitingTapPx: Offset? = null
+
+    /** A drag has acted on [waitingTapPx], so it must not count again. */
+    var tapDone = false
 
     /** A finger or mouse button is down. */
     var pressed by mutableStateOf(false)
@@ -117,7 +128,19 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
                     .position
                     .takeIf { event.type != PointerEventType.Exit }
         }
-        if (pressed.size == 1 && pressed[0].changedToDownIgnoreConsumed()) view.fingerDownPx = pressed[0].position
+        if (pressed.size == 1 && pressed[0].changedToDownIgnoreConsumed()) {
+            view.fingerDownPx = pressed[0].position
+            view.waitingTapPx =
+                view.lastTap?.takeIf { (_, time) -> pressed[0].uptimeMillis - time < viewConfiguration.doubleTapTimeoutMillis }?.first
+            view.tapDone = false
+        }
+        if (pressed.isEmpty() && event.changes.first().changedToUpIgnoreConsumed()) {
+            val up = event.changes.first()
+            val moved = view.fingerDownPx?.let { (up.position - it).getDistance() } ?: Float.MAX_VALUE
+            // The second tap of a double tap is done with and waits for nothing.
+            val isTap = !view.multiTouchActive && view.waitingTapPx == null && moved <= viewConfiguration.touchSlop
+            view.lastTap = if (isTap) up.position to up.uptimeMillis else null
+        }
         if (pressed.size < 2) {
             if (mode == TwoFingerMode.Rotate) viewModel.finishInteractionWithGridSnap()
             if (pressed.isEmpty()) view.multiTouchActive = false
@@ -227,7 +250,7 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
     suppressTap: () -> Boolean,
 ) = detectTapGestures(
     onTap = { tap ->
-        if (suppressTap()) return@detectTapGestures
+        if (suppressTap() || view.tapDone) return@detectTapGestures
         val state = current()
         val tapMeters = metersAt(tap, view, state)
         when (state.currentTool) {
@@ -249,16 +272,7 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
             }
 
             PlannerToolMode.Select -> {
-                val ropeIndex = tappedRope(tap, view, state)
-                if (ropeIndex != null) return@detectTapGestures viewModel.selectRopeIndex(ropeIndex)
-                // A zone counts only where no tent stands, but before the slop around the tents.
-                val zone = if (hitAssetAtMeters(tapMeters, state, 0f) == null) ZoneOps.zoneAt(state.project.blockZones, tapMeters) else null
-                val hit = if (zone == null) hitAssetAtMeters(tapMeters, state, touchAssetSlopPx()) else null
-                when {
-                    shiftPressed() -> viewModel.toggleSelection(hit?.id)
-                    zone != null -> viewModel.selectZone(zone.id)
-                    else -> viewModel.setSelection(setOfNotNull(hit?.id))
-                }
+                selectAt(tap, view, state, viewModel, shiftPressed())
             }
         }
     },
@@ -269,6 +283,27 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
         }
     },
 )
+
+/** What a tap at [tap] selects: a rope of the selected tent first, then a zone or a tent; nothing clears the selection. */
+private fun PointerInputScope.selectAt(
+    tap: Offset,
+    view: CanvasViewState,
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    shiftPressed: Boolean,
+) {
+    val ropeIndex = tappedRope(tap, view, state)
+    if (ropeIndex != null) return viewModel.selectRopeIndex(ropeIndex)
+    val tapMeters = metersAt(tap, view, state)
+    // A zone counts only where no tent stands, but before the slop around the tents.
+    val zone = if (hitAssetAtMeters(tapMeters, state, 0f) == null) ZoneOps.zoneAt(state.project.blockZones, tapMeters) else null
+    val hit = if (zone == null) hitAssetAtMeters(tapMeters, state, touchAssetSlopPx()) else null
+    when {
+        shiftPressed -> viewModel.toggleSelection(hit?.id)
+        zone != null -> viewModel.selectZone(zone.id)
+        else -> viewModel.setSelection(setOfNotNull(hit?.id))
+    }
+}
 
 /** How close to a rope counts. The same at every zoom: growing with it, the ropes would claim the whole screen. */
 private const val ROPE_HANDLE_REACH_DP = 24f
@@ -329,7 +364,13 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
         onDragStart = { slopPosition ->
             val start = view.fingerDownPx ?: slopPosition
             lastDragPx = start
-            view.drag = if (view.multiTouchActive) null else dragAt(start, view, current(), shiftPressed())
+            // Tapped and dragged right away: the tap selects now, not after the time for a double tap.
+            view.waitingTapPx?.takeIf { !view.multiTouchActive && current().currentTool == PlannerToolMode.Select }?.let { tap ->
+                view.tapDone = true
+                selectAt(tap, view, current(), viewModel, shiftPressed())
+            }
+            // Not the composed state, which does not know of a selection made just now.
+            view.drag = if (view.multiTouchActive) null else dragAt(start, view, viewModel.uiState.value, shiftPressed())
             // What is still pending is a step of its own, so taking back this drag takes back nothing else.
             if (view.drag?.edits == true) viewModel.commitHistory()
             view.stretch = if (view.drag == PlanDrag.Stretch) metersAt(start, view, current()).let { it to it } else null
@@ -434,17 +475,23 @@ private fun PointerInputScope.dragAt(
     }
     val hit = exactHit ?: hitAssetAtMeters(startMeters, state, grabSlopPx(state))
     return when {
-        hit?.id in state.selectedAssetIds -> PlanDrag.Assets
+        hit != null && hit in heldAssets(state) -> PlanDrag.Assets
         shiftPressed -> PlanDrag.Stretch
         else -> PlanDrag.Map
     }
+}
+
+/** The selected tents and the rest of their groups, which look selected and move along. */
+private fun heldAssets(state: PlannerUiState): List<PlacedAsset> {
+    val groups = state.selectedAssets.mapNotNull { it.groupId }.toSet()
+    return state.project.assets.filter { it.id in state.selectedAssetIds || it.groupId in groups }
 }
 
 /** Around a selected tent that is small on the screen, so that a finger still gets hold of it; none around a big one. */
 private fun PointerInputScope.grabSlopPx(state: PlannerUiState): Float {
     val presetsById = state.presets.associateBy { it.id }
     val smallest =
-        state.selectedAssets
+        heldAssets(state)
             .mapNotNull { asset -> presetsById[asset.presetId] }
             .minOfOrNull { minOf(it.widthMeters, it.heightMeters) } ?: return 0f
     return (24f * density - smallest * state.project.pixelsPerMeter / 2f).coerceAtLeast(0f)

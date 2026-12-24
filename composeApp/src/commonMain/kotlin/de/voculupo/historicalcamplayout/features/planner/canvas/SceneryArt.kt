@@ -561,7 +561,11 @@ internal fun DrawScope.drawCampPaths(
     // One shape per layer: where paths meet, they become one instead of adding up.
     listOf(1.5f to 0.16f, 1.15f to 0.26f, 0.72f to 0.38f).forEachIndexed { layer, (share, alpha) ->
         val ground = Path()
-        steps.forEach { step -> ground.addOval(Rect(step.at.toOffsetPx(ppm, origin), step.radius * share * ppm)) }
+        steps.forEach { step ->
+            val at = step.at.toOffsetPx(ppm, origin)
+            val r = step.radius * share * ppm
+            if (isOnScreen(at, r)) ground.addOval(Rect(at, r))
+        }
         drawPath(ground, if (layer == 2) EARTH_LIGHT else EARTH, alpha)
     }
     if (ppm < 14f) return

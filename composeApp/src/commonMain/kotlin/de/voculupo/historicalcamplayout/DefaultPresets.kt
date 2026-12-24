@@ -48,6 +48,46 @@ internal fun saxonOutline(
     return outline.distinct() // a porch as wide as the ridge starts at the same corner
 }
 
+private fun formerPorchRopes(
+    side: Float,
+    porchX: Float,
+    porchY: Float,
+    length: Float,
+    porchLength: Float,
+) = listOf(
+    RopeAnchor(-side, 0f, length, 180f),
+    RopeAnchor(side, 0f, length, 0f),
+    RopeAnchor(porchX, porchY, porchLength, -45f),
+    RopeAnchor(-porchX, porchY, porchLength, 225f),
+)
+
+private fun formerRoundRopes(
+    radius: Float,
+    length: Float,
+) = listOf(
+    RopeAnchor(0f, -radius, length, -90f),
+    RopeAnchor(radius, 0f, length, 0f),
+    RopeAnchor(0f, radius, length, 90f),
+    RopeAnchor(-radius, 0f, length, 180f),
+)
+
+/** The ropes of built-in tents before they got those of real ones: tents in older camps still have these. */
+internal val formerRopeAnchors: Map<String, List<RopeAnchor>> =
+    mapOf(
+        "saxon_3x5" to formerPorchRopes(side = 1.5f, porchX = 0.75f, porchY = -2.7f, length = 2.5f, porchLength = 1.8f),
+        "saxon_4x6" to formerPorchRopes(side = 1.5f, porchX = 1f, porchY = -3.5f, length = 3f, porchLength = 2f),
+        "oval_6x4" to
+            listOf(
+                RopeAnchor(-3f, 0f, 1.5f, 180f),
+                RopeAnchor(3f, 0f, 1.5f, 0f),
+                RopeAnchor(0f, -2f, 1.5f, -90f),
+                RopeAnchor(0f, 2f, 1.5f, 90f),
+            ),
+        "round_4" to formerRoundRopes(radius = 2f, length = 1.5f),
+        "round_3x3" to formerRoundRopes(radius = 1.5f, length = 1.3f),
+        "round_5" to formerRoundRopes(radius = 2.5f, length = 1.8f),
+    )
+
 fun defaultPresets(): List<TentPreset> =
     listOf(
         // ==========================================
@@ -248,7 +288,7 @@ fun defaultPresets(): List<TentPreset> =
         ),
         TentPreset(
             id = "round_4",
-            name = "Ritterzelt rund 4 m, 12 Seile",
+            name = "Ritterzelt rund 4 m",
             shape = TentShapeType.CIRCLE,
             widthMeters = 4f,
             heightMeters = 4f,

@@ -12,6 +12,7 @@ import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.formerRopeAnchors
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -56,13 +57,17 @@ internal object PlannerDomainOps {
     ): PlannerProject {
         val oldRopes = defaultRopes(old)
         val newRopes = defaultRopes(new)
+        val formerRopes = formerRopeAnchors[old.id]?.let { defaultRopes(old.copy(ropeAnchors = it)) }
+
+        // Untouched tents of older camps still have the ropes their type had then.
+        fun follows(ropes: List<AssetRope>) = ropes == oldRopes || (newRopes != oldRopes && ropes == formerRopes)
         return project.copy(
             assets =
                 project.assets.map { a ->
                     if (a.presetId != old.id) return@map a
                     val margin = a.safetyMarginMeters
                     a.copy(
-                        ropes = if (a.ropes == oldRopes) newRopes else a.ropes,
+                        ropes = if (follows(a.ropes)) newRopes else a.ropes,
                         safetyMarginMeters = if (margin == old.defaultSafetyMarginMeters) new.defaultSafetyMarginMeters else margin,
                     )
                 },

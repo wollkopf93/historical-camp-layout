@@ -166,7 +166,7 @@
     <string name="preset_a_tent_3x4_frame">Keilzelt 3×4</string>
     <string name="preset_a_tent_4x5_pro">Keilzelt 4×5</string>
     <string name="preset_oval_6x4">Ritterzelt oval 4×6</string>
-    <string name="preset_round_4">Ritterzelt rund 4 m, 12 Seile</string>
+    <string name="preset_round_4">Ritterzelt rund 4 m</string>
     <string name="preset_round_3x3">Ritterzelt rund 3 m</string>
     <string name="preset_round_5">Ritterzelt rund 5 m</string>
     <string name="preset_sun_sail_6x6_flat">Sonnensegel 6×6 flach</string>
@@ -193,7 +193,7 @@
     <string name="preset_cone_3">Kegelzelt 3 m</string>
     <string name="preset_cone_4">Kegelzelt 4 m</string>
     <string name="preset_cone_5">Kegelzelt 5 m</string>
-    <string name="preset_pavilion_4">Ritterzelt rund 4 m, 16 Seile</string>
+    <string name="preset_pavilion_4">Ritterzelt rund 4 m, hoch</string>
     <string name="preset_pavilion_3x6">Ritterzelt oval 3×6</string>
     <string name="preset_pavilion_4x8">Ritterzelt oval 4×8</string>
     <string name="preset_pavilion_7x11">Ritterzelt oval 7×11</string>

@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout
 
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import java.io.IOException
 import kotlin.test.Test
@@ -40,6 +41,20 @@ class EditingAndFilesTest {
         vm.placePresetAt("custom_x", Vec2(5f, 5f))
         vm.camps.exportFile()
         return storage.exported
+    }
+
+    @Test
+    fun editingATypeReachesTentsOfOlderCamps_withTheRopesOfThatTime() {
+        val type = PlannerViewModel(InMemoryStorage()).preset("round_4")
+        val former = PlannerDomainOps.defaultRopes(type.copy(ropeAnchors = formerRopeAnchors.getValue("round_4")))
+        val tent = PlacedAsset("old", "round_4", position = Vec2(5f, 5f), heightRange = HeightRange(0f, 2f), ropes = former)
+        val camp = PlannerProject(assets = listOf(tent, tent.copy(id = "tuned", ropes = former.drop(1))))
+        val longer = type.copy(ropeAnchors = type.ropeAnchors.map { it.copy(lengthMeters = 3f) })
+
+        val after = PlannerDomainOps.withEditedType(camp, type, longer).assets
+        assertEquals(PlannerDomainOps.defaultRopes(longer), after[0].ropes)
+        assertEquals(former.drop(1), after[1].ropes, "the user's own")
+        assertEquals(camp, PlannerDomainOps.withEditedType(camp, type, type.copy(name = "Mine")), "a new name changes no ropes")
     }
 
     @Test
