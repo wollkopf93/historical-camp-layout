@@ -26,7 +26,20 @@ private val SAFETY_BUFFER = Color(0x24FFFFFF)
 /** Polygon presets without points of their own are drawn as a 4 m square. */
 private val FALLBACK_POLYGON = listOf(Vec2(-2f, -2f), Vec2(2f, -2f), Vec2(2f, 2f), Vec2(-2f, 2f))
 
-/** One tent or sail: safety buffer, art (tinted by warnings), selection ring and ropes. */
+/** Outlines of the sun sails on the plan by asset id. */
+internal fun sailOutlines(
+    assets: List<PlacedAsset>,
+    presetsById: Map<String, TentPreset>,
+): Map<String, List<Vec2>> =
+    assets
+        .mapNotNull { a ->
+            presetsById[a.presetId]?.takeIf(GeometryEngine::isSunSailPreset)?.let { a.id to GeometryEngine.assetWorldOutline(a, it) }
+        }.toMap()
+
+/**
+ * One tent or sail: safety buffer, art (tinted by warnings), selection ring and ropes.
+ * A sail leaves no shadow on [otherSails] (world outlines).
+ */
 internal fun DrawScope.drawAsset(
     asset: PlacedAsset,
     preset: TentPreset,
@@ -37,6 +50,7 @@ internal fun DrawScope.drawAsset(
     origin: Offset,
     selectedRopeIndex: Int?,
     hiddenRopeIndices: Set<Int>,
+    otherSails: List<List<Vec2>> = emptyList(),
 ) {
     val tint =
         when {
@@ -64,6 +78,7 @@ internal fun DrawScope.drawAsset(
             heightMeters = asset.heightRange.maxMeters,
             tint = tint,
             edge = outlineColor,
+            noShadowOn = otherSails.map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
         )
         if (highlighted) drawSelectionRing(preset, center, pixelsPerMeter)
     }

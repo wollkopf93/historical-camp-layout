@@ -24,7 +24,7 @@ class AppKeyboardUiTest {
             vm.placePresetAt("round_4", Vec2(5f, 5f))
             setContent { App(viewModel = vm) }
 
-            val labelField = onNode(hasSetTextAction() and hasText("Rundzelt 4m"))
+            val labelField = onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m, 12 Seile"))
             labelField.performClick()
             labelField.performKeyInput {
                 pressKey(Key.MoveHome) // caret to start, so forward-Delete removes "R"
@@ -35,7 +35,7 @@ class AppKeyboardUiTest {
 
             val assets = vm.uiState.value.project.assets
             assertEquals(1, assets.size, "tent must survive Delete/Escape typed in the label field")
-            assertEquals("undzelt 4m", assets.single().label, "Delete should have removed one character")
+            assertEquals("itterzelt rund 4 m, 12 Seile", assets.single().label, "Delete should have removed one character")
         }
 
     @Test

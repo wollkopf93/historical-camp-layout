@@ -102,7 +102,12 @@ class PlannerViewModelScenarioTest {
         val storage = InMemoryStorage()
         val vm = PlannerViewModel(storage)
         vm.placePresetAt("round_4", Vec2(5f, 5f))
-        repeat(4) { vm.removeRopeFromSelected() }
+        repeat(
+            vm
+                .assets()
+                .single()
+                .ropes.size,
+        ) { vm.removeRopeFromSelected() }
         vm.saveProject()
 
         val reloaded = PlannerViewModel(storage).assets().single()

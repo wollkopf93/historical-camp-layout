@@ -37,12 +37,12 @@ internal class JvmProjectStorage(
         onFailed: () -> Unit,
     ) {
         // A cancelled dialog means "don't export", not "write to a default location".
-        val target = chooseSaveFile(title = Res.string.export_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
+        val target = chooseFile(FileDialog.SAVE, title = Res.string.export_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
         runCatching { SafeFiles.write(target, PlannerJson.json.encodeToString(project)) }.onFailure { onFailed() }
     }
 
     override fun importProjectFile(onImported: (PlannerProject?) -> Unit) {
-        val file = chooseOpenFile(title = Res.string.import_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
+        val file = chooseFile(FileDialog.LOAD, title = Res.string.import_file, defaultName = PROJECT_EXCHANGE_FILE) ?: return
         // Import must not move the user's chosen file aside, so it doesn't go through SafeFiles.read.
         onImported(runCatching { PlannerJson.json.decodeFromString<PlannerProject>(file.readText()) }.getOrNull())
     }
@@ -69,31 +69,19 @@ internal class JvmProjectStorage(
         image: ImageBitmap,
         onFailed: () -> Unit,
     ) {
-        val target = chooseSaveFile(title = Res.string.export_png, defaultName = PNG_FILE) ?: return
+        val target = chooseFile(FileDialog.SAVE, title = Res.string.export_png, defaultName = PNG_FILE) ?: return
         runCatching { check(ImageIO.write(image.toAwtImage(), "png", target)) }.onFailure { onFailed() }
     }
 }
 
-private fun chooseSaveFile(
+/** [mode] is [FileDialog.SAVE] or [FileDialog.LOAD]; null when the user cancels. */
+private fun chooseFile(
+    mode: Int,
     title: StringResource,
     defaultName: String,
 ): File? {
     val dialog =
-        FileDialog(null as Frame?, runBlocking { getString(title) }, FileDialog.SAVE).apply {
-            directory = File(System.getProperty("user.home"), "Lagerplaner").absolutePath
-            file = defaultName
-            isVisible = true
-        }
-    val chosen = dialog.file ?: return null
-    return File(dialog.directory ?: "", chosen)
-}
-
-private fun chooseOpenFile(
-    title: StringResource,
-    defaultName: String,
-): File? {
-    val dialog =
-        FileDialog(null as Frame?, runBlocking { getString(title) }, FileDialog.LOAD).apply {
+        FileDialog(null as Frame?, runBlocking { getString(title) }, mode).apply {
             directory = File(System.getProperty("user.home"), "Lagerplaner").absolutePath
             file = defaultName
             isVisible = true

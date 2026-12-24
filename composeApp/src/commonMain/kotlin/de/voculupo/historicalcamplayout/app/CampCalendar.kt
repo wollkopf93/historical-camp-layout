@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +82,9 @@ import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 private val BarHeight = 28.dp
+
+/** A month touches at most this many weeks. */
+private const val MAX_WEEKS = 6
 
 /** Drafts are dashed everywhere, settled camps are filled. */
 internal fun Modifier.dashedBorder(color: Color): Modifier =
@@ -166,7 +170,7 @@ internal fun CampCalendar(
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
-                // Months differ in height, so the content below glides instead of jumping.
+                // All months are as high as six weeks. One with even more camps makes the content below glide, not jump.
                 HorizontalPager(pager, modifier = Modifier.animateContentSize(), verticalAlignment = Alignment.Top) { page ->
                     val shownMonth = firstMonth.plus(page, DateTimeUnit.MONTH)
                     MonthPage(camps, shownMonth, today, onOpen, minWeekHeight = if (listMonth) 60.dp else 92.dp)
@@ -211,11 +215,19 @@ private fun MonthPage(
                 )
             }
         }
-        CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
+        // Shorter months spread their weeks, so nothing below moves when the month turns.
+        Column(
+            modifier = Modifier.heightIn(min = minWeekHeight * MAX_WEEKS + DividerDefaults.Thickness * (MAX_WEEKS + 1)),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Week(week, firstOfMonth.month.ordinal + 1, today, onOpen, minHeight = minWeekHeight)
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Week(week, firstOfMonth.month.ordinal + 1, today, onOpen, minHeight = minWeekHeight)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

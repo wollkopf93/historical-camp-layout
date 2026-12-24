@@ -59,13 +59,15 @@ class CampStoreTest {
     }
 
     @Test
-    fun tentTypesKeepTheirOrder_andRemovedOnesAreGone() {
+    fun tentTypesKeepTheirOrder_andUnreadableOnesStay() {
         assertNull(restart().loadTentTypes())
         val types = defaultPresets().reversed()
         restart().saveTentTypes(types)
         assertEquals(types, restart().loadTentTypes())
-        restart().saveTentTypes(types.take(2))
-        assertEquals(types.take(2), restart().loadTentTypes())
+        // Sorted anew, and one is missing because this version could not read it.
+        restart().saveTentTypes(types.drop(1).reversed())
+        assertEquals(types.toSet(), restart().loadTentTypes()?.toSet())
+        assertEquals(types.drop(1).reversed(), restart().loadTentTypes()?.minus(types.first()))
     }
 
     @Test

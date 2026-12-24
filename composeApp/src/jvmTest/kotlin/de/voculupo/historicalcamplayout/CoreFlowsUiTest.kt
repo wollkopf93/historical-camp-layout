@@ -94,7 +94,7 @@ class CoreFlowsUiTest {
     @Test
     fun dragPresetFromInventory_placesTentWhereDropped() =
         runApp { vm, _ ->
-            val source = onAllNodesWithText("Sachsenzelt 2x4").onFirst()
+            val source = onAllNodesWithText("Sachsenzelt 2×4 mit Vordach").onFirst()
             val sourceBounds = source.fetchSemanticsNode().boundsInRoot
             val canvasBounds = onNodeWithTag(PLANNER_CANVAS_TAG).fetchSemanticsNode().boundsInRoot
             val dropRoot = canvasBounds.topLeft + canvasPx(vm, Vec2(6f, 6f))
@@ -117,7 +117,7 @@ class CoreFlowsUiTest {
     @Test
     fun clickPresetThenClickPlan_placesTentThere() =
         runApp { vm, _ ->
-            onAllNodesWithText("Sachsenzelt 2x4").onFirst().performMouseInput { click() }
+            onAllNodesWithText("Sachsenzelt 2×4 mit Vordach").onFirst().performMouseInput { click() }
             settle()
             onNodeWithTag(PLANNER_CANVAS_TAG).performMouseInput { click(canvasPx(vm, Vec2(8f, 6f))) }
             settle()
@@ -185,13 +185,13 @@ class CoreFlowsUiTest {
     @Test
     fun renameTent_inPropertiesPane_undoRevertsWholeName() =
         runApp(setup = { placePresetAt("round_4", Vec2(5f, 5f)) }) { vm, _ ->
-            onNode(hasSetTextAction() and hasText("Rundzelt 4m")).performTextReplacement("Küche")
+            onNode(hasSetTextAction() and hasText("Ritterzelt rund 4 m, 12 Seile")).performTextReplacement("Küche")
             waitForIdle()
             assertEquals("Küche", vm.assets().single().label)
 
             onNodeWithContentDescription(text(Res.string.undo)).performClick()
             waitForIdle()
-            assertEquals("Rundzelt 4m", vm.assets().single().label)
+            assertEquals("Ritterzelt rund 4 m, 12 Seile", vm.assets().single().label)
         }
 
     @Test

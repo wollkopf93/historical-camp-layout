@@ -118,6 +118,13 @@ class CampSession internal constructor(
         commitHistory()
     }
 
+    /** Changes the plan and all its undo steps: undo would otherwise take back the tents but not their edited type. */
+    internal fun changeWithHistory(transform: PlannerProject.() -> PlannerProject) {
+        commitHistory()
+        updateProjectLive(transform)
+        history.changeAll(transform)
+    }
+
     internal fun updateProjectLive(transform: PlannerProject.() -> PlannerProject) {
         val current = state.value.project
         val next = current.transform()

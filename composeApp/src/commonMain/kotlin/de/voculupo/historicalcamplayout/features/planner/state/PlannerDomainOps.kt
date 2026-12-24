@@ -48,6 +48,27 @@ internal object PlannerDomainOps {
             )
         }
 
+    /** Tents in [project] still on the defaults of [old] follow the type to [new]; ones the user tuned keep their own values. */
+    fun withEditedType(
+        project: PlannerProject,
+        old: TentPreset,
+        new: TentPreset,
+    ): PlannerProject {
+        val oldRopes = defaultRopes(old)
+        val newRopes = defaultRopes(new)
+        return project.copy(
+            assets =
+                project.assets.map { a ->
+                    if (a.presetId != old.id) return@map a
+                    val margin = a.safetyMarginMeters
+                    a.copy(
+                        ropes = if (a.ropes == oldRopes) newRopes else a.ropes,
+                        safetyMarginMeters = if (margin == old.defaultSafetyMarginMeters) new.defaultSafetyMarginMeters else margin,
+                    )
+                },
+        )
+    }
+
     /** [project] as it goes into an exported file: with the user's own and edited tent types it uses. */
     fun withCustomPresets(
         project: PlannerProject,
@@ -104,7 +125,7 @@ internal object PlannerDomainOps {
         val outline = GeometryEngine.localOutlinePoints(preset)
         val edgeSpots =
             outline.zip(outline.drop(1) + outline.first()).flatMap { (a, b) ->
-                listOf(0f, 0.25f, 0.5f, 0.75f).map { t -> Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+                (0 until 8).map { i -> Vec2(a.x + (b.x - a.x) * i / 8f, a.y + (b.y - a.y) * i / 8f) }
             }
         val spot =
             GeometryEngine.anchorSlotsForPreset(preset).firstOrNull { room(it) > SAME_ANCHOR_METERS }

@@ -9,11 +9,49 @@ import org.jetbrains.compose.resources.stringResource
 // The German names in defaultPresets() are the stored data; the preset_<id> strings translate them for display.
 private val builtInNames: Map<String, String> = defaultPresets().associate { it.id to it.name }
 
+/** What built-in presets used to be called: saved camps carry these names as labels, and the search still finds them. */
+internal val formerPresetNames: Map<String, String> =
+    mapOf(
+        "saxon_2x4" to "Sachsenzelt 2x4",
+        "saxon_3x5" to "Sachsenzelt 3x5",
+        "saxon_4x6" to "Sachsenzelt 4x6",
+        "saxon_2x4_closed" to "Sachsenzelt 2x4 (Geschlossen)",
+        "saxon_3x5_closed" to "Sachsenzelt 3x5 (Geschlossen)",
+        "saxon_4x6_closed" to "Sachsenzelt 4x6 (Geschlossen)",
+        "saxon_niord_6" to "Sachsenzelt Niord 6m",
+        "a_tent_2x3_basic" to "Keilzelt 2x3 (Minimal)",
+        "a_tent_2_5x3_full" to "Keilzelt 2.5x3 (Sturm-Setup)",
+        "a_tent_3x4_frame" to "Keilzelt 3x4 (Holzgestell)",
+        "a_tent_4x5_pro" to "Keilzelt 4x5 (V-Abspannung)",
+        "oval_6x4" to "Speichenrad 6x4",
+        "round_4" to "Rundzelt 4m",
+        "round_3x3" to "Rundzelt 3x3",
+        "round_5" to "Rundzelt 5m",
+        "sun_sail_6x6_flat" to "Sonnensegel 6x6 (Flach/Dach)",
+        "sun_sail_6x6_diamond" to "Sonnensegel 6x6 (Diagonal/Raute)",
+        "sun_sail_6x2_flat" to "Sonnensegel 6x2 (Flach aufgebaut)",
+        "sun_sail_6x2_folded" to "Sonnensegel 6x2 (als 4x2, Seiten geklappt)",
+        "sun_sail_5x5_flat" to "Sonnensegel 5x5 (Flach/Dach)",
+        "sun_sail_5x5_diamond" to "Sonnensegel 5x5 (Diagonal/Raute)",
+        "sun_sail_5x3_flat" to "Sonnensegel 5x3 (Flach/Dach)",
+        "sun_sail_4x6" to "Sonnensegel 4x6",
+        "sun_sail_4x4_flat" to "Sonnensegel 4x4 (Flach/Dach)",
+        "sun_sail_4x4_diamond" to "Sonnensegel 4x4 (Diagonal/Raute)",
+        "sun_sail_3x3_flat" to "Sonnensegel 3x3 (Flach/Dach)",
+        "sun_sail_3x3_diamond" to "Sonnensegel 3x3 (Diagonal/Raute)",
+        "sun_sail_3x3_lean_to" to "Sonnensegel 3x3 (Schrägdach/Kröte)",
+    )
+
+private fun isBuiltInName(
+    presetId: String,
+    name: String,
+) = name == builtInNames[presetId] || name == formerPresetNames[presetId]
+
 /** Name to show for [preset]: built-in presets follow the app language, user-edited ones keep their own name. */
 @Composable
 fun presetDisplayName(preset: TentPreset): String {
     val res = Res.allStringResources["preset_${preset.id}"]
-    return if (res != null && preset.name == builtInNames[preset.id]) stringResource(res) else preset.name
+    return if (res != null && isBuiltInName(preset.id, preset.name)) stringResource(res) else preset.name
 }
 
 /** Preset id to display name, for drawing code that can't read resources itself. */
@@ -24,7 +62,7 @@ fun rememberPresetNames(presets: List<TentPreset>): Map<String, String> {
 }
 
 /** True when [asset] still carries its preset's built-in name, which placing a tent stores as its label. */
-fun hasDefaultLabel(asset: PlacedAsset): Boolean = asset.label.isBlank() || asset.label.trim() == builtInNames[asset.presetId]
+fun hasDefaultLabel(asset: PlacedAsset): Boolean = asset.label.isBlank() || isBuiltInName(asset.presetId, asset.label.trim())
 
 /** Label to show for [asset]: a name the user typed, else the preset's [presetName] in the app language. */
 fun assetDisplayLabel(

@@ -62,6 +62,7 @@ import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawAsset
+import de.voculupo.historicalcamplayout.features.planner.canvas.sailOutlines
 import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
 import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import kotlinx.datetime.LocalDate
@@ -646,9 +647,21 @@ internal fun PlanPreview(
         val site = Size(camp.parcel.widthMeters * ppm, camp.parcel.heightMeters * ppm)
         val origin = Offset((size.width - site.width) / 2, (size.height - site.height) / 2)
         drawRect(Color(0xCCF4EBD0), origin, site, style = Stroke(1.dp.toPx()))
+        val sails = sailOutlines(camp.assets, presetsById)
         camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach
-            drawAsset(asset.copy(showRopes = showRopes && asset.showRopes), preset, ppm, false, false, false, origin, null, emptySet())
+            drawAsset(
+                asset.copy(showRopes = showRopes && asset.showRopes),
+                preset,
+                ppm,
+                highlighted = false,
+                warning = false,
+                hardCollision = false,
+                origin,
+                selectedRopeIndex = null,
+                hiddenRopeIndices = emptySet(),
+                otherSails = if (asset.id in sails) (sails - asset.id).values.toList() else emptyList(),
+            )
         }
     }
 }

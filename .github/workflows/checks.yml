@@ -28,9 +28,9 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      # --continue: a lint finding must not hide a failing test.
-      - name: Run ktlint, detekt and the tests
-        run: ./gradlew :composeApp:ktlintCheck :composeApp:detekt :composeApp:jvmTest --continue
+      # --continue: a lint finding must not hide a failing test. The Android app is built here so a break shows before a release.
+      - name: Run ktlint, detekt and the tests, build the Android app
+        run: ./gradlew :composeApp:ktlintCheck :composeApp:detekt :composeApp:jvmTest :androidApp:assembleDebug --continue
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

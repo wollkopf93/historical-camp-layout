@@ -178,11 +178,7 @@ internal fun rememberAutoSetupState(
     // Saveable so rotating the device keeps the half-done setup.
     val request =
         rememberSaveable(
-            stateSaver =
-                Saver(
-                    save = { PlannerJson.json.encodeToString(it) },
-                    restore = { PlannerJson.json.decodeFromString<AutoSetupRequest>(it) },
-                ),
+            stateSaver = jsonSaver<AutoSetupRequest>(),
         ) {
             val new = AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, shape = RingShape.U_SHAPE)
             mutableStateOf((project.autoSetup ?: new).copy(spacing = project.spacing))
@@ -250,3 +246,10 @@ private suspend fun draftInBackground(
         var n = 0
         AutoLayout.generate(req, presetsById, userZones, kept, checkActive = { ensureActive() }) { "$it${n++}" }
     }
+
+/** Keeps a half-done edit when the device is rotated. */
+internal inline fun <reified T : Any> jsonSaver() =
+    Saver<T, String>(
+        save = { PlannerJson.json.encodeToString(it) },
+        restore = { PlannerJson.json.decodeFromString<T>(it) },
+    )

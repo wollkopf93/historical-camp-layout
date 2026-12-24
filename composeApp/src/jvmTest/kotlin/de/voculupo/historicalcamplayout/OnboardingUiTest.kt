@@ -146,7 +146,7 @@ class OnboardingUiTest {
             setContent { App(viewModel = vm) }
             onNodeWithText("Auto setup camp").performClick()
             onNodeWithText("All tent types").performScrollTo().performClick()
-            onAllNodesWithText("Saxon tent 4x6").onLast().performScrollTo()
+            onAllNodesWithText("Saxon tent 4×6 with porch").onLast().performScrollTo()
             onNodeWithText("Done").performClick()
             onNodeWithText("Which tents are coming?").assertIsDisplayed()
         }

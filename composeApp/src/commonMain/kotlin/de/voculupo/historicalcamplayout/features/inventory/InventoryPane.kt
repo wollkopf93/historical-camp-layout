@@ -1,9 +1,9 @@
 ﻿package de.voculupo.historicalcamplayout.features.inventory
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,12 +55,14 @@ import de.voculupo.historicalcamplayout.TentShapeType
 import de.voculupo.historicalcamplayout.app.AnimatedValue
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.getPlatform
+import de.voculupo.historicalcamplayout.isMarketTent
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_to_plan
 import lagerplaner.composeapp.generated.resources.cat_all
+import lagerplaner.composeapp.generated.resources.cat_cone
+import lagerplaner.composeapp.generated.resources.cat_knight
 import lagerplaner.composeapp.generated.resources.cat_other
-import lagerplaner.composeapp.generated.resources.cat_round
 import lagerplaner.composeapp.generated.resources.cat_saxon
 import lagerplaner.composeapp.generated.resources.cat_sun_sail
 import lagerplaner.composeapp.generated.resources.cat_wedge
@@ -67,6 +70,8 @@ import lagerplaner.composeapp.generated.resources.drag_hint
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_search
 import lagerplaner.composeapp.generated.resources.inventory
+import lagerplaner.composeapp.generated.resources.market_tent
+import lagerplaner.composeapp.generated.resources.no_preset_found
 import lagerplaner.composeapp.generated.resources.recently_used
 import lagerplaner.composeapp.generated.resources.search_preset
 import lagerplaner.composeapp.generated.resources.tip_desktop
@@ -80,8 +85,9 @@ internal enum class PresetCategory(
 ) {
     ALL(Res.string.cat_all),
     SAXON(Res.string.cat_saxon),
-    ROUND(Res.string.cat_round),
     WEDGE(Res.string.cat_wedge),
+    CONE(Res.string.cat_cone),
+    KNIGHT(Res.string.cat_knight),
     SUN_SAIL(Res.string.cat_sun_sail),
     OTHER(Res.string.cat_other),
     ;
@@ -91,9 +97,10 @@ internal enum class PresetCategory(
             val lower = preset.name.lowercase()
             return when {
                 "sonnensegel" in lower -> SUN_SAIL
-                "sachsen" in lower -> SAXON
-                "rund" in lower -> ROUND
-                "keil" in lower || preset.shape == TentShapeType.A_FRAME -> WEDGE
+                listOf("sachsen", "geteld", "normannen", "soldaten", "händler").any { it in lower } -> SAXON
+                "kegel" in lower -> CONE
+                listOf("ritter", "rund", "oval", "pavillon").any { it in lower } -> KNIGHT
+                "keil" in lower || "wikinger" in lower || preset.shape == TentShapeType.A_FRAME -> WEDGE
                 else -> OTHER
             }
         }
@@ -123,12 +130,10 @@ internal fun InventoryPane(
     val presetNames = rememberPresetNames(state.presets)
     val visiblePresets =
         remember(state.presets, presetNames, presetFilter, category) {
-            val query = presetFilter.trim().lowercase()
-            state.presets.filter { preset ->
-                val matchesQuery =
-                    query.isEmpty() ||
-                        listOf(preset.name, presetNames.getValue(preset.id), preset.id, preset.shape.name).any { query in it.lowercase() }
-                matchesQuery && (category == PresetCategory.ALL || PresetCategory.of(preset) == category)
+            if (presetFilter.isBlank()) {
+                state.presets.filter { category == PresetCategory.ALL || PresetCategory.of(it) == category }
+            } else {
+                searchPresets(state.presets, presetNames, presetFilter)
             }
         }
     val recentPresets =
@@ -165,13 +170,9 @@ internal fun InventoryPane(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PresetCategory.entries.forEach { c ->
-                    FilterChip(
-                        selected = c == category,
-                        onClick = { category = c },
-                        label = { Text(stringResource(c.label)) },
-                        shape = CircleShape,
-                    )
+                CategoryChips(PresetCategory.entries, category, presetFilter) {
+                    category = it
+                    presetFilter = ""
                 }
             }
             AnimatedValue(recentPresets.takeIf { it.isNotEmpty() && presetFilter.isBlank() && category == PresetCategory.ALL }) { recent ->
@@ -193,6 +194,7 @@ internal fun InventoryPane(
                     }
                 }
             }
+            if (visiblePresets.isEmpty() && presetFilter.isNotBlank()) NoPresetFound()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 visiblePresets.forEach { preset ->
                     val name = presetNames.getValue(preset.id)
@@ -213,6 +215,30 @@ internal fun InventoryPane(
             Spacer(Modifier.height(4.dp))
         }
     }
+}
+
+/** Category filter. A search looks through all tents, so meanwhile [PresetCategory.ALL] is lit; picking one ends the search. */
+@Composable
+internal fun CategoryChips(
+    categories: List<PresetCategory>,
+    selected: PresetCategory,
+    query: String,
+    onSelect: (PresetCategory) -> Unit,
+) {
+    val shown = if (query.isBlank()) selected else PresetCategory.ALL
+    categories.forEach { c ->
+        FilterChip(selected = c == shown, onClick = { onSelect(c) }, label = { Text(stringResource(c.label)) }, shape = CircleShape)
+    }
+}
+
+@Composable
+internal fun NoPresetFound() {
+    Text(
+        stringResource(Res.string.no_preset_found),
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 /** One tent type: tap selects it for placing, a drag carries it onto the plan (positions in root coordinates). */
@@ -237,7 +263,7 @@ private fun PresetRow(
                 .fillMaxWidth()
                 .onGloballyPositioned { rowRootOrigin = it.positionInRoot() }
                 .clip(MaterialTheme.shapes.small)
-                .pointerInput(preset.id) { detectTapGestures { onSelect() } }
+                .clickable(role = Role.Button, onClick = onSelect)
                 .pointerInput(preset.id) {
                     detectPresetDrag(
                         longPress = longPressDrag,
@@ -265,8 +291,10 @@ private fun PresetRow(
             PresetPreviewIcon(preset = preset)
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val (breadth, length) = listOf(preset.widthMeters, preset.heightMeters).sorted()
                 Text(
-                    "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
+                    "${"%.1f".format(breadth)} × ${"%.1f".format(length)} m" +
+                        if (isMarketTent(preset)) ", ${stringResource(Res.string.market_tent)}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

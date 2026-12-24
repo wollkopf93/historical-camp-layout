@@ -556,7 +556,7 @@ class AutoLayoutTest {
     fun optimizerPullsTentsTowardADraggedSail() {
         val req =
             AutoSetupRequest(
-                Parcel(30f, 20f),
+                Parcel(34f, 24f),
                 mixedTents,
                 listOf("sun_sail_6x6_flat"),
                 VisitorSide.BOTTOM,
