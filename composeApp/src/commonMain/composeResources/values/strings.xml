@@ -364,7 +364,7 @@
     <string name="zone_name_placeholder">z. B. Baum, Weg, Nachbar</string>
     <string name="zone_edit_hint">Auf dem Plan ziehen zum Verschieben, an den Ecken für die Größe.</string>
     <string name="zone_move_hint">Auf dem Plan ziehen zum Verschieben.</string>
-    <string name="rope_drag_hint">Am einfachsten auf dem Plan: Hering oder Befestigung eines Seils ziehen.</string>
+    <string name="rope_drag_hint">Am einfachsten auf dem Plan: Seil antippen, dann Hering oder Befestigung ziehen.</string>
     <string name="rope_n_of">Seil %1$d von %2$d</string>
     <string name="rope_previous">Voriges Seil</string>
     <string name="rope_next">Nächstes Seil</string>

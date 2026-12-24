@@ -11,3 +11,5 @@ ktlint = disabled
 # The panes call the one PlannerViewModel directly instead of threading ~50 callbacks through every layout.
 # UI tests drive the real App with a test storage, so nothing needs a view-model-free composable.
 ktlint_compose_vm-forwarding-check = disabled
+# Lets the screenshot tests pin the random surroundings of a camp.
+compose_allowed_composition_locals = LocalScenerySeed

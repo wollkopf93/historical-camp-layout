@@ -76,6 +76,12 @@ class CampSession internal constructor(
         publishUndoFlags()
     }
 
+    /** Drops pending live edits, as if they had never been made. The zoom stays. */
+    internal fun cancelLiveEdit() {
+        val committed = history.lastCommitted ?: return
+        updateProjectLive { committed.copy(pixelsPerMeter = pixelsPerMeter) }
+    }
+
     private fun restoreFromHistory(snapshot: PlannerProject) {
         state.update {
             it.copy(

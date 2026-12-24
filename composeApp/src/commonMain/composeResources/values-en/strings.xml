@@ -364,7 +364,7 @@
     <string name="zone_name_placeholder">e.g. tree, path, neighbour</string>
     <string name="zone_edit_hint">Drag it on the plan to move it, drag a corner to resize it.</string>
     <string name="zone_move_hint">Drag it on the plan to move it.</string>
-    <string name="rope_drag_hint">Easiest on the plan: drag the peg or the attachment of a rope.</string>
+    <string name="rope_drag_hint">Easiest on the plan: tap a rope, then drag its peg or attachment.</string>
     <string name="rope_n_of">Rope %1$d of %2$d</string>
     <string name="rope_previous">Previous rope</string>
     <string name="rope_next">Next rope</string>

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -60,6 +61,23 @@ internal fun PlannerCanvas(
     val presetNames = rememberPresetNames(state.presets)
     val grassBrush = remember { ShaderBrush(ImageShader(grassTexture(), TileMode.Repeated, TileMode.Repeated)) }
     val planText = rememberPlanText()
+    val groundLayer = rememberGraphicsLayer()
+    val backdrop = remember(groundLayer) { Backdrop(groundLayer) }
+    val visitorSide = state.project.visitorSide
+    val paths =
+        remember(
+            visitorSide,
+            state.project.assets,
+            state.project.blockZones,
+            state.project.parcel,
+            presetsById,
+        ) { campPaths(state.project, presetsById) }
+    val scenerySeed = LocalScenerySeed.current ?: state.project.id
+    val landmarks = remember(state.project.name) { landmarksFor(state.project.name) }
+    val scenery =
+        remember(scenerySeed, state.project.parcel, landmarks, visitorSide) {
+            sceneryFor(scenerySeed, state.project.parcel, landmarks, visitorSide)
+        }
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
     val density = LocalDensity.current
     val leftPx = with(density) { leftInset.toPx() }
@@ -154,6 +172,9 @@ internal fun PlannerCanvas(
                 hardCollisionAssetIds = state.hardCollisionAssetIds,
                 warningAssetIds = state.warningAssetIds,
                 showNames = state.showNames,
+                scenery = scenery,
+                paths = paths,
+                backdrop = backdrop,
             )
             val ppm = state.project.pixelsPerMeter
             state.selectedZone?.let { drawZoneSelection(it, ppm, origin) }

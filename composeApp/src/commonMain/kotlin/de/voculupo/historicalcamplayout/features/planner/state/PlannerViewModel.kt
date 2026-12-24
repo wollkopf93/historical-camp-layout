@@ -722,6 +722,12 @@ class PlannerViewModel(
     /** Ends a live edit; called when a slider is released. */
     fun commitHistory() = session.commitHistory()
 
+    /** Takes back a drag that turned out to be a zoom; the selection stays. */
+    fun cancelLiveEdit() {
+        clearDragHints()
+        session.cancelLiveEdit()
+    }
+
     // --- Edit plumbing, see [CampSession]
 
     private fun mutateProject(

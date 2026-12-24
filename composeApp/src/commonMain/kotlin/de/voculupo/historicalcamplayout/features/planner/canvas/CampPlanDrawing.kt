@@ -34,6 +34,7 @@ import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.SailJoins
@@ -76,11 +77,25 @@ internal fun DrawScope.drawCampPlan(
     hardCollisionAssetIds: Set<String> = emptySet(),
     warningAssetIds: Set<String> = emptySet(),
     showNames: Boolean = true,
+    /** What is around the site on the screen; not in exports, where it could be taken for real. */
+    scenery: Scenery? = null,
+    paths: List<Footfall> = campPaths(project, presetsById),
+    backdrop: Backdrop? = null,
 ) {
     val ppm = project.pixelsPerMeter
-    drawGround(grassBrush, ppm, origin)
+    val drawBackdrop: DrawScope.(Float, Offset) -> Unit = { groundPpm, groundOrigin ->
+        drawGround(grassBrush, groundPpm, groundOrigin)
+        drawMeadowPatches(groundPpm, groundOrigin)
+        drawMeadowDetails(groundPpm, groundOrigin)
+        scenery?.let { drawScenery(it, groundPpm, groundOrigin) }
+    }
+    if (backdrop == null) drawBackdrop(ppm, origin) else with(backdrop) { draw(scenery, ppm, origin, drawBackdrop) }
+    drawVignette()
+    // Without the road there is nothing outside the site that a path could lead to.
+    drawCampPaths(if (scenery == null) paths.filter { project.parcel.contains(it.at) } else paths, ppm, origin)
     drawGrid(project, origin)
     drawParcelBounds(project, origin)
+    if (scenery != null) drawPennants(project, origin)
     project.blockZones.forEach { drawBlockZone(it, ppm, origin, planText) }
     val selectedGroupIds =
         project.assets
@@ -199,18 +214,48 @@ private fun DrawScope.drawLabels(
 ) {
     val ppm = project.pixelsPerMeter
     val plates = mutableListOf<NamePlate>()
+    val badges = mutableListOf<Rect>()
+
+    fun bodyOf(
+        asset: PlacedAsset,
+        preset: TentPreset,
+    ): Rect {
+        val box = GeometryEngine.assetBodyAabb(asset, preset)
+        return Rect(origin.x + box.left * ppm, origin.y + box.top * ppm, origin.x + box.right * ppm, origin.y + box.bottom * ppm)
+    }
+    val bodies = project.assets.mapNotNull { asset -> presetsById[asset.presetId]?.let { asset.id to bodyOf(asset, it) } }.toMap()
     project.assets
         .mapIndexedNotNull { i, asset -> presetsById[asset.presetId]?.let { Triple(i + 1, asset, it) } }
         .sortedByDescending { (_, asset, _) -> asset.id in selectedAssetIds || asset.groupId in selectedGroupIds }
         .forEach { (number, asset, preset) ->
-            val box = GeometryEngine.assetBodyAabb(asset, preset)
-            val body = Rect(origin.x + box.left * ppm, origin.y + box.top * ppm, origin.x + box.right * ppm, origin.y + box.bottom * ppm)
+            val body = bodies.getValue(asset.id)
             val highlighted = asset.id in selectedAssetIds || (asset.groupId != null && asset.groupId in selectedGroupIds)
-            if (showNames || highlighted) {
-                namePlate(asset, preset, presetNames.getValue(preset.id), body, highlighted, plates.map { it.rect }, planText)
-                    ?.let { plates += it }
+            val taken = plates.map { it.rect } + badges
+            val plate =
+                if (showNames || highlighted) {
+                    namePlate(
+                        asset,
+                        preset,
+                        presetNames.getValue(preset.id),
+                        body,
+                        highlighted,
+                        taken,
+                        (bodies - asset.id).values,
+                        planText,
+                    )
+                } else {
+                    null
+                }
+            if (plate != null) {
+                plates += plate
             } else {
-                drawNumberBadge(number, GeometryEngine.metersToOffset(asset.position, ppm) + origin, body.minDimension, planText)
+                // Zoomed out there is no room for the name; the number is short enough, or else the tent speaks for itself.
+                val center = GeometryEngine.metersToOffset(asset.position, ppm) + origin
+                val badge = Rect(center, badgeRadius(body.minDimension))
+                if (taken.none { it.overlaps(badge) }) {
+                    drawNumberBadge(number, center, body.minDimension, planText)
+                    badges += badge
+                }
             }
         }
     plates.asReversed().forEach { plate ->
@@ -230,7 +275,7 @@ private fun DrawScope.drawLabels(
 
 /**
  * Name and size on the tent when they fit on it; else the name alone, smaller, on it, below or above it,
- * so the plate does not hide a small tent.
+ * so the plate does not hide a small tent. Null when that would be crowded; only the selection always has its name.
  */
 private fun DrawScope.namePlate(
     asset: PlacedAsset,
@@ -239,6 +284,7 @@ private fun DrawScope.namePlate(
     body: Rect,
     selected: Boolean,
     taken: List<Rect>,
+    otherTents: Collection<Rect>,
     planText: PlanText,
 ): NamePlate? {
     val raw = assetDisplayLabel(asset, presetName).trim()
@@ -279,8 +325,20 @@ private fun DrawScope.namePlate(
             plate(small, pad) { Offset(body.center.x - it.width / 2f, body.bottom + gap) },
             plate(small, pad) { Offset(body.center.x - it.width / 2f, body.top - gap - it.height) },
         )
-    return spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } } ?: centred
+    val free = spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } }
+    if (selected) return free ?: centred
+    // Beside its own tent a name must not lie on another one, which would then seem to be called that.
+    return free?.takeIf { plate ->
+        plate.rect.width <= body.width * MAX_PLATE_TO_TENT && (plate === centred || otherTents.none { it.overlaps(plate.rect) })
+    }
 }
+
+/** How much wider than its tent a name may be; beyond that the names say more about each other than about the tents. */
+private const val MAX_PLATE_TO_TENT = 2.5f
+
+private fun Parcel.contains(p: Vec2) = p.x in 0f..widthMeters && p.y in 0f..heightMeters
+
+private fun DrawScope.badgeRadius(tentPx: Float) = (tentPx * 0.4f).coerceIn(6.dp.toPx(), 12.dp.toPx())
 
 /** Numbered round badge for a tent while the plan shows numbers instead of names; shrinks on small tents. */
 private fun DrawScope.drawNumberBadge(
@@ -290,7 +348,7 @@ private fun DrawScope.drawNumberBadge(
     planText: PlanText,
 ) {
     val full = 12.dp.toPx()
-    val radius = (tentPx * 0.4f).coerceIn(6.dp.toPx(), full)
+    val radius = badgeRadius(tentPx)
     drawCircle(BADGE_FILL, radius = radius, center = center)
     drawCircle(BADGE_RING, radius = radius, center = center, style = Stroke(1.5.dp.toPx() * radius / full))
     val layout =
@@ -382,11 +440,11 @@ private fun DrawScope.drawParcelBounds(
     drawRect(color = Color(0x55000000), topLeft = origin + Offset(1f, 1.5f), size = Size(w, h), style = Stroke(width = 2f))
     drawRect(color = PARCEL_STRING, topLeft = origin, size = Size(w, h), style = Stroke(width = 2f))
     listOf(origin, origin + Offset(w, 0f), origin + Offset(0f, h), origin + Offset(w, h)).forEach {
-        drawCircle(STAKE, radius = 4f, center = it)
+        drawCircle(STAKE, radius = (project.pixelsPerMeter * 0.12f).coerceIn(2f, 4f), center = it)
     }
 }
 
-/** Grass that moves and zooms with the plan, darker towards the screen edges. */
+/** Grass that moves and zooms with the plan. */
 private fun DrawScope.drawGround(
     brush: Brush,
     pixelsPerMeter: Float,
@@ -400,6 +458,10 @@ private fun DrawScope.drawGround(
             drawRect(brush, size = Size((size.width + tile * 2) / k, (size.height + tile * 2) / k))
         }
     }
+}
+
+/** Darker towards the screen edges. */
+private fun DrawScope.drawVignette() =
     drawRect(
         Brush.radialGradient(
             0.5f to Color.Transparent,
@@ -408,7 +470,6 @@ private fun DrawScope.drawGround(
             radius = maxOf(size.width, size.height) * 0.75f,
         ),
     )
-}
 
 private fun DrawScope.drawBlockZone(
     zone: BlockZone,

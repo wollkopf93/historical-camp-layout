@@ -83,18 +83,19 @@ internal fun pickRopeHandleHit(
         .filter { (it.pointPx - pointer).getDistance() <= grabRadiusPx }
         .minWithOrNull(compareBy<RopeHandleHit> { it.part != RopeDragPart.Stake }.thenBy { (it.pointPx - pointer).getDistance() })
 
-/** Index of the rope of [asset] whose line passes within [radiusPx] of [tapPx]. */
+/** Index of the visible rope of [asset] whose line passes within [radiusPx] of [tapPx]. */
 internal fun pickRopeByLineHit(
     asset: PlacedAsset,
     tapPx: Offset,
     pixelsPerMeter: Float,
     parcelOriginPx: Offset,
     radiusPx: Float,
+    hiddenRopeIndices: Set<Int> = emptySet(),
 ): Int? {
     val (index, distance) =
         GeometryEngine
-            .ropeSegments(asset)
-            .mapIndexed { index, seg ->
+            .visibleRopeSegments(asset, hiddenRopeIndices)
+            .map { (index, seg) ->
                 val start = seg.start.toOffsetPx(pixelsPerMeter, parcelOriginPx)
                 val end = seg.end.toOffsetPx(pixelsPerMeter, parcelOriginPx)
                 index to distanceToSegmentPx(tapPx, start, end)

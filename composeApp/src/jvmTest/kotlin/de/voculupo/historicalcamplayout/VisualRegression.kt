@@ -17,6 +17,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.features.planner.canvas.LocalScenerySeed
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlinx.datetime.LocalDate
 import org.junit.AfterClass
@@ -187,7 +188,7 @@ abstract class VisualRegression {
     ) {
         vm.setDarkTheme(dark)
         setContent {
-            CompositionLocalProvider(LocalDensity provides Density(if (phone) 2f else 1f)) {
+            CompositionLocalProvider(LocalDensity provides Density(if (phone) 2f else 1f), LocalScenerySeed provides name) {
                 App(viewModel = vm, today = TODAY, isAndroid = phone, overlay = overlay)
             }
         }

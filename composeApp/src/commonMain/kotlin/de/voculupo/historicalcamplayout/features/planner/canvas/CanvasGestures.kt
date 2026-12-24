@@ -32,8 +32,11 @@ internal class CanvasViewState(
     var pinchZoomPpm by mutableStateOf(initialPixelsPerMeter)
     var lastCommittedZoomPpm by mutableStateOf(initialPixelsPerMeter)
 
-    /** Two fingers down: rotate/pinch owns the touch, one-finger drags must not also move things. */
+    /** Two fingers were down: rotate/pinch owns the touch until the last finger is up, so the one left over moves nothing. */
     var multiTouchActive by mutableStateOf(false)
+
+    /** What the running one-finger drag holds; null once a second finger took over. */
+    var drag: PlanDrag? = null
 
     /** detectDragGestures starts after the touch slop; moves are measured from here so the tent stays under the finger. */
     var fingerDownPx by mutableStateOf<Offset?>(null)
@@ -67,12 +70,30 @@ private fun PointerInputScope.metersAt(
     state: PlannerUiState,
 ): Vec2 = GeometryEngine.offsetToMeters(point - view.parcelOriginPx(canvasSize(), state.project), state.project.pixelsPerMeter)
 
-/** Rope handles grow with the zoom, like they are drawn. */
-private fun PointerInputScope.ropeUiScalePx(state: PlannerUiState) = (state.project.pixelsPerMeter / 50f).coerceIn(1f, 2.4f) * density
-
 private fun PointerInputScope.touchAssetSlopPx() = 36f * density
 
-/** Two fingers: on the selected tent they rotate it, anywhere else they pinch-zoom and pan the map. Never both at once. */
+/** What two fingers do; [Undecided] until they have moved far enough to tell. */
+private enum class TwoFingerMode { Undecided, Rotate, Zoom }
+
+/** How far two fingers on the selected tent move before it is clear whether they twist or pinch. */
+private const val TWO_FINGER_SLOP_DP = 10f
+
+/** Twisting [from] (two fingers) to [to] outweighs pinching and panning; null while they have hardly moved. */
+internal fun twistsMoreThanPinches(
+    from: Pair<Offset, Offset>,
+    to: Pair<Offset, Offset>,
+    slopPx: Float,
+): Boolean? {
+    val before = from.second - from.first
+    val after = to.second - to.first
+    val turn = atan2(before.x * after.y - before.y * after.x, before.x * after.x + before.y * after.y)
+    val twist = abs(turn) * after.getDistance() / 2f
+    val pinch = abs(after.getDistance() - before.getDistance()) / 2f
+    val pan = ((to.first + to.second) / 2f - (from.first + from.second) / 2f).getDistance()
+    return if (maxOf(twist, pinch, pan) < slopPx) null else twist > maxOf(pinch, pan)
+}
+
+/** Two fingers pinch-zoom and pan the map; twisted on the selected tent they rotate it. Never both at once. */
 internal suspend fun PointerInputScope.detectTwoFingerGestures(
     view: CanvasViewState,
     current: () -> PlannerUiState,
@@ -82,8 +103,8 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
     var prevDistance: Float? = null
     var prevCentroid: Offset? = null
     var prevAngleDeg: Float? = null
-    // Decided when the second finger lands.
-    var rotateMode = false
+    var mode = TwoFingerMode.Undecided
+    var landed = Offset.Zero to Offset.Zero
     while (true) {
         val event = awaitPointerEvent()
         val pressed = event.changes.filter { it.pressed }
@@ -98,9 +119,9 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
         }
         if (pressed.size == 1 && pressed[0].changedToDownIgnoreConsumed()) view.fingerDownPx = pressed[0].position
         if (pressed.size < 2) {
-            if (view.multiTouchActive && rotateMode) viewModel.finishInteractionWithGridSnap()
-            view.multiTouchActive = false
-            rotateMode = false
+            if (mode == TwoFingerMode.Rotate) viewModel.finishInteractionWithGridSnap()
+            if (pressed.isEmpty()) view.multiTouchActive = false
+            mode = TwoFingerMode.Undecided
             prevDistance = null
             prevCentroid = null
             prevAngleDeg = null
@@ -111,13 +132,22 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
         val p1 = pressed[0].position
         val p2 = pressed[1].position
         val centroid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
-        if (!view.multiTouchActive) {
+        if (prevDistance == null) {
+            cancelDrag(view, viewModel)
+            landed = p1 to p2
             val origin = view.parcelOriginPx(canvasSize, live.project)
-            rotateMode = live.currentTool == PlannerToolMode.Select &&
-                listOf(p1, p2, centroid).any { point ->
-                    val meters = GeometryEngine.offsetToMeters(point - origin, live.project.pixelsPerMeter)
-                    hitAssetAtMeters(meters, live, touchAssetSlopPx())?.let { it.id in live.selectedAssetIds } == true
-                }
+            val onSelection =
+                live.currentTool == PlannerToolMode.Select &&
+                    listOf(p1, p2, centroid).any { point ->
+                        val meters = GeometryEngine.offsetToMeters(point - origin, live.project.pixelsPerMeter)
+                        hitAssetAtMeters(meters, live, touchAssetSlopPx())?.let { it.id in live.selectedAssetIds } == true
+                    }
+            mode = if (onSelection) TwoFingerMode.Undecided else TwoFingerMode.Zoom
+        }
+        if (mode == TwoFingerMode.Undecided) {
+            twistsMoreThanPinches(landed, p1 to p2, TWO_FINGER_SLOP_DP * density)?.let { twists ->
+                mode = if (twists) TwoFingerMode.Rotate else TwoFingerMode.Zoom
+            }
         }
         view.multiTouchActive = true
 
@@ -127,18 +157,34 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
         val lastCentroid = prevCentroid
         val lastAngleDeg = prevAngleDeg
         if (lastDistance != null && lastCentroid != null && lastAngleDeg != null) {
-            if (rotateMode) {
-                val delta = ((angleDeg - lastAngleDeg + 540f) % 360f) - 180f
-                if (abs(delta) > 0.05f) viewModel.rotateSelected(delta)
-            } else {
-                pinchZoomAndPan(view, live, canvasSize, centroid, centroid - lastCentroid, distance / lastDistance, viewModel)
+            when (mode) {
+                TwoFingerMode.Rotate -> {
+                    val delta = ((angleDeg - lastAngleDeg + 540f) % 360f) - 180f
+                    if (abs(delta) > 0.05f) viewModel.rotateSelected(delta)
+                }
+
+                TwoFingerMode.Zoom -> {
+                    pinchZoomAndPan(view, live, canvasSize, centroid, centroid - lastCentroid, distance / lastDistance, viewModel)
+                }
+
+                TwoFingerMode.Undecided -> {}
             }
-            event.changes.forEach { it.consume() }
         }
+        event.changes.forEach { it.consume() }
         prevDistance = distance
         prevCentroid = centroid
         prevAngleDeg = angleDeg
     }
+}
+
+/** A second finger landed: whatever the first one had begun to move goes back to where it was. */
+private fun cancelDrag(
+    view: CanvasViewState,
+    viewModel: PlannerViewModel,
+) {
+    if (view.drag?.edits == true) viewModel.cancelLiveEdit()
+    view.stretch = null
+    view.drag = null
 }
 
 /** Zooms by [zoomFactor] around [centroid] (the world point under the fingers stays put) and pans by [pan]. */
@@ -224,6 +270,10 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
     },
 )
 
+/** How close to a rope counts. The same at every zoom: growing with it, the ropes would claim the whole screen. */
+private const val ROPE_HANDLE_REACH_DP = 24f
+private const val ROPE_LINE_REACH_DP = 14f
+
 /** Rope of the selected tent under [tap]: its handles first, then anywhere along the line. */
 private fun PointerInputScope.tappedRope(
     tap: Offset,
@@ -231,18 +281,19 @@ private fun PointerInputScope.tappedRope(
     state: PlannerUiState,
 ): Int? {
     val selected = state.project.assets.firstOrNull { it.id in state.selectedAssetIds } ?: return null
-    if (state.presets.none { it.id == selected.presetId }) return null
+    if (!selected.showRopes || state.presets.none { it.id == selected.presetId }) return null
     val origin = view.parcelOriginPx(canvasSize(), state.project)
     val ppm = state.project.pixelsPerMeter
-    // Tap selection is more forgiving than a drag grab, otherwise near-misses clear the selection on desktop.
-    val guardRadius = 40f * ropeUiScalePx(state)
-    val handles = ropeHandleHits(selected, ppm, origin, state.hiddenRopeIndices[selected.id].orEmpty())
-    return pickRopeHandleHit(handles, tap, guardRadius)?.ropeIndex
-        ?: pickRopeByLineHit(selected, tap, ppm, origin, guardRadius.coerceAtLeast(30f))
+    val hidden = state.hiddenRopeIndices[selected.id].orEmpty()
+    return pickRopeHandleHit(ropeHandleHits(selected, ppm, origin, hidden), tap, ROPE_HANDLE_REACH_DP * density)?.ropeIndex
+        ?: pickRopeByLineHit(selected, tap, ppm, origin, ROPE_LINE_REACH_DP * density, hidden)
 }
 
 /** What a one-finger drag does, decided where it starts. */
-private sealed interface PlanDrag {
+internal sealed interface PlanDrag {
+    /** Whether it changes the plan, not only the view. */
+    val edits: Boolean get() = true
+
     data class Rope(
         val handle: RopeHandleHit,
     ) : PlanDrag
@@ -255,32 +306,37 @@ private sealed interface PlanDrag {
 
     data object Assets : PlanDrag
 
-    data object Map : PlanDrag
+    data object Map : PlanDrag {
+        override val edits = false
+    }
 
     /** Pulls up a rectangle or a line: a zone, a measurement or a selection frame. */
-    data object Stretch : PlanDrag
+    data object Stretch : PlanDrag {
+        override val edits = false
+    }
 }
 
-/** One-finger drags: a rope handle, the selection (with its groups), a zone, a new rectangle, or else the map. */
+/** One-finger drags: the selected rope, the selected tents (with their groups) or zone, a new rectangle, or else the map. */
 internal suspend fun PointerInputScope.detectCanvasDrags(
     view: CanvasViewState,
     current: () -> PlannerUiState,
     viewModel: PlannerViewModel,
     shiftPressed: () -> Boolean,
 ) {
-    var drag: PlanDrag? = null
     var lastDragPx = Offset.Zero
 
     detectDragGestures(
         onDragStart = { slopPosition ->
             val start = view.fingerDownPx ?: slopPosition
             lastDragPx = start
-            drag = if (view.multiTouchActive) null else dragAt(start, view, current(), viewModel, shiftPressed())
-            view.stretch = if (drag == PlanDrag.Stretch) metersAt(start, view, current()).let { it to it } else null
+            view.drag = if (view.multiTouchActive) null else dragAt(start, view, current(), shiftPressed())
+            // What is still pending is a step of its own, so taking back this drag takes back nothing else.
+            if (view.drag?.edits == true) viewModel.commitHistory()
+            view.stretch = if (view.drag == PlanDrag.Stretch) metersAt(start, view, current()).let { it to it } else null
         },
         onDrag = { change, dragAmount ->
             val state = current()
-            val moving = drag
+            val moving = view.drag
             if (view.multiTouchActive || moving == null) return@detectDragGestures
             val meters = metersAt(change.position, view, state)
             val delta = GeometryEngine.offsetToMeters(change.position - lastDragPx, state.project.pixelsPerMeter)
@@ -318,7 +374,7 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
         },
         onDragEnd = {
             val stretch = view.stretch
-            when (drag) {
+            when (view.drag) {
                 // A map pan must not snap or commit the selection.
                 PlanDrag.Map, null -> Unit
 
@@ -329,12 +385,12 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
                 PlanDrag.Stretch -> stretch?.let { (a, b) -> finishStretch(a, b, current().currentTool, viewModel) }
             }
             view.stretch = null
-            drag = null
+            view.drag = null
         },
         onDragCancel = {
             view.stretch = null
             viewModel.clearDragHints()
-            drag = null
+            view.drag = null
         },
     )
 }
@@ -350,12 +406,14 @@ private fun finishStretch(
     else -> viewModel.selectInFrame(a, b)
 }
 
-/** What a drag from [start] takes hold of; selects the tent or rope it grabs. */
+/**
+ * What a drag from [start] takes hold of. Only what a tap selected before can be moved; everything else pans the map,
+ * so looking around a dense camp never shifts a tent.
+ */
 private fun PointerInputScope.dragAt(
     start: Offset,
     view: CanvasViewState,
     state: PlannerUiState,
-    viewModel: PlannerViewModel,
     shiftPressed: Boolean,
 ): PlanDrag {
     val startMeters = metersAt(start, view, state)
@@ -366,10 +424,7 @@ private fun PointerInputScope.dragAt(
         PlannerToolMode.MultiSelect -> return if (exactHit?.id in state.selectedAssetIds) PlanDrag.Assets else PlanDrag.Stretch
         PlannerToolMode.Select -> Unit
     }
-    ropeHandleAt(start, view, state)?.let {
-        viewModel.selectRopeIndex(it.ropeIndex)
-        return PlanDrag.Rope(it)
-    }
+    ropeHandleAt(start, view, state)?.let { return PlanDrag.Rope(it) }
     state.selectedZone?.let { zone ->
         val origin = view.parcelOriginPx(canvasSize(), state.project)
         val corners = ZoneOps.corners(zone).map { (it.toOffsetPx(state.project.pixelsPerMeter, origin) - start).getDistance() }
@@ -377,25 +432,38 @@ private fun PointerInputScope.dragAt(
         if (nearest != null && corners[nearest] <= 24f * density) return PlanDrag.ZoneCorner(nearest)
         if (exactHit == null && ZoneOps.zoneAt(listOf(zone), startMeters) != null) return PlanDrag.Zone
     }
-    // Grab slop only around the selection; in a dense camp it would otherwise turn every pan into a move.
-    val hit = exactHit ?: hitAssetAtMeters(startMeters, state, touchAssetSlopPx())?.takeIf { it.id in state.selectedAssetIds }
-    if (hit == null) return if (shiftPressed) PlanDrag.Stretch else PlanDrag.Map
-    if (hit.id !in state.selectedAssetIds) viewModel.setSelection(setOf(hit.id))
-    return PlanDrag.Assets
+    val hit = exactHit ?: hitAssetAtMeters(startMeters, state, grabSlopPx(state))
+    return when {
+        hit?.id in state.selectedAssetIds -> PlanDrag.Assets
+        shiftPressed -> PlanDrag.Stretch
+        else -> PlanDrag.Map
+    }
 }
 
-/** Handle of a rope of the selected tent under [start], unless the finger means the tent itself. */
+/** Around a selected tent that is small on the screen, so that a finger still gets hold of it; none around a big one. */
+private fun PointerInputScope.grabSlopPx(state: PlannerUiState): Float {
+    val presetsById = state.presets.associateBy { it.id }
+    val smallest =
+        state.selectedAssets
+            .mapNotNull { asset -> presetsById[asset.presetId] }
+            .minOfOrNull { minOf(it.widthMeters, it.heightMeters) } ?: return 0f
+    return (24f * density - smallest * state.project.pixelsPerMeter / 2f).coerceAtLeast(0f)
+}
+
+/** Handle of the selected rope under [start], unless the finger means the tent itself. */
 private fun PointerInputScope.ropeHandleAt(
     start: Offset,
     view: CanvasViewState,
     state: PlannerUiState,
 ): RopeHandleHit? {
     val selected = state.project.assets.firstOrNull { it.id in state.selectedAssetIds } ?: return null
-    if (state.presets.none { it.id == selected.presetId }) return null
+    if (!selected.showRopes || state.presets.none { it.id == selected.presetId }) return null
+    val ropeIndex = state.selectedRopeIndex ?: return null
     val ppm = state.project.pixelsPerMeter
     val origin = view.parcelOriginPx(canvasSize(), state.project)
-    val handles = ropeHandleHits(selected, ppm, origin, state.hiddenRopeIndices[selected.id].orEmpty())
+    val handles =
+        ropeHandleHits(selected, ppm, origin, state.hiddenRopeIndices[selected.id].orEmpty()).filter { it.ropeIndex == ropeIndex }
     // Zoomed out the handles reach the middle of the tent; there the finger means the tent.
     val toCenter = (GeometryEngine.metersToOffset(selected.position, ppm) + origin - start).getDistance()
-    return pickRopeHandleHit(handles.filter { (it.pointPx - start).getDistance() < toCenter }, start, 28f * ropeUiScalePx(state))
+    return pickRopeHandleHit(handles.filter { (it.pointPx - start).getDistance() < toCenter }, start, ROPE_HANDLE_REACH_DP * density)
 }

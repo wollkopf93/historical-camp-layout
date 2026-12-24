@@ -177,6 +177,106 @@ class CanvasTouchUiTest {
         }
 
     @Test
+    fun dragAcrossAnUnselectedTent_pansInsteadOfMovingIt() =
+        runApp(setup = {
+            placePresetAt("round_4", Vec2(10f, 8f))
+            setSelection(emptySet())
+        }) { vm ->
+            val start = canvasPx(vm, Vec2(10f, 8f))
+            fingerDrag(listOf(start, start + Offset(200f, 0f)))
+
+            assertEquals(Vec2(10f, 8f), vm.positions().values.single())
+            assertEquals(emptySet(), vm.uiState.value.selectedAssetIds)
+        }
+
+    /** The first finger lands on the selected tent and moves before the second one is down. */
+    @Test
+    fun pinchThatBeginsAsADrag_putsTheTentBack() =
+        runApp(setup = { placePresetAt("round_4", Vec2(10f, 8f)) }) { vm ->
+            val before = vm.uiState.value
+            val c = canvasPx(vm, Vec2(10f, 8f))
+            onNodeWithTag(PLANNER_CANVAS_TAG).performTouchInput {
+                down(0, c)
+                (1..5).forEach { moveTo(0, c - Offset(it * 20f, 0f)) }
+                down(1, c + Offset(60f, 0f))
+                (1..10).forEach {
+                    updatePointerTo(0, c - Offset(100f + it * 10f, 0f))
+                    updatePointerTo(1, c + Offset(60f + it * 10f, 0f))
+                    move()
+                }
+                up(1)
+                // The finger left over goes on.
+                (1..5).forEach { moveTo(0, c - Offset(200f, it * 20f)) }
+                up(0)
+            }
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+
+            val after = vm.uiState.value
+            assertTrue(after.project.pixelsPerMeter > before.project.pixelsPerMeter, "it zooms")
+            assertEquals(before.project.assets, after.project.assets)
+            assertEquals(before.selectedAssetIds, after.selectedAssetIds)
+            assertEquals(before.canUndo, after.canUndo)
+        }
+
+    @Test
+    fun twoFingersOnTheSelectedTent_twistingTurnsIt() =
+        runApp(setup = { placePresetAt("round_4", Vec2(10f, 8f)) }) { vm ->
+            val c = canvasPx(vm, Vec2(10f, 8f))
+            onNodeWithTag(PLANNER_CANVAS_TAG).performTouchInput {
+                fun arm(step: Int) = (step * 0.1f).let { Offset(kotlin.math.cos(it), kotlin.math.sin(it)) * 80f }
+                down(0, c - arm(0))
+                down(1, c + arm(0))
+                (1..10).forEach {
+                    updatePointerTo(0, c - arm(it))
+                    updatePointerTo(1, c + arm(it))
+                    move()
+                }
+                up(0)
+                up(1)
+            }
+            waitForIdle()
+            val tent =
+                vm.uiState.value.project.assets
+                    .single()
+            assertTrue(tent.rotationDeg in 30f..60f, "turned to ${tent.rotationDeg}")
+            assertEquals(Vec2(10f, 8f), tent.position)
+        }
+
+    @Test
+    fun aRope_isTappedFromCloseByOnly_andDraggedOnceItIsSelected() =
+        runApp(setup = {
+            placePresetAt("round_4", Vec2(10f, 8f))
+            setZoomLive(100f)
+        }) { vm ->
+            fun tent() =
+                vm.uiState.value.project.assets
+                    .single()
+
+            fun peg() = GeometryEngine.ropeSegments(tent())[0].end
+
+            fun tap(at: Offset) {
+                fingerDrag(listOf(at, at))
+            }
+            val before = tent()
+            val peg = canvasPx(vm, peg())
+            val out = canvasPx(vm, peg()) - canvasPx(vm, tent().position)
+            val away = out / out.getDistance()
+            fingerDrag(listOf(peg, peg + away * 60f))
+            assertEquals(before, tent(), "not selected yet: the map moves")
+            fingerDrag(listOf(peg + away * 60f, peg))
+            tap(peg + away * 50f)
+            assertEquals(null, vm.uiState.value.selectedRopeIndex)
+
+            vm.setSelection(setOf(before.id))
+            waitForIdle()
+            tap(peg)
+            assertEquals(0, vm.uiState.value.selectedRopeIndex)
+            fingerDrag(listOf(peg, peg + away * 60f))
+            assertTrue(tent().ropes[0].lengthMeters > before.ropes[0].lengthMeters)
+        }
+
+    @Test
     fun endingTheMeasurementRemovesItsLine() {
         val vm = PlannerViewModel(InMemoryStorage())
         vm.setTool(PlannerToolMode.Measure)

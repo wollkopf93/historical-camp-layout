@@ -77,9 +77,11 @@ private fun DrawScope.drawRopes(
     selectedRopeIndex: Int?,
     hiddenRopeIndices: Set<Int>,
 ) {
-    val scale = (pixelsPerMeter / 50f).coerceIn(1f, 2.4f)
+    // Thinner when zoomed out; the pegs would otherwise run into each other and hide the tents.
+    val zoomScale = (pixelsPerMeter / 40f).coerceIn(0.3f, 2.4f)
     GeometryEngine.visibleRopeSegments(asset, hiddenRopeIndices).forEach { (idx, rope) ->
         val selected = selectedRopeIndex == idx
+        val scale = if (selected) zoomScale.coerceAtLeast(1f) else zoomScale
         val start = rope.start.toOffsetPx(pixelsPerMeter, origin)
         val end = rope.end.toOffsetPx(pixelsPerMeter, origin)
         drawLine(
