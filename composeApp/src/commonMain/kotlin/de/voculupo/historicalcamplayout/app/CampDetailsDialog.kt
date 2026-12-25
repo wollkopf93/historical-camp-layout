@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -88,7 +87,7 @@ internal fun CampDetailsDialog(
     // Without a date nothing is settled; the choice comes back with the date.
     val shownStatus = if (start == null && status == CampStatus.SETTLED) CampStatus.DRAFT else status
 
-    AlertDialog(
+    TextInputDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

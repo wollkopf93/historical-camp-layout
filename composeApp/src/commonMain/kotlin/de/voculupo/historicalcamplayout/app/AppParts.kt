@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -63,6 +64,7 @@ import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
+import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.presetDisplayName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -355,6 +357,24 @@ internal fun DangerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
+
+/** An [AlertDialog] with text fields: it shrinks above the keyboard, so its buttons stay in reach. */
+@Composable
+internal fun TextInputDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+) = AlertDialog(
+    onDismissRequest = onDismissRequest,
+    title = title,
+    text = text,
+    confirmButton = confirmButton,
+    dismissButton = dismissButton,
+    modifier = Modifier.safeDrawingPadding(),
+    properties = textDialogProperties(),
+)
 
 /** Project name and site size; the name is applied on Enter or when the field loses focus. */
 @Composable

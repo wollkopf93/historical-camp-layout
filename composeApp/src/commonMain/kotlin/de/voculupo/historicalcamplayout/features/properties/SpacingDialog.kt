@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -20,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.SpacingRules
+import de.voculupo.historicalcamplayout.app.TextInputDialog
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.spacing_hint
@@ -94,7 +94,7 @@ internal fun SpacingDialog(
     onDismiss: () -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = jsonSaver<SpacingRules>()) { mutableStateOf(rules) }
-    AlertDialog(
+    TextInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.spacing_title)) },
         text = {

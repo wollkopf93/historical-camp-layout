@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.window.DialogProperties
 
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun Modifier.platformScrollZoom(
@@ -31,3 +32,6 @@ actual fun PlatformBackHandler(
     enabled: Boolean,
     onBack: () -> Unit,
 ) = Unit
+
+actual fun textDialogProperties(usePlatformDefaultWidth: Boolean): DialogProperties =
+    DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)

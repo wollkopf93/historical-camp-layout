@@ -1,6 +1,7 @@
 ﻿package de.voculupo.historicalcamplayout.platform
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 
 expect fun Modifier.platformScrollZoom(
     onZoomIn: () -> Unit,
@@ -13,3 +14,9 @@ expect fun PlatformBackHandler(
     enabled: Boolean,
     onBack: () -> Unit,
 )
+
+/**
+ * For dialogs with text fields. Android otherwise pushes the whole dialog about at every letter typed; with these, the
+ * dialog has to keep clear of the keyboard and the system bars itself.
+ */
+expect fun textDialogProperties(usePlatformDefaultWidth: Boolean = true): DialogProperties

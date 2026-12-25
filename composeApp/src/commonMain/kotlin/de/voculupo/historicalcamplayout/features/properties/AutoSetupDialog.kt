@@ -11,14 +11,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -50,13 +56,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
+import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
@@ -175,8 +181,15 @@ internal fun AutoSetupDialog(
     val coroutines = rememberCoroutineScope()
     val title = stringResource(Res.string.auto_setup)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }, contentAlignment = Alignment.Center) {
+    Dialog(onDismissRequest = onDismiss, properties = textDialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                    .semantics { paneTitle = title },
+            contentAlignment = Alignment.Center,
+        ) {
             val desktop = maxWidth >= DESKTOP_WIDTH && maxHeight >= DESKTOP_HEIGHT
             // Phones get the whole screen, a window in between a card of a phone's shape.
             val card = maxWidth > 700.dp
@@ -209,12 +222,15 @@ internal fun AutoSetupDialog(
             Surface(
                 shape = if (card) MaterialTheme.shapes.extraLarge else RectangleShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
+                // Inside the measured box: the keyboard must not switch between the layouts.
                 modifier =
-                    when {
-                        desktop -> Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f)
-                        card -> Modifier.width(560.dp).fillMaxHeight(0.94f)
-                        else -> Modifier.fillMaxSize()
-                    },
+                    Modifier.imePadding().then(
+                        when {
+                            desktop -> Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f)
+                            card -> Modifier.width(560.dp).fillMaxHeight(0.94f)
+                            else -> Modifier.fillMaxSize()
+                        },
+                    ),
             ) {
                 if (desktop) {
                     AutoSetupDesktop(scope, page, canApply, onApply = apply, onDismiss = onDismiss)

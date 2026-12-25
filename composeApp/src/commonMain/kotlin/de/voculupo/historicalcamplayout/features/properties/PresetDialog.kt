@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.app.TextInputDialog
 import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.presetDisplayName
@@ -85,7 +85,7 @@ internal fun PresetDialog(
     val copySuffix = stringResource(Res.string.type_copy_suffix)
     val valid = draft.name.isNotBlank() && draft.widthMeters > 0f && draft.heightMeters > 0f
 
-    AlertDialog(
+    TextInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.edit_tent_type)) },
         text = {
