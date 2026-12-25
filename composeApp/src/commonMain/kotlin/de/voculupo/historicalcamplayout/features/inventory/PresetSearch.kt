@@ -134,6 +134,21 @@ internal fun searchPresets(
         .map { it.preset }
 }
 
+/** In the alphabet of the shown [names], the same kind from small to large. */
+internal fun List<TentPreset>.byName(names: Map<String, String>): List<TentPreset> =
+    sortedWith(
+        compareBy(
+            { words(names.getValue(it.id).takeWhile { c -> !c.isDigit() }).joinToString(" ") },
+            { floorSize(it)[0] },
+            { floorSize(it)[1] },
+            { names[it.id] },
+        ),
+    )
+
+/** From small to large. */
+internal fun List<TentPreset>.bySize(names: Map<String, String>): List<TentPreset> =
+    byName(names).sortedBy { floorSize(it).let { (breadth, length) -> breadth * length } }
+
 private class Hit(
     val preset: TentPreset,
     val rank: Int,

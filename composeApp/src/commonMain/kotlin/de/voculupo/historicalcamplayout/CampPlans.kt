@@ -126,8 +126,8 @@ object CampPlans {
         presetsById: Map<String, TentPreset>,
     ) = presetsById[asset.presetId]?.let(GeometryEngine::isSunSailPreset) == true
 
-    /** Fire pits, arenas and lanes of the auto setup belong to the camp; zones drawn by hand to the site it stood on. */
-    private fun campZones(project: PlannerProject) = project.blockZones.filter { it.isAuto }
+    /** Fire pits, arenas, lanes and other free areas belong to the camp; no-go zones to the site it stood on. */
+    private fun campZones(project: PlannerProject) = project.blockZones.filterNot { it.isNoGo }
 
     private fun usedArea(
         project: PlannerProject,

@@ -148,7 +148,7 @@ object PlanChecker {
         }
         project.blockZones.filter { it.points.size >= 3 }.forEach { zone ->
             geometries.filter { Polygons.polygonsIntersect(it.outline, zone.points) }.forEach { geo ->
-                report(IssueKind.IN_NO_GO_ZONE, if (autoZonesHard || !zone.isAuto) hard else warn, geo)
+                report(IssueKind.IN_NO_GO_ZONE, if (autoZonesHard || zone.isNoGo) hard else warn, geo)
             }
         }
         return CollisionReport(hard, warn, issues.distinct(), hiddenRopes)

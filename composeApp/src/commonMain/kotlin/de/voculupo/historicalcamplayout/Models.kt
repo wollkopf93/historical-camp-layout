@@ -110,19 +110,30 @@ data class PlacedAsset(
     val showRopes: Boolean = true,
     val ropes: List<AssetRope> = emptyList(),
     val isLocked: Boolean = false,
+    val color: ClothColor = ClothColor.LINEN,
+    /** Second color of striped cloth; null = plain. */
+    val stripes: ClothColor? = null,
 )
+
+/** Cloth of a tent or sail. Saved by name. */
+@Serializable
+enum class ClothColor { LINEN, WHITE, BLACK, BLUE, RED, GREEN, YELLOW, BROWN }
 
 @Serializable
 data class BlockZone(
     val id: String,
     val points: List<Vec2>,
     val label: String = "",
-    /** Set for zones the auto setup made from a free area; FIRE zones are drawn as a fire pit. */
+    /** What a free area is for; null for a no-go zone. FIRE zones are drawn as a fire pit. */
     val kind: FreeAreaKind? = null,
 ) {
     /** Made by the auto setup: regenerating replaces it, and in the app it only warns. */
     val isAuto: Boolean
         get() = id.startsWith(AUTO_ZONE_PREFIX)
+
+    /** Belongs to the site (a tree, a neighbour's space) and not to the camp: tents in it are an error, not a warning. */
+    val isNoGo: Boolean
+        get() = !isAuto && kind == null
 
     companion object {
         /** Id prefix of zones the auto setup owns; hand-drawn zones never have it. */

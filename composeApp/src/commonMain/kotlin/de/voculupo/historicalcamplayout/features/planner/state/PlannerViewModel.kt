@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.AppSettings
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Notice
@@ -345,7 +346,7 @@ class PlannerViewModel(
             if (rearrange) {
                 PlannerDomainOps.moveToSpots(result.assets, replaced)
             } else {
-                PlannerDomainOps.withNamesOf(replaced, result.assets)
+                PlannerDomainOps.withLooksOf(replaced, result.assets)
             }
         return project.copy(
             parcel = request.parcel,
@@ -543,6 +544,12 @@ class PlannerViewModel(
         val limited = value.take(60)
         updateSelectedUnlocked(live = true) { it.copy(label = limited) }
     }
+
+    fun setSelectedColor(color: ClothColor) =
+        updateSelectedUnlocked { it.copy(color = color, stripes = it.stripes?.takeIf { stripes -> stripes != color }) }
+
+    /** Null takes the stripes off. */
+    fun setSelectedStripes(stripes: ClothColor?) = updateSelectedUnlocked { it.copy(stripes = stripes?.takeIf { s -> s != it.color }) }
 
     /** Locks all selected assets, or unlocks them if every one is already locked. */
     fun toggleLockSelected() {

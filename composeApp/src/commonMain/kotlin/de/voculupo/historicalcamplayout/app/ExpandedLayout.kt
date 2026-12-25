@@ -83,7 +83,7 @@ import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.share_file
 import lagerplaner.composeapp.generated.resources.share_png
 import lagerplaner.composeapp.generated.resources.spacing_title
-import lagerplaner.composeapp.generated.resources.tool_block_zone
+import lagerplaner.composeapp.generated.resources.tool_area
 import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.tool_multi_select
 import lagerplaner.composeapp.generated.resources.tool_select
@@ -217,7 +217,7 @@ internal fun ExpandedLayout(
                         RailButton(Res.drawable.ic_measure, Res.string.tool_measure, state.currentTool == PlannerToolMode.Measure) {
                             viewModel.setTool(PlannerToolMode.Measure)
                         }
-                        RailButton(Res.drawable.ic_block, Res.string.tool_block_zone, state.currentTool == PlannerToolMode.BlockZone) {
+                        RailButton(Res.drawable.ic_block, Res.string.tool_area, state.currentTool == PlannerToolMode.BlockZone) {
                             viewModel.setTool(PlannerToolMode.BlockZone)
                         }
                         HorizontalDivider(modifier = Modifier.width(40.dp).padding(vertical = 4.dp).align(Alignment.CenterHorizontally))
@@ -235,6 +235,7 @@ internal fun ExpandedLayout(
                     ) {
                         InventoryPane(
                             state = state,
+                            onNewPreset = actions.onNewPreset,
                             // A click picks the template and the next click on the plan places it; dragging still works.
                             onPresetSelect = {
                                 viewModel.selectPreset(it)

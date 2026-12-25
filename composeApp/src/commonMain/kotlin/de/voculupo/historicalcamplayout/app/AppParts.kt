@@ -111,7 +111,7 @@ import lagerplaner.composeapp.generated.resources.status_ok
 import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.terrain
-import lagerplaner.composeapp.generated.resources.tool_block_zone
+import lagerplaner.composeapp.generated.resources.tool_area
 import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.tool_multi_select
 import lagerplaner.composeapp.generated.resources.undo
@@ -253,7 +253,7 @@ internal fun MapTools(
         Row(modifier = Modifier.padding(horizontal = 4.dp)) {
             listOf(
                 Triple(PlannerToolMode.Measure, Res.drawable.ic_measure, Res.string.tool_measure),
-                Triple(PlannerToolMode.BlockZone, Res.drawable.ic_block, Res.string.tool_block_zone),
+                Triple(PlannerToolMode.BlockZone, Res.drawable.ic_block, Res.string.tool_area),
                 Triple(PlannerToolMode.MultiSelect, Res.drawable.ic_select_multi, Res.string.tool_multi_select),
             ).forEach { (tool, icon, label) ->
                 IconToggleButton(

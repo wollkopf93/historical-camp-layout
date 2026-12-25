@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
@@ -43,7 +46,7 @@ internal fun ZoneEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    stringResource(if (zone.isAuto) Res.string.area_custom else Res.string.tool_block_zone),
+                    stringResource(if (zone.isNoGo) Res.string.tool_block_zone else Res.string.area_custom),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
@@ -60,6 +63,21 @@ internal fun ZoneEditor(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
             ) { Icon(painterResource(Res.drawable.ic_delete), stringResource(Res.string.delete)) }
+        }
+        if (!zone.isAuto) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(null to Res.string.tool_block_zone, FreeAreaKind.CUSTOM to Res.string.area_custom).forEach { (kind, label) ->
+                    FilterChip(
+                        selected = zone.kind == kind,
+                        onClick = {
+                            viewModel.editSelectedZone { it.copy(kind = kind) }
+                            viewModel.commitHistory()
+                        },
+                        label = { Text(stringResource(label)) },
+                        shape = CircleShape,
+                    )
+                }
+            }
         }
         OutlinedTextField(
             value = zone.label,

@@ -11,7 +11,7 @@
     <string name="reset">Reset</string>
     <string name="drag_hint">Drag a tent onto the parcel.</string>
     <string name="clear_block_zones">Delete all</string>
-    <string name="block_zone_hint">Drag out a block zone or tap two corners</string>
+    <string name="block_zone_hint">Drag out an area or tap two corners</string>
     <string name="cat_all">All</string>
     <string name="cat_sun_sail">Sun sail</string>
     <string name="cat_saxon">Saxon &amp; geteld</string>
@@ -458,4 +458,24 @@
     <string name="tab_areas">Areas</string>
     <string name="warn_skipped_one">1 tent doesn’t fit: %1$s</string>
     <string name="warn_no_walkway">Tight: tents stand cloth to cloth, with no walkway.</string>
+    <string name="tool_area">Area</string>
+    <string name="new_tent_type">Your own tent</string>
+    <string name="by_size">By size</string>
+    <string name="type_diameter">Diameter</string>
+    <string name="shape_rectangle">Square</string>
+    <string name="shape_round">Round</string>
+    <string name="shape_oval">Oval</string>
+    <string name="shape_wedge">Wedge tent</string>
+    <string name="shape_saxon">Saxon tent</string>
+    <string name="cloth_color">Cloth</string>
+    <string name="cloth_stripes">Stripes</string>
+    <string name="cloth_plain">Plain</string>
+    <string name="cloth_linen">Natural linen</string>
+    <string name="cloth_white">White</string>
+    <string name="cloth_black">Black</string>
+    <string name="cloth_blue">Blue</string>
+    <string name="cloth_red">Red</string>
+    <string name="cloth_green">Green</string>
+    <string name="cloth_yellow">Yellow</string>
+    <string name="cloth_brown">Brown</string>
 </resources>

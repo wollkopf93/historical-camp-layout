@@ -508,7 +508,14 @@ private fun DrawScope.drawBlockZone(
         }
         return
     }
-    drawPath(polygonPath(zone.points, origin, pixelsPerMeter), color = Color(0x66AA0000))
+    val area = polygonPath(zone.points, origin, pixelsPerMeter)
+    if (zone.kind == FreeAreaKind.CUSTOM) {
+        // Kept free on purpose, not forbidden: light instead of red.
+        drawPath(area, color = Color(0x66F4EBD0))
+        drawPath(area, color = Color(0xCCF4EBD0), style = Stroke(1.5.dp.toPx()))
+    } else {
+        drawPath(area, color = Color(0x66AA0000))
+    }
     if (zone.label.isBlank()) return
     val style = TextStyle(color = Color(0xFF3A0E05), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val layout = planText.measure(zone.label, style = style)

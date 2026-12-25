@@ -69,6 +69,7 @@ import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.features.inventory.CategoryChips
 import de.voculupo.historicalcamplayout.features.inventory.NoPresetFound
 import de.voculupo.historicalcamplayout.features.inventory.PresetCategory
+import de.voculupo.historicalcamplayout.features.inventory.byName
 import de.voculupo.historicalcamplayout.features.inventory.searchPresets
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.presetDisplayName
@@ -456,7 +457,7 @@ internal fun AllTents(
     var category by rememberSaveable { mutableStateOf(PresetCategory.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     val names = rememberPresetNames(presets)
-    val tents = remember(presets, often) { presets.filterNot(GeometryEngine::isSunSailPreset).oftenFirst(often) }
+    val tents = remember(presets, names, often) { presets.filterNot(GeometryEngine::isSunSailPreset).byName(names).oftenFirst(often) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = query,

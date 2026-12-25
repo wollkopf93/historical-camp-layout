@@ -19,12 +19,15 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import de.voculupo.historicalcamplayout.ClothColor
+import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.TentShapeType
 import de.voculupo.historicalcamplayout.Vec2
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -32,6 +35,33 @@ import kotlin.random.Random
 // Undyed linen/cotton canvas, as most historical tents are.
 private val CANVAS_LIGHT = Color(0xFFF3ECDA)
 private val CANVAS_SHADE = Color(0xFFA8957A)
+
+/** Cloth in full sun and turned away from it. */
+private class Cloth(
+    val light: Color,
+    val shade: Color = Color(light.red * 0.62f, light.green * 0.62f, light.blue * 0.62f),
+) {
+    fun lit(amount: Float) = lerp(shade, light, amount)
+}
+
+private val cloths =
+    mapOf(
+        ClothColor.LINEN to Cloth(CANVAS_LIGHT, CANVAS_SHADE),
+        ClothColor.WHITE to Cloth(Color(0xFFFDFDFB), Color(0xFFB4B8BC)),
+        ClothColor.BLACK to Cloth(Color(0xFF4A4744), Color(0xFF1E1C1B)),
+        ClothColor.BLUE to Cloth(Color(0xFF3F67A8)),
+        ClothColor.RED to Cloth(Color(0xFFB03A32)),
+        ClothColor.GREEN to Cloth(Color(0xFF3F7D4E)),
+        ClothColor.YELLOW to Cloth(Color(0xFFE3B53C)),
+        ClothColor.BROWN to Cloth(Color(0xFF8A5E3A)),
+    )
+
+/** The color as the app shows it in a picker. */
+internal val ClothColor.swatch: Color get() = cloths.getValue(this).light
+
+/** About as wide as a stripe is; made to fit evenly. */
+private const val STRIPE_METERS = 0.6f
+
 internal val CANVAS_EDGE = Color(0xFF6B5838)
 private val SEAM = Color(0x40503F26)
 private val RIDGE = Color(0x80503F26)
@@ -60,6 +90,8 @@ internal fun DrawScope.drawTentArt(
     tint: Color?,
     edge: Color = CANVAS_EDGE,
     noShadowOn: List<List<Vec2>> = emptyList(),
+    color: ClothColor = ClothColor.LINEN,
+    stripes: ClothColor? = null,
 ) {
     if (outline.size < 3) return
 
@@ -75,6 +107,8 @@ internal fun DrawScope.drawTentArt(
     }
     val sun = rotateVec(SUN, -rotationDeg)
     val shadow = Offset(-sun.x, -sun.y) * (heightMeters * SHADOW_PER_HEIGHT * ppm)
+    val cloth = cloths.getValue(color)
+    val striped = stripes?.let(cloths::getValue)
     val poleRadius = (0.07f * ppm).coerceIn(1.5f, 5f)
 
     if (preset.shape == TentShapeType.POLYGON) {
@@ -82,7 +116,8 @@ internal fun DrawScope.drawTentArt(
         val sheet = path(outline)
         val sails = Path().apply { noShadowOn.filter { it.size >= 3 }.forEach { addPath(path(it)) } }
         clipPath(sails, ClipOp.Difference) { drawPath(path(outline, shadow), SHADOW) }
-        drawPath(sheet, CANVAS_LIGHT.copy(alpha = 0.94f))
+        drawPath(sheet, cloth.light.copy(alpha = 0.94f))
+        striped?.let { drawBands(sheet, outline, ::px, it.light) }
         val reach = outline.maxOf { sqrt(it.x * it.x + it.y * it.y) } * ppm
         drawPath(sheet, Brush.radialGradient(0f to Color(0x306B5838), 1f to Color.Transparent, center = center, radius = reach))
         tint?.let { drawPath(sheet, it) }
@@ -96,15 +131,25 @@ internal fun DrawScope.drawTentArt(
     parts.forEach { part ->
         val ridge = part.ridge
         if (ridge == null) {
-            drawFlatCanopy(path(part.points), part.points, ::px, poleRadius)
+            drawFlatCanopy(path(part.points), part.points, ::px, poleRadius, cloth, striped)
             return@forEach
         }
         val (r0, r1) = ridge
         // Mid tone underneath hides hairline gaps between facets.
-        drawPath(path(part.points), lerp(CANVAS_SHADE, CANVAS_LIGHT, 0.55f))
+        drawPath(path(part.points), cloth.lit(0.55f))
+        // Stripes run from the ridge to the eaves, an even number of them all the way round.
+        val around =
+            part.points.indices
+                .sumOf {
+                    GeometryEngine.distance(part.points[it], part.points[(it + 1) % part.points.size]).toDouble()
+                }.toFloat()
+        val stripe = around / (2 * (around / STRIPE_METERS / 2f).roundToInt().coerceAtLeast(2))
+        var walked = 0f
         part.points.indices.forEach { i ->
             val a = part.points[i]
             val b = part.points[(i + 1) % part.points.size]
+            val from = walked
+            walked += GeometryEngine.distance(a, b)
             val mid = Vec2((a.x + b.x) / 2f, (a.y + b.y) / 2f)
             val foot = project(mid, r0, r1)
             val dx = mid.x - foot.x
@@ -112,7 +157,22 @@ internal fun DrawScope.drawTentArt(
             val len = sqrt(dx * dx + dy * dy)
             if (len < 1e-4f) return@forEach
             val light = ((dx * sun.x + dy * sun.y) / len + 1f) / 2f
-            drawPath(path(listOf(a, b, project(b, r0, r1), project(a, r0, r1))), lerp(CANVAS_SHADE, CANVAS_LIGHT, 0.2f + 0.8f * light))
+            drawPath(path(listOf(a, b, project(b, r0, r1), project(a, r0, r1))), cloth.lit(0.2f + 0.8f * light))
+            if (striped == null) return@forEach
+
+            fun at(distance: Float) =
+                ((distance - from) / (walked - from)).coerceIn(0f, 1f).let {
+                    Vec2(
+                        a.x + (b.x - a.x) * it,
+                        a.y + (b.y - a.y) * it,
+                    )
+                }
+            for (n in (from / stripe).toInt()..(walked / stripe).toInt()) {
+                if (n % 2 == 0) continue
+                val p = at(n * stripe)
+                val q = at((n + 1) * stripe)
+                drawPath(path(listOf(p, q, project(q, r0, r1), project(p, r0, r1))), striped.lit(0.2f + 0.8f * light))
+            }
         }
         part.points.forEach { drawLine(SEAM, px(it), px(project(it, r0, r1)), 1f) }
         drawLine(RIDGE, px(r0), px(r1), 1.8f, cap = StrokeCap.Round)
@@ -214,14 +274,33 @@ private class RoofPart(
     val ridge: Pair<Vec2, Vec2>?,
 )
 
+/** Every other band of a flat [sheet] in [color], an odd number of bands so both edges look alike. */
+private fun DrawScope.drawBands(
+    sheet: Path,
+    points: List<Vec2>,
+    px: (Vec2) -> Offset,
+    color: Color,
+) {
+    val from = px(Vec2(points.minOf { it.x }, points.minOf { it.y }))
+    val to = px(Vec2(points.maxOf { it.x }, points.maxOf { it.y }))
+    val count = 2 * ((points.maxOf { it.x } - points.minOf { it.x }) / STRIPE_METERS / 2f).toInt().coerceAtLeast(1) + 1
+    val band = (to.x - from.x) / count
+    clipPath(sheet) {
+        for (i in 1 until count step 2) drawRect(color, Offset(from.x + i * band, from.y), Size(band, to.y - from.y))
+    }
+}
+
 /** Flat awning on two front poles: one even sheet, sagging a little between the poles. */
 private fun DrawScope.drawFlatCanopy(
     sheet: Path,
     points: List<Vec2>,
     px: (Vec2) -> Offset,
     poleRadius: Float,
+    cloth: Cloth,
+    striped: Cloth?,
 ) {
-    drawPath(sheet, lerp(CANVAS_SHADE, CANVAS_LIGHT, 0.85f))
+    drawPath(sheet, cloth.lit(0.85f))
+    striped?.let { drawBands(sheet, points, px, it.lit(0.85f)) }
     val front = points.minOf { it.y }
     val back = points.maxOf { it.y }
     val x = points.sumOf { it.x.toDouble() }.toFloat() / points.size

@@ -82,4 +82,19 @@ class PresetSearchTest {
 
     @Test
     fun onlyOwnTentsAreOther() = assertTrue(presets.none { PresetCategory.of(it) == PresetCategory.OTHER })
+
+    @Test
+    fun byName_sameKindGoesFromSmallToLarge() {
+        val wedges = presets.shuffled().filter { it.id.startsWith("a_tent") }.byName(names)
+        assertEquals(listOf("a_tent_2x3_basic", "a_tent_2_5x3_full", "a_tent_3x4_frame", "a_tent_4x5_pro"), wedges.map { it.id })
+        val kinds = presets.byName(names).map { names.getValue(it.id).takeWhile { c -> !c.isDigit() } }.distinct()
+        assertEquals(kinds.sorted(), kinds)
+    }
+
+    @Test
+    fun bySize_startsWithTheSmallest() {
+        val sorted = presets.shuffled().bySize(names).map { it.id }
+        assertEquals("soldier_2_75x1_25", sorted.first())
+        assertEquals("pavilion_7x11", sorted.last())
+    }
 }

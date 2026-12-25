@@ -2,6 +2,7 @@
 
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
+import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
@@ -261,13 +262,20 @@ internal object PlannerDomainOps {
         }
     }
 
-    /** The new [drafted] tents take over the names the user gave to the [replaced] ones of the same type. */
-    fun withNamesOf(
+    /** The new [drafted] tents take over the names and colors the user gave to the [replaced] ones of the same type. */
+    fun withLooksOf(
         replaced: List<PlacedAsset>,
         drafted: List<PlacedAsset>,
     ): List<PlacedAsset> {
-        val names = replaced.filterNot(::hasDefaultLabel).groupBy({ it.presetId }, { it.label }).mapValues { it.value.toMutableList() }
-        return drafted.map { asset -> names[asset.presetId]?.removeFirstOrNull()?.let { asset.copy(label = it) } ?: asset }
+        val looks =
+            replaced
+                .filter { !hasDefaultLabel(it) || it.color != ClothColor.LINEN || it.stripes != null }
+                .groupBy { it.presetId }
+                .mapValues { it.value.toMutableList() }
+        return drafted.map { asset ->
+            val old = looks[asset.presetId]?.removeFirstOrNull() ?: return@map asset
+            asset.copy(label = if (hasDefaultLabel(old)) asset.label else old.label, color = old.color, stripes = old.stripes)
+        }
     }
 
     /** An auto setup of what stands on the plan now, locked tents included, for the site as it is now. */

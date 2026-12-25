@@ -62,6 +62,27 @@ class PlannerVisualRegressionTest : VisualRegression() {
         }
 
     @Test
+    fun desktopColors() =
+        desktop("colors") { vm ->
+            val colors = ClothColor.entries
+            vm.uiState.value.project.assets.forEachIndexed { i, tent ->
+                vm.setSelection(setOf(tent.id))
+                vm.setSelectedColor(colors[(i + 1) % colors.size])
+                if (i % 3 != 2) vm.setSelectedStripes(colors[(i + 4) % colors.size])
+            }
+            settle()
+            press("Stoff")
+        }
+
+    @Test
+    fun phoneOpenArea() =
+        phone("open-area") {
+            it.addTreeZone()
+            settle()
+            press("Freifläche")
+        }
+
+    @Test
     fun desktopZone() = desktop("zone") { it.addTreeZone() }
 
     @Test

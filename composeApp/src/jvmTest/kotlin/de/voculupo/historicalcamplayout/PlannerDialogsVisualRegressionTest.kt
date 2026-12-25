@@ -46,6 +46,9 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
         }
 
     @Test
+    fun desktopNewTentType() = desktop("new-tent-type") { press("Eigenes Zelt") }
+
+    @Test
     fun phoneReset() =
         phone("reset") {
             press("Mehr")

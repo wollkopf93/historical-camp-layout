@@ -104,6 +104,7 @@ internal class ShellActions(
     val onOpenSpacing: () -> Unit,
     val onEditPreset: (presetId: String) -> Unit,
     val onToggleTheme: () -> Unit,
+    val onNewPreset: () -> Unit = {},
     val onEditCamp: () -> Unit = {},
     /** Null while no other camp has a plan to take. */
     val onTakePlan: (() -> Unit)? = null,
@@ -143,6 +144,7 @@ fun App(
     var rearrange by rememberSaveable { mutableStateOf(false) }
     var showSpacing by rememberSaveable { mutableStateOf(false) }
     var editingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showNewPreset by rememberSaveable { mutableStateOf(false) }
     // Empty for a new camp.
     var editingCampId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -177,6 +179,7 @@ fun App(
             },
             onOpenSpacing = { showSpacing = true },
             onEditPreset = { editingPresetId = it },
+            onNewPreset = { showNewPreset = true },
             onToggleTheme = { viewModel.setDarkTheme(!darkThemeEnabled) },
             onEditCamp = {
                 // The start card's name field ignores changes while it has the focus, so it must let go first.
@@ -357,6 +360,18 @@ fun App(
                 onReplace = { viewModel.camps.resolveImport(replace = true, copySuffix) },
                 onKeepBoth = { viewModel.camps.resolveImport(replace = false, copySuffix) },
                 onDismiss = viewModel.camps::cancelImport,
+            )
+        }
+        if (showNewPreset) {
+            PresetDialog(
+                preset = null,
+                onConfirm = {
+                    showNewPreset = false
+                    viewModel.savePreset(it)
+                    // Lit in the list and among the recently used, so it is found at once.
+                    viewModel.selectPreset(it.id)
+                },
+                onDismiss = { showNewPreset = false },
             )
         }
         state.presets.firstOrNull { it.id == editingPresetId }?.let { preset ->

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,6 +63,7 @@ import de.voculupo.historicalcamplayout.isMarketTent
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_to_plan
+import lagerplaner.composeapp.generated.resources.by_size
 import lagerplaner.composeapp.generated.resources.cat_all
 import lagerplaner.composeapp.generated.resources.cat_cone
 import lagerplaner.composeapp.generated.resources.cat_knight
@@ -71,6 +76,7 @@ import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_search
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.market_tent
+import lagerplaner.composeapp.generated.resources.new_tent_type
 import lagerplaner.composeapp.generated.resources.no_preset_found
 import lagerplaner.composeapp.generated.resources.recently_used
 import lagerplaner.composeapp.generated.resources.search_preset
@@ -96,7 +102,7 @@ internal enum class PresetCategory(
         fun of(preset: TentPreset): PresetCategory {
             val lower = preset.name.lowercase()
             return when {
-                "sonnensegel" in lower -> SUN_SAIL
+                "sonnensegel" in lower || GeometryEngine.isSunSailPreset(preset) -> SUN_SAIL
                 listOf("sachsen", "geteld", "normannen", "soldaten", "händler").any { it in lower } -> SAXON
                 "kegel" in lower -> CONE
                 listOf("ritter", "rund", "oval", "pavillon").any { it in lower } -> KNIGHT
@@ -108,13 +114,14 @@ internal enum class PresetCategory(
 }
 
 /**
- * The tent list: search, category chips, recently used, then every type. A tap or [onPresetAdd] (the "+" on phones)
+ * The tent list: search, category chips, recently used, then every type by kind and name, or by size. A tap or [onPresetAdd] (the "+" on phones)
  * places one, a drag carries it onto the plan (on touch after a long press, so a plain swipe scrolls the list).
  */
 @Composable
 internal fun InventoryPane(
     state: PlannerUiState,
     onPresetSelect: (String) -> Unit,
+    onNewPreset: () -> Unit,
     onPresetDragStart: (presetId: String, label: String, rootPosition: Offset) -> Unit,
     onPresetDrag: (rootPosition: Offset) -> Unit,
     onPresetDragEnd: (presetId: String, rootPosition: Offset) -> Unit,
@@ -128,9 +135,30 @@ internal fun InventoryPane(
     var presetFilter by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(PresetCategory.ALL) }
     val presetNames = rememberPresetNames(state.presets)
-    val visiblePresets =
-        remember(state.presets, presetNames, presetFilter, category) {
-            searchPresets(state.presets, presetNames, presetFilter, category)
+    var bySize by rememberSaveable { mutableStateOf(false) }
+    // Each kind with its heading; null where the list has none.
+    val groups: Map<PresetCategory?, List<TentPreset>> =
+        remember(state.presets, presetNames, presetFilter, category, bySize) {
+            val found = searchPresets(state.presets, presetNames, presetFilter, category)
+            when {
+                // A search has its own order, best match first.
+                presetFilter.isNotBlank() -> {
+                    mapOf(null to found)
+                }
+
+                bySize -> {
+                    mapOf(null to found.bySize(presetNames))
+                }
+
+                category != PresetCategory.ALL -> {
+                    mapOf(null to found.byName(presetNames))
+                }
+
+                else -> {
+                    val kinds = found.byName(presetNames).groupBy(PresetCategory::of)
+                    PresetCategory.entries.filter { it in kinds }.associate { it to kinds.getValue(it) }
+                }
+            }
         }
     val recentPresets =
         remember(state.recentPresetIds, state.presets) {
@@ -190,22 +218,47 @@ internal fun InventoryPane(
                     }
                 }
             }
-            if (visiblePresets.isEmpty() && presetFilter.isNotBlank()) NoPresetFound()
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                visiblePresets.forEach { preset ->
-                    val name = presetNames.getValue(preset.id)
-                    PresetRow(
-                        preset = preset,
-                        name = name,
-                        active = preset.id == state.activePresetId,
-                        longPressDrag = useLongPressDrag,
-                        onSelect = { onPresetSelect(preset.id) },
-                        onAdd = onPresetAdd?.let { add -> { add(preset.id) } },
-                        onDragStart = { onPresetDragStart(preset.id, name, it) },
-                        onDrag = onPresetDrag,
-                        onDragEnd = { onPresetDragEnd(preset.id, it) },
-                        onDragCancel = onPresetDragCancel,
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AssistChip(
+                    onClick = onNewPreset,
+                    label = { Text(stringResource(Res.string.new_tent_type)) },
+                    leadingIcon = { Icon(painterResource(Res.drawable.ic_add), null, modifier = Modifier.size(18.dp)) },
+                    shape = CircleShape,
+                )
+                if (presetFilter.isBlank()) {
+                    FilterChip(
+                        selected = bySize,
+                        onClick = { bySize = !bySize },
+                        label = { Text(stringResource(Res.string.by_size)) },
+                        shape = CircleShape,
                     )
+                }
+            }
+            if (groups.values.all { it.isEmpty() } && presetFilter.isNotBlank()) NoPresetFound()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                groups.forEach { (kind, presets) ->
+                    if (kind != null) {
+                        Text(
+                            stringResource(kind.label),
+                            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    presets.forEach { preset ->
+                        val name = presetNames.getValue(preset.id)
+                        PresetRow(
+                            preset = preset,
+                            name = name,
+                            active = preset.id == state.activePresetId,
+                            longPressDrag = useLongPressDrag,
+                            onSelect = { onPresetSelect(preset.id) },
+                            onAdd = onPresetAdd?.let { add -> { add(preset.id) } },
+                            onDragStart = { onPresetDragStart(preset.id, name, it) },
+                            onDrag = onPresetDrag,
+                            onDragEnd = { onPresetDragEnd(preset.id, it) },
+                            onDragCancel = onPresetDragCancel,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

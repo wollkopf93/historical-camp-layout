@@ -11,7 +11,7 @@
     <string name="reset">Zurücksetzen</string>
     <string name="drag_hint">Zelt per Drag&amp;Drop auf die Fläche ziehen.</string>
     <string name="clear_block_zones">Alle löschen</string>
-    <string name="block_zone_hint">Sperrzone aufziehen oder zwei Ecken antippen</string>
+    <string name="block_zone_hint">Fläche aufziehen oder zwei Ecken antippen</string>
     <string name="cat_all">Alle</string>
     <string name="cat_sun_sail">Sonnensegel</string>
     <string name="cat_saxon">Sachsenzelt &amp; Geteld</string>
@@ -458,4 +458,24 @@
     <string name="tab_areas">Flächen</string>
     <string name="warn_skipped_one">1 Zelt passt nicht: %1$s</string>
     <string name="warn_no_walkway">Eng: Zelte stehen Stoff an Stoff, ohne Laufweg.</string>
+    <string name="tool_area">Fläche</string>
+    <string name="new_tent_type">Eigenes Zelt</string>
+    <string name="by_size">Nach Größe</string>
+    <string name="type_diameter">Durchmesser</string>
+    <string name="shape_rectangle">Viereckig</string>
+    <string name="shape_round">Rund</string>
+    <string name="shape_oval">Oval</string>
+    <string name="shape_wedge">Keilzelt</string>
+    <string name="shape_saxon">Sachsenzelt</string>
+    <string name="cloth_color">Stoff</string>
+    <string name="cloth_stripes">Streifen</string>
+    <string name="cloth_plain">Einfarbig</string>
+    <string name="cloth_linen">Naturleinen</string>
+    <string name="cloth_white">Weiß</string>
+    <string name="cloth_black">Schwarz</string>
+    <string name="cloth_blue">Blau</string>
+    <string name="cloth_red">Rot</string>
+    <string name="cloth_green">Grün</string>
+    <string name="cloth_yellow">Gelb</string>
+    <string name="cloth_brown">Braun</string>
 </resources>

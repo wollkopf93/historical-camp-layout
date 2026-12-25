@@ -288,6 +288,7 @@ internal fun CompactLayout(
                     state = state,
                     showHeader = false,
                     bottomPadding = NavClearance,
+                    onNewPreset = actions.onNewPreset,
                     onPresetSelect = { presetDrag.end(it, canvasCenter) },
                     onPresetAdd = { presetDrag.end(it, canvasCenter) },
                     onPresetDragStart = presetDrag::start,

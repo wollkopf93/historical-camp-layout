@@ -58,13 +58,15 @@ and the lowest-priority tents are left out, and it tells you which ones.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
 - While you move a tent, guide lines show where it lines up with others, and the gaps to its nearest neighbours in metres.
 - Pick several tents with a frame, or move the selection exactly with the arrow keys (0.5 m, with Shift 0.1 m).
+- Give every tent and sail its cloth color, plain or striped.
+- Create your own tent types from the tent list.
 
 ### Checks while you plan
 
 - **Collisions:** tent bodies or ropes that run into other tents are marked red.
 - **Warnings:** blocked entries, walkways narrower than your setting and tents on the auto setup's free areas are marked orange.
 - Draw your own no-go zones, for example for trees, paths or a neighbour's space. Tents inside them are marked red.
-  Each zone can be named, moved, resized and deleted.
+  Each zone can be named, moved, resized and deleted, or turned into an open area that only warns.
 
 ### Sharing and more
 

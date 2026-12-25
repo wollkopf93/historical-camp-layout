@@ -22,10 +22,12 @@ import lagerplaner.composeapp.generated.resources.area_needed
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.edit_tent_type
+import lagerplaner.composeapp.generated.resources.new_tent_type
 import lagerplaner.composeapp.generated.resources.next
 import lagerplaner.composeapp.generated.resources.rope_remove
 import lagerplaner.composeapp.generated.resources.rope_slope_apply
 import lagerplaner.composeapp.generated.resources.rope_slope_height
+import lagerplaner.composeapp.generated.resources.shape_round
 import lagerplaner.composeapp.generated.resources.size_unknown
 import lagerplaner.composeapp.generated.resources.spacing_tent_sail
 import lagerplaner.composeapp.generated.resources.spacing_tent_sail_max
@@ -33,6 +35,7 @@ import lagerplaner.composeapp.generated.resources.spacing_tent_tent
 import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.take_over
 import lagerplaner.composeapp.generated.resources.type_copy_suffix
+import lagerplaner.composeapp.generated.resources.type_diameter
 import lagerplaner.composeapp.generated.resources.type_name
 import lagerplaner.composeapp.generated.resources.type_save_as_new
 import lagerplaner.composeapp.generated.resources.type_width
@@ -69,6 +72,25 @@ class SpacingAndTentTypeUiTest {
     private fun PlannerViewModel.spacing() = uiState.value.project.spacing
 
     private fun PlannerViewModel.type(id: String) = uiState.value.presets.first { it.id == id }
+
+    @Test
+    fun anOwnTent_isMadeFromTheList_andPicked() =
+        runApp { vm ->
+            click(Res.string.new_tent_type)
+            onNodeWithText(text(Res.string.take_over)).assertIsNotEnabled()
+            click(Res.string.shape_round)
+            field(Res.string.type_name).performTextReplacement("Bens Zelt")
+            field(Res.string.type_diameter).performTextReplacement("5")
+            click(Res.string.take_over)
+            val own =
+                vm.uiState.value.presets
+                    .single { it.name == "Bens Zelt" }
+            assertEquals(TentShapeType.CIRCLE, own.shape)
+            assertEquals(5f to 5f, own.widthMeters to own.heightMeters)
+            assertTrue(own.ropeAnchors.isNotEmpty())
+            assertEquals(own.id, vm.uiState.value.activePresetId)
+            assertEquals(defaultPresets().size + 1, vm.uiState.value.presets.size)
+        }
 
     // --- Spacing dialog ---
 

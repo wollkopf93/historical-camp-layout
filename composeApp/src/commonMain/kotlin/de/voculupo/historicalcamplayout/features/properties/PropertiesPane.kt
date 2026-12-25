@@ -2,21 +2,30 @@
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -32,11 +41,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AssetRope
+import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.app.Motion
@@ -51,6 +66,7 @@ import de.voculupo.historicalcamplayout.app.SelectionActions
 import de.voculupo.historicalcamplayout.app.appSliderColors
 import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.assetDisplayLabel
+import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
@@ -59,6 +75,17 @@ import lagerplaner.composeapp.generated.resources.advanced
 import lagerplaner.composeapp.generated.resources.advanced_detail
 import lagerplaner.composeapp.generated.resources.anchor_x
 import lagerplaner.composeapp.generated.resources.anchor_y
+import lagerplaner.composeapp.generated.resources.cloth_black
+import lagerplaner.composeapp.generated.resources.cloth_blue
+import lagerplaner.composeapp.generated.resources.cloth_brown
+import lagerplaner.composeapp.generated.resources.cloth_color
+import lagerplaner.composeapp.generated.resources.cloth_green
+import lagerplaner.composeapp.generated.resources.cloth_linen
+import lagerplaner.composeapp.generated.resources.cloth_plain
+import lagerplaner.composeapp.generated.resources.cloth_red
+import lagerplaner.composeapp.generated.resources.cloth_stripes
+import lagerplaner.composeapp.generated.resources.cloth_white
+import lagerplaner.composeapp.generated.resources.cloth_yellow
 import lagerplaner.composeapp.generated.resources.edit_tent_type
 import lagerplaner.composeapp.generated.resources.group
 import lagerplaner.composeapp.generated.resources.height_range
@@ -126,6 +153,7 @@ internal fun PropertiesPane(
                             Text(stringResource(Res.string.ungroup))
                         }
                     }
+                    ClothColors(selected, viewModel)
                 }
 
                 else -> {
@@ -189,6 +217,7 @@ private fun ColumnScope.SelectedAssetEditor(
         stringResource(Res.string.height_range, asset.heightRange.minMeters.toString(), asset.heightRange.maxMeters.toString()),
         style = MaterialTheme.typography.bodyMedium,
     )
+    ClothColors(listOf(asset), viewModel)
     ExpandRow(
         title = stringResource(Res.string.ropes_section),
         detail = stringResource(Res.string.ropes_count, asset.ropes.size),
@@ -200,6 +229,85 @@ private fun ColumnScope.SelectedAssetEditor(
     }
     ExpandRow(title = stringResource(Res.string.edit_tent_type), detail = presetName.orEmpty(), expanded = false) {
         onEditPreset(asset.presetId)
+    }
+}
+
+private val clothNames =
+    mapOf(
+        ClothColor.LINEN to Res.string.cloth_linen,
+        ClothColor.WHITE to Res.string.cloth_white,
+        ClothColor.BLACK to Res.string.cloth_black,
+        ClothColor.BLUE to Res.string.cloth_blue,
+        ClothColor.RED to Res.string.cloth_red,
+        ClothColor.GREEN to Res.string.cloth_green,
+        ClothColor.YELLOW to Res.string.cloth_yellow,
+        ClothColor.BROWN to Res.string.cloth_brown,
+    )
+
+/** Color and stripes of all [assets]; nothing is marked where they differ. */
+@Composable
+private fun ColumnScope.ClothColors(
+    assets: List<PlacedAsset>,
+    viewModel: PlannerViewModel,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val colors = assets.map { it.color }.distinct()
+    val stripes = assets.map { it.stripes }.distinct()
+    val shown =
+        if (colors.size > 1 || stripes.size > 1) {
+            ""
+        } else {
+            listOfNotNull(colors[0], stripes[0]).map { stringResource(clothNames.getValue(it)) }.joinToString(" / ")
+        }
+    ExpandRow(title = stringResource(Res.string.cloth_color), detail = shown, expanded = open) { open = !open }
+    AnimatedVisibility(open, enter = Motion.unfold, exit = Motion.fold) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Swatches(ClothColor.entries, colors.singleOrNull(), viewModel::setSelectedColor)
+            Text(stringResource(Res.string.cloth_stripes), style = MaterialTheme.typography.bodyMedium)
+            val noStripes = stripes.size == 1 && stripes[0] == null
+            FilterChip(
+                selected = noStripes,
+                onClick = { viewModel.setSelectedStripes(null) },
+                label = { Text(stringResource(Res.string.cloth_plain)) },
+                shape = CircleShape,
+            )
+            Swatches(ClothColor.entries - colors.singleOrNull().let(::setOfNotNull), stripes.singleOrNull(), viewModel::setSelectedStripes)
+        }
+    }
+}
+
+@Composable
+private fun Swatches(
+    colors: List<ClothColor>,
+    selected: ClothColor?,
+    onPick: (ClothColor) -> Unit,
+) {
+    FlowRow(modifier = Modifier.selectableGroup()) {
+        colors.forEach { color ->
+            val name = stringResource(clothNames.getValue(color))
+            val on = color == selected
+            Box(
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(on, role = Role.RadioButton) { onPick(color) }
+                        .semantics { contentDescription = name }
+                        .padding(6.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .border(
+                                if (on) 3.dp else 1.dp,
+                                if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                CircleShape,
+                            ).padding(if (on) 5.dp else 1.dp)
+                            .background(color.swatch, CircleShape),
+                )
+            }
+        }
     }
 }
 

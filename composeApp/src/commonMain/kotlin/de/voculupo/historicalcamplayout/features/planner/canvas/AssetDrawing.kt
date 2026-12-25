@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.Polygons
@@ -79,6 +80,9 @@ internal fun DrawScope.drawAsset(
             heightMeters = asset.heightRange.maxMeters,
             tint = tint,
             edge = outlineColor,
+            // The red and yellow of a warning only show on plain linen.
+            color = if (hardCollision || warning) ClothColor.LINEN else asset.color,
+            stripes = asset.stripes.takeUnless { hardCollision || warning },
             noShadowOn = sailsInShadow(asset, sails).map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
         )
         if (highlighted) drawSelectionRing(preset, center, pixelsPerMeter)
