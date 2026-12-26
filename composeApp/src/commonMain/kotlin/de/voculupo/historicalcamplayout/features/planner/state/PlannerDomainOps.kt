@@ -3,6 +3,7 @@
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.ClothColor
+import de.voculupo.historicalcamplayout.CampMaterials
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
@@ -215,6 +216,7 @@ internal object PlannerDomainOps {
                 parcel = Parcel(side(project.parcel.widthMeters), side(project.parcel.heightMeters)),
                 pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
                 endDate = project.endDate?.takeIf { end -> project.startDate?.let { end > it } == true },
+                materials = CampMaterials.cleaned(project.materials),
             )
         return clampAssetsToParcel(safe, presetsById)
     }

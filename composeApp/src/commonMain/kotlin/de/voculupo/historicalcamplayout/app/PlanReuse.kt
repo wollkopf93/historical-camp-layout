@@ -343,18 +343,19 @@ private fun Fact(
 
 /** Full screen on phones, a card on larger windows; the content scrolls below a fixed title. */
 @Composable
-private fun SheetDialog(
+internal fun SheetDialog(
     title: StringResource,
     onDismiss: () -> Unit,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = properties) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val wide = maxWidth > 700.dp
             Surface(
                 shape = if (wide) MaterialTheme.shapes.extraLarge else RectangleShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = if (wide) Modifier.padding(vertical = 32.dp).widthIn(max = 560.dp) else Modifier.fillMaxSize(),
+                modifier = if (wide) Modifier.safeDrawingPadding().padding(vertical = 32.dp).widthIn(max = 560.dp) else Modifier.fillMaxSize(),
             ) {
                 Column(modifier = if (wide) Modifier else Modifier.safeDrawingPadding()) {
                     Row(

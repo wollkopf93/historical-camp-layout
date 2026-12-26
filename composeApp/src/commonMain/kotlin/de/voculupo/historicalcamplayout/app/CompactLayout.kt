@@ -85,6 +85,7 @@ import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_map
+import lagerplaner.composeapp.generated.resources.ic_materials
 import lagerplaner.composeapp.generated.resources.ic_more
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_share
@@ -94,6 +95,7 @@ import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.labels_title
+import lagerplaner.composeapp.generated.resources.materials
 import lagerplaner.composeapp.generated.resources.more
 import lagerplaner.composeapp.generated.resources.nav_plan
 import lagerplaner.composeapp.generated.resources.properties
@@ -557,6 +559,7 @@ private fun MoreSheetContent(
         if (state.project.assets.isNotEmpty()) {
             MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
         }
+        MenuRow(Res.drawable.ic_materials, Res.string.materials, run(actions.onOpenMaterials))
         MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
         MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))

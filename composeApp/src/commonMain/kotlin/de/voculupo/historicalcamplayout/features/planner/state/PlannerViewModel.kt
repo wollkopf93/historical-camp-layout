@@ -7,9 +7,11 @@ import de.voculupo.historicalcamplayout.AppSettings
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.CampMaterials
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.MaterialItem
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OnboardingHint
 import de.voculupo.historicalcamplayout.Parcel
@@ -369,6 +371,12 @@ class PlannerViewModel(
 
     /** Spacing rules for the warnings; the stored auto setup follows so reopening it shows the same gaps. */
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
+
+    /** The user's entries on the material list, as they type; live until [finishMaterials]. */
+    fun editMaterials(items: List<MaterialItem>) = updateProjectLive { copy(materials = items) }
+
+    /** The material list closes: its edits become one undo step. */
+    fun finishMaterials() = mutateProject(foldLiveEdits = true) { copy(materials = CampMaterials.cleaned(materials)) }
 
     /** Takes tents and zones off the plan; the camp keeps its details, site size and gaps, a template stays one. */
     fun resetProject() = session.show(_uiState.value.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))

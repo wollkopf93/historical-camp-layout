@@ -87,7 +87,10 @@ object CampPlans {
         )
     }
 
-    /** Site, tents, zones and gaps of [source]; name, place, dates and notes stay. */
+    /**
+     * Site, tents, zones and gaps of [source]; name, place, dates and notes stay. The entries of its material list
+     * go with the tents (their poles), beside those already here.
+     */
     fun withPlanOf(
         camp: PlannerProject,
         source: PlannerProject,
@@ -98,6 +101,7 @@ object CampPlans {
             blockZones = source.blockZones,
             autoSetup = source.autoSetup,
             spacing = source.spacing,
+            materials = CampMaterials.merged(camp.materials, source.materials),
         )
 
     /** Every saved camp with something on its plan, except the open one. Templates first, then the latest camps. */

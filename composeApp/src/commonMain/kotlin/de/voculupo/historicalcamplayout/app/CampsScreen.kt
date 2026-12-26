@@ -643,10 +643,10 @@ internal fun planFacts(
 }
 
 @Composable
-internal fun areaText(area: Parcel): String {
-    fun meters(v: Float) = if (v % 1f == 0f) v.toInt().toString() else "%.1f".format(v)
-    return stringResource(Res.string.camp_size, meters(area.widthMeters), meters(area.heightMeters))
-}
+internal fun areaText(area: Parcel): String =
+    stringResource(Res.string.camp_size, metersText(area.widthMeters), metersText(area.heightMeters))
+
+internal fun metersText(meters: Float) = if (meters % 1f == 0f) meters.toInt().toString() else "%.1f".format(meters)
 
 /** The site with its tents, too small for labels. */
 @Composable

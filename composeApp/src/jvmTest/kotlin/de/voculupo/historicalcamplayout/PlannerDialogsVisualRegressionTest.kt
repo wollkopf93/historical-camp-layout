@@ -30,6 +30,22 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
         }
 
     @Test
+    fun desktopMaterials() =
+        desktop("materials") {
+            press("Burgfest ▾")
+            press("Materialliste")
+        }
+
+    @Test
+    fun phoneMaterials() =
+        phone("materials") {
+            it.editMaterials(listOf(MaterialItem("Stangen 2,5 m", 14), MaterialItem("Ersatzheringe", 10), MaterialItem("Axt")))
+            press("Mehr")
+            press("Materialliste")
+            onNodeWithText("Liste kopieren").performScrollTo()
+        }
+
+    @Test
     fun phoneSpacing() =
         phone("spacing") {
             press("Mehr")

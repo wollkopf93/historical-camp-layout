@@ -229,6 +229,16 @@ enum class CampStatus { DRAFT, APPLIED, SETTLED, DECLINED }
 @Serializable
 enum class CampApplication { SENT, DECLINED }
 
+/** Something to pack that the plan can't know, for example poles or lanterns. */
+@Serializable
+data class MaterialItem(
+    val name: String = "",
+    /** Null when the user gave no number. */
+    val count: Int? = null,
+) {
+    val isBlank: Boolean get() = name.isBlank() && count == null
+}
+
 @Serializable
 data class PlannerProject(
     /** Names the camp's file; empty in files from before there were several camps. */
@@ -254,6 +264,8 @@ data class PlannerProject(
     val template: Boolean = false,
     /** Beside [draft], not instead of it: older versions of the app read the file as a draft. */
     val application: CampApplication? = null,
+    /** The user's own entries on the material list; the rest is counted from the plan, see [CampMaterials]. */
+    val materials: List<MaterialItem> = emptyList(),
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
