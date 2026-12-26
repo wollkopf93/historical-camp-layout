@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -91,16 +92,28 @@ private fun between(
 internal const val ROAD_DISTANCE = 4.6f
 internal const val ROAD_WIDTH = 3f
 
-/** How far the surroundings reach beyond the site. */
+/** How far the surroundings reach beyond the site, at least. */
 private const val REACH = 130f
 
-/** Roads go on until they are out of sight. */
-private const val ROAD_REACH = 210f
+/**
+ * How far the surroundings of [parcel] reach beyond it; nobody gets to see what is farther out. Three times the longer
+ * side in both directions, so that a screen of any shape can show the whole site without leaving them.
+ */
+internal fun sceneryReach(parcel: Parcel): Float {
+    val longer = maxOf(parcel.widthMeters, parcel.heightMeters)
+    return maxOf(REACH, (3f * longer - minOf(parcel.widthMeters, parcel.heightMeters)) / 2f)
+}
+
+/** Roads go on for this much more, until they are out of sight. */
+private const val ROAD_BEYOND_REACH = 80f
 private const val ROAD_STEP = 2f
 
-/** Enough walls to lead further than the roads. */
+/** Enough walls to lead out of sight, for surroundings that reach as far as [REACH]. */
 private const val OUTWORKS_STEPS = 6
 private const val OUTWORKS_CLEARANCE = 2f
+
+/** Woods have at most one tree in a square of this size. */
+private const val WOODS_CELL = 7.5f
 
 /** One castle in so many belongs to a town. */
 private const val TOWN_CASTLES = 4
@@ -134,6 +147,7 @@ private class SceneryBuilder(
     /** The index of a [Side]. */
     private val visitorSide: Int,
 ) {
+    private val reach = sceneryReach(parcel)
     private val roads = mutableListOf<List<Vec2>>()
     private val items = mutableListOf<SceneryItem>()
     private var outworks: Outworks? = null
@@ -177,7 +191,12 @@ private class SceneryBuilder(
     ) = distanceToSite(at) >= radius + SCENERY_CLEARANCE &&
         outworks.let { it == null || it.distanceTo(at) > radius + OUTWORKS_CLEARANCE } &&
         items.none { GeometryEngine.distance(it.at, at) < it.radius + radius } &&
-        (onRoad || roads.none { road -> road.any { GeometryEngine.distance(it, at) < radius + ROAD_WIDTH / 2f + 0.3f } })
+        (onRoad || isOffRoad(at, radius))
+
+    private fun isOffRoad(
+        at: Vec2,
+        radius: Float,
+    ) = roads.none { road -> road.any { GeometryEngine.distance(it, at) < radius + ROAD_WIDTH / 2f + 0.3f } }
 
     private fun place(
         kind: SceneryKind,
@@ -208,9 +227,10 @@ private class SceneryBuilder(
     private fun roadAlong(side: Side): List<Vec2> {
         val phase = between(0f, 6f)
         val swing = between(2f, 9f)
-        val steps = ((side.length + 2 * ROAD_REACH) / ROAD_STEP).toInt()
+        val roadReach = reach + ROAD_BEYOND_REACH
+        val steps = ((side.length + 2 * roadReach) / ROAD_STEP).toInt()
         return (0..steps).map { i ->
-            val along = -ROAD_REACH + i * ROAD_STEP
+            val along = -roadReach + i * ROAD_STEP
             val beyond = maxOf(-along - ROAD_DISTANCE, along - side.length - ROAD_DISTANCE, 0f)
             // Only ever away from the site, so it never turns up behind the camp.
             val bend = (1f + sin(along / 13f + phase)) * swing * (beyond / 30f).coerceAtMost(1f)
@@ -264,16 +284,16 @@ private class SceneryBuilder(
             // Along the front of the castle, to the side on which this flank is.
             val sideways = if (dx * -sin(away) + dy * cos(away) > 0f) 1f else -1f
             var from = flank
-            var reach = CASTLE_TOWER
-            repeat(OUTWORKS_STEPS) {
+            var tower = CASTLE_TOWER
+            repeat(ceil(OUTWORKS_STEPS * reach / REACH).toInt()) {
                 val turn = 0.05f + shape.nextFloat() * 0.4f
                 val along = Vec2(-sin(away) * sideways + cos(away) * turn, cos(away) * sideways + sin(away) * turn)
                 val length = 26f + shape.nextFloat() * 10f
                 val to = Vec2(from.x + along.x * length, from.y + along.y * length)
-                walls += between(from, to, reach / length) to between(from, to, 1f - OUTWORKS_TOWER / length)
+                walls += between(from, to, tower / length) to between(from, to, 1f - OUTWORKS_TOWER / length)
                 towers += to
                 from = to
-                reach = OUTWORKS_TOWER
+                tower = OUTWORKS_TOWER
             }
         }
         return Outworks(castle, walls, towers)
@@ -373,23 +393,48 @@ private class SceneryBuilder(
         val conifers = random.nextFloat()
         val towards = random.nextFloat() * 2f * PI.toFloat()
         val lean = Vec2(cos(towards), sin(towards))
-        val cell = 7.5f
         val centre = Vec2(parcel.widthMeters / 2f, parcel.heightMeters / 2f)
-        val columns = ((parcel.widthMeters + 2 * REACH) / cell).toInt()
-        val rows = ((parcel.heightMeters + 2 * REACH) / cell).toInt()
-        for (row in 0..rows) {
-            for (column in 0..columns) {
-                val at = Vec2(-REACH + (column + random.nextFloat()) * cell, -REACH + (row + random.nextFloat()) * cell)
+        // Whole cells, so that the far woods go on where the near ones end.
+        val far = ceil((reach - REACH) / WOODS_CELL).toInt()
+        val columns = ((parcel.widthMeters + 2 * REACH) / WOODS_CELL).toInt()
+        val rows = ((parcel.heightMeters + 2 * REACH) / WOODS_CELL).toInt()
+        // The near ones first: they stay the same however far the others reach.
+        val near = (0..rows).flatMap { row -> (0..columns).map { it to row } }
+        val others =
+            (-far..rows + far).flatMap { row ->
+                (-far..columns + far).filter { row !in 0..rows || it !in 0..columns }.map { it to row }
+            }
+        listOf(near, others).forEach { cells ->
+            for ((column, row) in cells) {
+                val at = Vec2(-REACH + (column + random.nextFloat()) * WOODS_CELL, -REACH + (row + random.nextFloat()) * WOODS_CELL)
                 val away = GeometryEngine.distance(at, centre).coerceAtLeast(1f)
                 val leaning = ((at.x - centre.x) * lean.x + (at.y - centre.y) * lean.y) / away
                 if (random.nextFloat() > density * (1f + 0.8f * leaning)) continue
                 val big = distanceToSite(at) > 9f && random.nextFloat() < 0.8f
                 when {
+                    cells === others -> placeFarTree(at, conifers)
                     !big -> place(SceneryKind.Bush, at, between(0.6f, 1.1f))
-                    abs(sin(at.x / 17f) * cos(at.y / 19f)) < conifers * 0.6f -> place(SceneryKind.Conifer, at, between(1.5f, 2.4f))
+                    isConifer(at, conifers) -> place(SceneryKind.Conifer, at, between(1.5f, 2.4f))
                     else -> place(SceneryKind.Tree, at, between(1.9f, 3.4f))
                 }
             }
         }
+    }
+
+    /** Conifers and other trees stand in groups; [share] is how many are conifers. */
+    private fun isConifer(
+        at: Vec2,
+        share: Float,
+    ) = abs(sin(at.x / 17f) * cos(at.y / 19f)) < share * 0.6f
+
+    /** Only roads and walls get this far. Trees may touch: checking each against thousands of others takes too long. */
+    private fun placeFarTree(
+        at: Vec2,
+        conifers: Float,
+    ) {
+        val conifer = isConifer(at, conifers)
+        val radius = if (conifer) between(1.5f, 2.4f) else between(1.9f, 3.4f)
+        if (!isOffRoad(at, radius) || outworks.let { it != null && it.distanceTo(at) <= radius + OUTWORKS_CLEARANCE }) return
+        items += SceneryItem(if (conifer) SceneryKind.Conifer else SceneryKind.Tree, at, radius, random.nextFloat() * 360f, random.nextInt(1000))
     }
 }

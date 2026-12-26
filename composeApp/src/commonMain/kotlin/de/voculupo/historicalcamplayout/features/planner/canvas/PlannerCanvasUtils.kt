@@ -4,11 +4,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.Vec2
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
+import kotlin.math.abs
 
 /** Lets UI tests find the canvas to click and drag on it. */
 internal const val PLANNER_CANVAS_TAG = "planner-canvas"
@@ -39,21 +42,75 @@ internal fun centeredParcelOriginPx(
     return Offset(x, y)
 }
 
-/** Limits the map pan so at least half the parcel (or half the screen, for a big parcel) stays visible. */
+/**
+ * Limits the map pan so at least half the parcel (or half the screen, for a big parcel) stays visible and the screen
+ * never leaves the surroundings, which reach [sceneryPx] beyond the parcel. [shift] is where the plan rests without a pan.
+ */
 internal fun clampCanvasPan(
     pan: Offset,
     canvasSizePx: Size,
     parcelSizePx: Size,
+    shift: Offset,
+    sceneryPx: Float,
 ): Offset {
-    val centered = centeredParcelOriginPx(canvasSizePx, parcelSizePx)
+    val centered = centeredParcelOriginPx(canvasSizePx, parcelSizePx) + shift
     val keepX = minOf(parcelSizePx.width, canvasSizePx.width) / 2f
     val keepY = minOf(parcelSizePx.height, canvasSizePx.height) / 2f
     // Parcel spans [centered + pan, centered + pan + parcelSize]; keep keepX/keepY of it inside the canvas.
     return Offset(
-        pan.x.coerceIn(keepX - parcelSizePx.width - centered.x, canvasSizePx.width - keepX - centered.x),
-        pan.y.coerceIn(keepY - parcelSizePx.height - centered.y, canvasSizePx.height - keepY - centered.y),
+        clampPan(
+            pan.x,
+            maxOf(keepX - parcelSizePx.width, canvasSizePx.width - parcelSizePx.width - sceneryPx) - centered.x,
+            minOf(canvasSizePx.width - keepX, sceneryPx) - centered.x,
+        ),
+        clampPan(
+            pan.y,
+            maxOf(keepY - parcelSizePx.height, canvasSizePx.height - parcelSizePx.height - sceneryPx) - centered.y,
+            minOf(canvasSizePx.height - keepY, sceneryPx) - centered.y,
+        ),
     )
 }
+
+/** Without any room, for a moment while the window or the site changes, the plan rests where it is without a pan. */
+private fun clampPan(
+    pan: Float,
+    min: Float,
+    max: Float,
+) = if (min <= max) pan.coerceIn(min, max) else 0f
+
+/** Pixels per metre at which the whole site fits beside panels of [coveredPx] in total. */
+internal fun fittingZoom(
+    parcel: Parcel,
+    canvas: Size,
+    coveredPx: Float,
+): Float {
+    // A window hardly wider than its panels: better a plan partly under them than a tiny one.
+    val freeWidth = maxOf(canvas.width - coveredPx, canvas.width * 0.4f)
+    return minOf(freeWidth / parcel.widthMeters, canvas.height / parcel.heightMeters) * FIT_MARGIN
+}
+
+/**
+ * Pixels per metre at which zooming out ends: the whole site with a little of its surroundings, but never more than the
+ * surroundings there are. [shiftPx] is how far panels move the plan sideways.
+ */
+internal fun farthestZoom(
+    parcel: Parcel,
+    canvas: Size,
+    coveredPx: Float,
+    shiftPx: Float,
+): Float {
+    val scenery = 2f * sceneryReach(parcel)
+    val filled = maxOf((canvas.width + 2f * abs(shiftPx)) / (parcel.widthMeters + scenery), canvas.height / (parcel.heightMeters + scenery))
+    // Tiny sites never fill the screen; they keep some room to zoom.
+    val withSurroundings = minOf(fittingZoom(parcel, canvas, coveredPx) * FARTHEST_SHARE_OF_FIT, PlannerDomainOps.MAX_PIXELS_PER_METER / 2f)
+    return maxOf(withSurroundings, filled).coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
+}
+
+/** Share of the screen a zoomed-to-fit site takes, leaving room for the dimension labels. */
+private const val FIT_MARGIN = 0.88f
+
+/** How much smaller than zoomed-to-fit the site can get. */
+private const val FARTHEST_SHARE_OF_FIT = 0.65f
 
 internal fun Vec2.toOffsetPx(
     pixelsPerMeter: Float = 1f,

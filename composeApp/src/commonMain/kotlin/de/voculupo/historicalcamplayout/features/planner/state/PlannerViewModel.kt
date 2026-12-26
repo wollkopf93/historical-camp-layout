@@ -415,9 +415,12 @@ class PlannerViewModel(
     /** Brings the whole site into view. */
     fun fitPlan() = _uiState.update { it.copy(fitRequests = it.fitRequests + 1) }
 
+    /** How far out the plan can be zoomed; the canvas knows, as it depends on the site and the window. */
+    fun setMinZoom(pixelsPerMeter: Float) = _uiState.update { it.copy(minPixelsPerMeter = pixelsPerMeter) }
+
     fun setZoomLive(pixelsPerMeter: Float) {
-        val target = pixelsPerMeter.coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
-        if (abs(target - _uiState.value.project.pixelsPerMeter) < 0.01f) return
+        val target = _uiState.value.zoomWithinLimits(pixelsPerMeter)
+        if (target == _uiState.value.project.pixelsPerMeter) return
         _uiState.update { it.copy(project = it.project.copy(pixelsPerMeter = target)) }
     }
 

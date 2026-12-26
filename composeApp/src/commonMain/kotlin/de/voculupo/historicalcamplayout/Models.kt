@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout
 
 import androidx.navigation3.runtime.NavKey
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -370,6 +371,8 @@ data class PlannerUiState(
     val dragHints: DragHints? = null,
     /** Goes up each time the user wants the whole site in view; only the canvas knows its size. */
     val fitRequests: Int = 0,
+    /** Where zooming out ends; set by the canvas, as it depends on the site and the window. */
+    val minPixelsPerMeter: Float = PlannerDomainOps.MIN_PIXELS_PER_METER,
     /** The user's choice; null follows the system. */
     val darkTheme: Boolean? = null,
     /** For applications; see [AppSettings]. */
@@ -400,4 +403,8 @@ data class PlannerUiState(
     /** True when something is selected and every selected asset is locked. */
     val selectionAllLocked: Boolean
         get() = selectedAssets.let { it.isNotEmpty() && it.all { asset -> asset.isLocked } }
+
+    /** [pixelsPerMeter] or the nearest zoom allowed. A plan already farther out stays so, it only gets no smaller. */
+    fun zoomWithinLimits(pixelsPerMeter: Float): Float =
+        pixelsPerMeter.coerceIn(minOf(minPixelsPerMeter, project.pixelsPerMeter), PlannerDomainOps.MAX_PIXELS_PER_METER)
 }

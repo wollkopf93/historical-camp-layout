@@ -21,7 +21,6 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.state.OutlineOps
-import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
 import de.voculupo.historicalcamplayout.features.planner.state.finishSiteShape
@@ -75,6 +74,13 @@ internal class CanvasViewState(
         canvasSize: Size,
         project: PlannerProject,
     ): Offset = centeredParcelOriginPx(canvasSize, parcelSizePx(project)) + centerShiftPx + panPx
+
+    /** [pan], or the nearest one that stays by the site and its surroundings. */
+    fun clampedPan(
+        pan: Offset,
+        canvasSize: Size,
+        project: PlannerProject,
+    ): Offset = clampCanvasPan(pan, canvasSize, parcelSizePx(project), centerShiftPx, sceneryReach(project.parcel) * project.pixelsPerMeter)
 }
 
 private fun PointerInputScope.canvasSize() = Size(size.width.toFloat(), size.height.toFloat())
@@ -230,7 +236,7 @@ private fun pinchZoomAndPan(
     val parcel = live.project.parcel
     val zoom = zoomFactor.coerceIn(0.9f, 1.1f)
     val oldPpm = view.pinchZoomPpm
-    val newPpm = (oldPpm * zoom).coerceIn(PlannerDomainOps.MIN_PIXELS_PER_METER, PlannerDomainOps.MAX_PIXELS_PER_METER)
+    val newPpm = live.zoomWithinLimits(oldPpm * zoom)
     val oldParcelSize = Size(parcel.widthMeters * oldPpm, parcel.heightMeters * oldPpm)
     val oldOrigin = centeredParcelOriginPx(canvasSize, oldParcelSize) + view.centerShiftPx + view.panPx
     val worldAtCentroid = GeometryEngine.offsetToMeters(centroid - oldOrigin, oldPpm)
@@ -238,10 +244,10 @@ private fun pinchZoomAndPan(
     val anchoredPan =
         centroid - GeometryEngine.metersToOffset(worldAtCentroid, newPpm) - centeredParcelOriginPx(canvasSize, newParcelSize) -
             view.centerShiftPx
-    view.panPx = clampCanvasPan(anchoredPan + pan, canvasSize, newParcelSize)
+    view.panPx = view.clampedPan(anchoredPan + pan, canvasSize, live.project.copy(pixelsPerMeter = newPpm))
     if (abs(zoom - 1f) > 0.001f) {
         view.pinchZoomPpm = newPpm
-        if (abs(newPpm - view.lastCommittedZoomPpm) > 0.08f) {
+        if (abs(newPpm - view.lastCommittedZoomPpm) > newPpm * 0.002f) {
             viewModel.setZoomLive(newPpm)
             view.lastCommittedZoomPpm = newPpm
         }
@@ -426,7 +432,7 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
                 }
 
                 PlanDrag.Map -> {
-                    view.panPx = clampCanvasPan(view.panPx + dragAmount, canvasSize(), parcelSizePx(state.project))
+                    view.panPx = view.clampedPan(view.panPx + dragAmount, canvasSize(), state.project)
                 }
 
                 PlanDrag.Stretch -> {

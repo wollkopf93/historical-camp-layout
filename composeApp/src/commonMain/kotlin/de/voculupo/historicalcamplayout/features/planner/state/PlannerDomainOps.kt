@@ -225,8 +225,8 @@ internal object PlannerDomainOps {
     /** Smallest parcel side the app accepts (see PlannerViewModel.updateParcel). */
     const val MIN_PARCEL_METERS = 0.5f
 
-    /** Small enough that a 200 m site still fits a phone screen. */
-    const val MIN_PIXELS_PER_METER = 4f
+    /** Small enough that the largest site ([Parcel.MAX_METERS]) still fits a small window. */
+    const val MIN_PIXELS_PER_METER = 0.4f
     const val MAX_PIXELS_PER_METER = 180f
     const val DEFAULT_PIXELS_PER_METER = 50f
 

@@ -318,7 +318,11 @@ internal fun ExpandedLayout(
                 Row(modifier = Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val zoomOut = stringResource(Res.string.zoom_out)
                     val zoomIn = stringResource(Res.string.zoom_in)
-                    IconButton(onClick = viewModel::zoomOut, modifier = Modifier.semantics { contentDescription = zoomOut }) { Text("−") }
+                    IconButton(
+                        onClick = viewModel::zoomOut,
+                        enabled = state.project.pixelsPerMeter > state.minPixelsPerMeter,
+                        modifier = Modifier.semantics { contentDescription = zoomOut },
+                    ) { Text("−") }
                     Text("${(state.project.pixelsPerMeter / 50f * 100f).roundToInt()} %", style = MaterialTheme.typography.labelLarge)
                     IconButton(onClick = viewModel::zoomIn, modifier = Modifier.semantics { contentDescription = zoomIn }) { Text("+") }
                     IconButton(

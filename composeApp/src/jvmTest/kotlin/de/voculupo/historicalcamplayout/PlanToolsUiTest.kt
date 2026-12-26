@@ -49,6 +49,7 @@ import lagerplaner.composeapp.generated.resources.outline_free
 import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.width_m
+import lagerplaner.composeapp.generated.resources.zoom_out
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
@@ -289,6 +290,21 @@ class PlanToolsUiTest {
             val (left, right) = planInsets(1600.dp, tentsOpen = true)
             val width = parcelSizePx(vm.uiState.value.project).width
             assertTrue(width in 600f..(1600f - left.value - right.value), "site is $width px wide")
+        }
+
+    @Test
+    fun zoomingOut_endsALittleAfterTheWholeSite() =
+        runApp { vm ->
+            vm.fitPlan()
+            waitForIdle()
+            val fitting = vm.uiState.value.project.pixelsPerMeter
+            repeat(40) { vm.zoomOut() }
+            waitForIdle()
+            val farthest = vm.uiState.value.project.pixelsPerMeter
+            assertTrue(farthest in fitting * 0.6f..fitting * 0.7f, "$fitting -> $farthest")
+            onNodeWithContentDescription(runBlocking { getString(Res.string.zoom_out) }).assertIsNotEnabled()
+            vm.zoomIn()
+            assertTrue(vm.uiState.value.project.pixelsPerMeter > farthest)
         }
 
     @Test

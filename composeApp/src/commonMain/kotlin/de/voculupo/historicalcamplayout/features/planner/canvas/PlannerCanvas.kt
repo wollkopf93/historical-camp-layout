@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
-import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Polygons
@@ -36,7 +35,6 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.platform.platformScrollZoom
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
 
 /** The plan: draws the camp and turns taps, drags, pinches and preset drops into view model calls. */
 @Composable
@@ -93,10 +91,19 @@ internal fun PlannerCanvas(
     LaunchedEffect(state.project.parcel) {
         if (currentState.currentTool != PlannerToolMode.SiteShape) view.panPx = Offset.Zero
     }
+    // Another camp, a smaller site or a larger window: a plan that is now too small comes closer.
+    val farthest = { farthestZoom(state.project.parcel, view.rootRect.size, leftPx + rightPx, (leftPx - rightPx) / 2f) }
+    LaunchedEffect(state.project.parcel, view.rootRect.size, leftPx, rightPx) {
+        if (!view.rootRect.isEmpty) viewModel.setMinZoom(farthest())
+    }
+    LaunchedEffect(state.project.id, state.project.parcel, view.rootRect.size) {
+        if (view.rootRect.isEmpty || currentState.currentTool == PlannerToolMode.SiteShape) return@LaunchedEffect
+        if (viewModel.uiState.value.project.pixelsPerMeter < farthest()) viewModel.setZoomLive(farthest())
+    }
     // A site wider or taller than the screen (phones, auto setup) zooms out once so all of it is in view.
     LaunchedEffect(state.project.parcel, view.rootRect.isEmpty) {
         if (view.rootRect.isEmpty || currentState.currentTool == PlannerToolMode.SiteShape) return@LaunchedEffect
-        val fit = fittingZoom(state.project, view.rootRect.size, leftPx + rightPx)
+        val fit = fittingZoom(state.project.parcel, view.rootRect.size, leftPx + rightPx)
         if (fit < state.project.pixelsPerMeter) viewModel.setZoomLive(fit)
     }
     // Requests from before this canvas was there are done with.
@@ -105,7 +112,7 @@ internal fun PlannerCanvas(
         if (state.fitRequests == handledFits || view.rootRect.isEmpty) return@LaunchedEffect
         handledFits = state.fitRequests
         view.panPx = Offset.Zero
-        viewModel.setZoomLive(fittingZoom(state.project, view.rootRect.size, leftPx + rightPx))
+        viewModel.setZoomLive(fittingZoom(state.project.parcel, view.rootRect.size, leftPx + rightPx))
     }
     // What was just selected must not end up under the panel that opens for it.
     LaunchedEffect(state.selectedAssetIds, state.selectedZone?.id, view.rootRect.isEmpty) {
@@ -123,14 +130,21 @@ internal fun PlannerCanvas(
         if (hidden <= 0f) return@LaunchedEffect
         val from = view.panPx
         animate(0f, hidden) { moved, _ ->
-            view.panPx = clampCanvasPan(from - Offset(moved, 0f), canvasSize, parcelSizePx(live.project))
+            view.panPx = view.clampedPan(from - Offset(moved, 0f), canvasSize, live.project)
         }
+    }
+    // Zoomed out or in a larger window, the pan may point beyond the surroundings.
+    LaunchedEffect(state.project.pixelsPerMeter, view.rootRect.size) {
+        if (view.rootRect.isEmpty || currentState.currentTool == PlannerToolMode.SiteShape) return@LaunchedEffect
+        view.panPx = view.clampedPan(view.panPx, view.rootRect.size, viewModel.uiState.value.project)
     }
     // Zoom changed elsewhere (buttons, wheel): the pinch continues from there.
     LaunchedEffect(state.project.pixelsPerMeter) {
-        if (abs(view.pinchZoomPpm - state.project.pixelsPerMeter) > 1f) {
-            view.pinchZoomPpm = state.project.pixelsPerMeter
-            view.lastCommittedZoomPpm = state.project.pixelsPerMeter
+        // Not the composed state: a running pinch may be ahead of it.
+        val live = viewModel.uiState.value.project.pixelsPerMeter
+        if (live != view.lastCommittedZoomPpm) {
+            view.pinchZoomPpm = live
+            view.lastCommittedZoomPpm = live
         }
     }
     LaunchedEffect(presetDrag.drop, view.rootRect, state.project.parcel, state.project.pixelsPerMeter) {
@@ -211,17 +225,6 @@ internal fun PlannerCanvas(
     }
 }
 
-/** Pixels per metre at which the whole site fits beside panels of [coveredPx] in total. */
-private fun fittingZoom(
-    project: PlannerProject,
-    canvas: Size,
-    coveredPx: Float,
-): Float {
-    // A window hardly wider than its panels: better a plan partly under them than a tiny one.
-    val freeWidth = maxOf(canvas.width - coveredPx, canvas.width * 0.4f)
-    return minOf(freeWidth / project.parcel.widthMeters, canvas.height / project.parcel.heightMeters) * FIT_MARGIN
-}
-
 /** The box around the selected tents or zone, in metres. */
 private fun selectionBounds(state: PlannerUiState): Rect? {
     val presetsById = state.presets.associateBy { it.id }
@@ -232,6 +235,3 @@ private fun selectionBounds(state: PlannerUiState): Rect? {
             }
     return if (points.isEmpty()) null else Polygons.boundsOf(points)
 }
-
-/** Share of the screen a zoomed-to-fit site takes, leaving room for the dimension labels. */
-private const val FIT_MARGIN = 0.88f

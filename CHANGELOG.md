@@ -8,7 +8,11 @@ that part its version number.
 
 ### Deutsch
 
+- Der Plan lässt sich nur noch so weit verkleinern, dass der ganze Platz mit etwas Umgebung zu sehen ist. Auch beim Verschieben bleibst du im Gelände.
+
 ### English
+
+- Zooming out now stops once the whole site and a little of its surroundings are in view. Moving the plan never leaves the landscape either.
 
 ## 1.0.9
 
