@@ -33,6 +33,7 @@ object AndroidFilePicker {
     private var open: ActivityResultLauncher<Array<String>>? = null
     private var createJson: ActivityResultLauncher<String>? = null
     private var createPng: ActivityResultLauncher<String>? = null
+    private var createPdf: ActivityResultLauncher<String>? = null
 
     // shortcut: kept in memory, so a pick is lost if Android kills the app while the picker is open; rare, the user picks again.
     private var onPicked: ((Uri) -> Unit)? = null
@@ -45,6 +46,7 @@ object AndroidFilePicker {
         open = activity.registerForActivityResult(ActivityResultContracts.OpenDocument(), handle)
         createJson = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/json"), handle)
         createPng = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("image/png"), handle)
+        createPdf = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf"), handle)
     }
 
     // Any type: chat apps often send JSON as text/plain or octet-stream; a wrong file only fails to parse.
@@ -59,6 +61,11 @@ object AndroidFilePicker {
         name: String,
         onPicked: (Uri) -> Unit,
     ) = launch(onPicked) { createPng?.launch(name) }
+
+    fun createPdf(
+        name: String,
+        onPicked: (Uri) -> Unit,
+    ) = launch(onPicked) { createPdf?.launch(name) }
 
     private fun launch(
         callback: (Uri) -> Unit,
@@ -135,6 +142,12 @@ class AndroidProjectStorage(
         check(image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
     }
 
+    override fun sharePdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    ) = share(fileName, "application/pdf", onFailed) { it.write(pdf) }
+
     /** Writes the file to the cache and opens the system's share sheet, which lets the chosen app read just that file. */
     private fun share(
         fileName: String,
@@ -167,6 +180,12 @@ class AndroidProjectStorage(
         val bitmap = image.asAndroidBitmap()
         AndroidFilePicker.createPng(PNG_FILE) { uri -> write(uri, onFailed) { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) } }
     }
+
+    override fun exportPdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    ) = AndroidFilePicker.createPdf(fileName) { uri -> write(uri, onFailed) { it.write(pdf) } }
 
     /** Writes into the file the user just created; "wt" truncates it if the picker reused an existing one. */
     private fun write(

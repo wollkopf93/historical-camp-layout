@@ -59,6 +59,9 @@ class PlannerViewModel(
     /** The saved camps, for what the plan screen does with them: saving, taking over a plan, going back. */
     val camps: CampLibrary get() = session.camps
 
+    /** What the application dialog keeps and exports. */
+    val applicant = Applicant(session, storage)
+
     private val presetsById: Map<String, TentPreset> get() = _uiState.value.presets.associateBy { it.id }
 
     init {
@@ -68,6 +71,7 @@ class PlannerViewModel(
         val only = saved.filterNot { it.template }.singleOrNull()
         val project = only ?: PlannerProject(id = newId())
         val seen = storage.loadSeenHints().orEmpty()
+        val settings = storage.loadSettings() ?: AppSettings()
         _uiState.update {
             it.copy(
                 presets = presets,
@@ -77,7 +81,8 @@ class PlannerViewModel(
                 // Someone who already has tents on the plan needs no welcome.
                 showIntro = OnboardingHint.INTRO !in seen && saved.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
-                darkTheme = storage.loadSettings()?.darkTheme,
+                darkTheme = settings.darkTheme,
+                contact = settings.contact,
             )
         }
         session.resetHistory(project)
@@ -107,8 +112,7 @@ class PlannerViewModel(
 
     fun setDarkTheme(dark: Boolean) {
         _uiState.update { it.copy(darkTheme = dark) }
-        // Not worth a message: the choice still holds until the app closes.
-        runCatching { storage.saveSettings(AppSettings(darkTheme = dark)) }
+        storage.changeSettings { copy(darkTheme = dark) }
     }
 
     fun setShowNames(show: Boolean) = _uiState.update { it.copy(showNames = show) }

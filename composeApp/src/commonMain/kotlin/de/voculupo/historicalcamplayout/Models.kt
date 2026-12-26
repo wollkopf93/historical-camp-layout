@@ -254,6 +254,8 @@ data class PlannerProject(
     val template: Boolean = false,
     /** Beside [draft], not instead of it: older versions of the app read the file as a draft. */
     val application: CampApplication? = null,
+    /** How many come along; null when not known yet. */
+    val people: Int? = null,
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
@@ -351,6 +353,8 @@ data class PlannerUiState(
     val fitRequests: Int = 0,
     /** The user's choice; null follows the system. */
     val darkTheme: Boolean? = null,
+    /** For applications; see [AppSettings]. */
+    val contact: Contact = Contact(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val notice: Notice? = null,

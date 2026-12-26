@@ -76,4 +76,15 @@ class InMemoryStorage : ProjectStorage {
         image: ImageBitmap,
         onFailed: () -> Unit,
     ) = Unit
+
+    /** Name and content of the application sheet exported last. */
+    var exportedPdf: Pair<String, ByteArray>? = null
+
+    override fun exportPdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    ) {
+        exportedPdf = fileName to pdf
+    }
 }

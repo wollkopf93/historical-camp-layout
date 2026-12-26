@@ -52,6 +52,7 @@ import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.Vec2
@@ -317,20 +318,33 @@ fun App(
             )
         }
         if (showApplication) {
+            val sketchPng = { sketch: PlannerProject -> renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont) }
             ApplicationDialog(
                 project = state.project,
                 presets = state.presets,
-                onExportPng = { sketch ->
-                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont))
+                savedContact = state.contact,
+                actions =
+                    ApplicationActions(
+                        onExportPdf = viewModel.applicant::exportPdf,
+                        onExportPng = { viewModel.exportPng(sketchPng(it)) },
+                        onSharePdf = if (viewModel.canShare) viewModel.applicant::sharePdf else null,
+                        onSharePng = if (viewModel.canShare) ({ viewModel.sharePng(sketchPng(it)) }) else null,
+                        onKeep = viewModel.applicant::keep,
+                        onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
+                    ),
+                render = { sketch, scale ->
+                    renderCampPng(
+                        sketch,
+                        state.presets,
+                        presetNames,
+                        fontFamilyResolver,
+                        planFont,
+                        textDensity = scale.density,
+                        paddingMeters = scale.paddingMeters,
+                        everyName = scale.everyName,
+                    )
                 },
-                onSharePng =
-                    if (viewModel.canShare) {
-                        { sketch -> viewModel.sharePng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont)) }
-                    } else {
-                        null
-                    },
                 onDismiss = { showApplication = false },
-                onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
             )
         }
         if (state.siteTooTight) {
