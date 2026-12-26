@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.finishSiteShape
+import de.voculupo.historicalcamplayout.features.planner.state.shapeSiteLive
+import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
 import de.voculupo.historicalcamplayout.update.ReleaseAsset
 import de.voculupo.historicalcamplayout.update.Update
 import de.voculupo.historicalcamplayout.update.UpdateNotice

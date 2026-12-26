@@ -33,7 +33,6 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import de.voculupo.historicalcamplayout.resized
-import de.voculupo.historicalcamplayout.withSettledSite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -321,23 +320,6 @@ class PlannerViewModel(
             _uiState.update { it.copy(siteTooTight = true) }
         }
     }
-
-    /** Lets the user drag the corners of the site. */
-    fun startSiteShape() {
-        setSelection(emptySet())
-        setTool(PlannerToolMode.SiteShape)
-    }
-
-    /** New corners while one is dragged; width and depth follow in [finishSiteShape]. */
-    fun shapeSiteLive(corners: List<Vec2>) = updateProjectLive { copy(parcel = parcel.copy(corners = corners)) }
-
-    /** Ends a corner drag as one undo step. The plan may get a new top left corner, see [withSettledSite]. */
-    fun finishSiteShape() {
-        val presets = presetsById
-        mutateProject(foldLiveEdits = true) { clampAssetsToParcel(withSettledSite(), presets) }
-    }
-
-    fun makeSiteRectangle() = mutateProject { copy(parcel = parcel.copy(corners = emptyList())) }
 
     fun dismissSiteTooTight() = _uiState.update { it.copy(siteTooTight = false) }
 

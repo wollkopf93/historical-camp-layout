@@ -24,6 +24,8 @@ import de.voculupo.historicalcamplayout.features.planner.state.OutlineOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
+import de.voculupo.historicalcamplayout.features.planner.state.finishSiteShape
+import de.voculupo.historicalcamplayout.features.planner.state.shapeSiteLive
 import kotlin.math.abs
 import kotlin.math.atan2
 

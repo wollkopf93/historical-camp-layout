@@ -54,6 +54,7 @@ import de.voculupo.historicalcamplayout.features.inventory.InventoryPane
 import de.voculupo.historicalcamplayout.features.planner.canvas.PlannerCanvas
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.rememberWarningTexts
@@ -366,7 +367,7 @@ private fun ProjectMenu(
                 ProjectFields(
                     state,
                     viewModel,
-                    onShapeSite = run(viewModel::startSiteShape),
+                    onShapeSite = run { viewModel.startSiteShape() },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))

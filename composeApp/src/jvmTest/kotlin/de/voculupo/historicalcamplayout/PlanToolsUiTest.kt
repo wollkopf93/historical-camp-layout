@@ -39,6 +39,8 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.centeredParcelOr
 import de.voculupo.historicalcamplayout.features.planner.canvas.parcelSizePx
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
+import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
+import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
 import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.apply_area

@@ -63,6 +63,7 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.presetDisplayName
@@ -240,7 +241,7 @@ private fun ToolHintCard(
                 TextButton(onClick = viewModel::clearBlockZones) { Text(stringResource(Res.string.clear_block_zones)) }
             }
             if (tool == PlannerToolMode.SiteShape && !state.project.parcel.isRectangle) {
-                TextButton(onClick = viewModel::makeSiteRectangle) { Text(stringResource(Res.string.outline_rectangle)) }
+                TextButton(onClick = { viewModel.makeSiteRectangle() }) { Text(stringResource(Res.string.outline_rectangle)) }
             }
             if (tool == PlannerToolMode.MultiSelect) {
                 TextButton(onClick = viewModel::selectAll) { Text(stringResource(Res.string.select_all)) }
