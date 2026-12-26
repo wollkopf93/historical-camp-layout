@@ -8,7 +8,13 @@ that part its version number.
 
 ### Deutsch
 
+- Handy: Uhrzeit, Akku und die Android-Tasten sind jetzt auf jeder Seite gut lesbar, auch im dunklen Design.
+- Namen von Sperrzonen auf dem Plan und kleine graue Texte im dunklen Design sind besser lesbar.
+
 ### English
+
+- Phone: the clock, the battery and the Android buttons are now easy to read on every page, in the dark theme too.
+- Names of blocked zones on the plan and small grey texts in the dark theme are easier to read.
 
 ## 1.0.9
 

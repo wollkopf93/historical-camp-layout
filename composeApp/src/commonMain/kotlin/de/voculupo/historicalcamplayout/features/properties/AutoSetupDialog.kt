@@ -60,6 +60,7 @@ import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.app.DialogBarIcons
 import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
@@ -193,6 +194,7 @@ internal fun AutoSetupDialog(
             val desktop = maxWidth >= DESKTOP_WIDTH && maxHeight >= DESKTOP_HEIGHT
             // Phones get the whole screen, a window in between a card of a phone's shape.
             val card = maxWidth > 700.dp
+            DialogBarIcons(fullScreen = !desktop && !card)
             val state =
                 rememberAutoSetupState(
                     project,

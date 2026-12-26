@@ -535,7 +535,8 @@ internal fun DrawScope.drawBlockZone(
         return
     }
     val area = polygonPath(zone.points, origin, pixelsPerMeter)
-    if (zone.kind == FreeAreaKind.CUSTOM) {
+    val light = zone.kind == FreeAreaKind.CUSTOM
+    if (light) {
         // Kept free on purpose, not forbidden: light instead of red.
         drawPath(area, color = Color(0x66F4EBD0))
         drawPath(area, color = Color(0xCCF4EBD0), style = Stroke(1.5.dp.toPx()))
@@ -543,7 +544,7 @@ internal fun DrawScope.drawBlockZone(
         drawPath(area, color = Color(0x66AA0000))
     }
     if (planText == null || zone.label.isBlank()) return
-    val style = TextStyle(color = Color(0xFF3A0E05), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val style = TextStyle(color = Color(if (light) 0xFF3A0E05 else 0xFFFFF8E6), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val layout = planText.measure(zone.label, style = style)
     drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y - layout.size.height / 2f))
 }

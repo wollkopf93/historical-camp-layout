@@ -33,6 +33,12 @@ actual fun PlatformBackHandler(
     onBack: () -> Unit,
 ) = Unit
 
+@androidx.compose.runtime.Composable
+actual fun SystemBarIcons(
+    darkStatusBarIcons: Boolean,
+    darkNavigationBarIcons: Boolean,
+) = Unit
+
 /** jpackage sets this only in an installed app. */
 @androidx.compose.runtime.Composable
 actual fun appVersion(): String? = System.getProperty("jpackage.app-version")

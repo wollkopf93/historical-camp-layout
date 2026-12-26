@@ -12,4 +12,20 @@ class AppUiLogicTest {
         assertFalse(AppUiLogic.shouldUseCompactShell(isAndroid = true, widthDp = 1280f))
         assertFalse(AppUiLogic.shouldUseCompactShell(isAndroid = false, widthDp = 411f))
     }
+
+    @Test
+    fun statusBarIcons_followTheThemeExceptOnThePlan() {
+        fun dark(
+            darkTheme: Boolean,
+            planOnTop: Boolean,
+            planDimmed: Boolean = false,
+        ) = AppUiLogic.darkStatusBarIcons(darkTheme, planOnTop, planDimmed)
+        assertFalse(dark(darkTheme = true, planOnTop = false))
+        assertTrue(dark(darkTheme = false, planOnTop = false))
+        assertTrue(dark(darkTheme = true, planOnTop = true))
+        assertTrue(dark(darkTheme = false, planOnTop = true))
+        assertFalse(dark(darkTheme = false, planOnTop = true, planDimmed = true))
+        // Left behind by a sheet of the plan, it must not reach the overview.
+        assertTrue(dark(darkTheme = false, planOnTop = false, planDimmed = true))
+    }
 }

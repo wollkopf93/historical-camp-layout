@@ -116,7 +116,7 @@ class TouchGesturesDeviceTest {
     }
 }
 
-private class MemoryStorage : ProjectStorage {
+internal class MemoryStorage : ProjectStorage {
     private var saved: PlannerProject? = null
 
     override fun saveProject(project: PlannerProject) {
