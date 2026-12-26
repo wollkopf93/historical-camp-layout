@@ -88,6 +88,7 @@ internal val formerRopeAnchors: Map<String, List<RopeAnchor>> =
         "round_5" to formerRoundRopes(radius = 2.5f, length = 1.8f),
     )
 
+@Suppress("LongMethod") // A plain list of tents, not logic.
 fun defaultPresets(): List<TentPreset> =
     listOf(
         // ==========================================

@@ -12,7 +12,8 @@ complexity:
   LargeClass:
     allowedLines: 1999
   LongMethod:
-    allowedLines: 699
+    # Room for the big screens (CompactLayout, App). Lower this once they are split.
+    allowedLines: 300
   LongParameterList:
     allowedFunctionParameters: 69
     allowedConstructorParameters: 14
