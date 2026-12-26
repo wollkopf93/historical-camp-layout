@@ -69,6 +69,7 @@ import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.features.inventory.CategoryChips
 import de.voculupo.historicalcamplayout.features.inventory.NoPresetFound
 import de.voculupo.historicalcamplayout.features.inventory.PresetCategory
+import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.inventory.byName
 import de.voculupo.historicalcamplayout.features.inventory.searchPresets
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
@@ -345,9 +346,8 @@ internal fun AllSails(
     onSail: (TentPreset, Boolean) -> Unit,
 ) {
     val sails = presets.filter(GeometryEngine::isSunSailPreset).oftenFirst(often)
-    val across = metersAcross(sails)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        sails.forEach { p -> CountRow(p, req.sailPresetIds.count { it == p.id }, across) { add -> onSail(p, add) } }
+        sails.forEach { p -> CountRow(p, req.sailPresetIds.count { it == p.id }) { add -> onSail(p, add) } }
     }
 }
 
@@ -474,10 +474,9 @@ internal fun AllTents(
                 query = ""
             }
         }
-        val across = metersAcross(tents)
         val found = remember(tents, names, query, category) { searchPresets(tents, names, query, category) }
         if (found.isEmpty() && query.isNotBlank()) NoPresetFound()
-        found.forEach { p -> CountRow(p, req.tentPresetIds.count { it == p.id }, across) { add -> onTent(p, add) } }
+        found.forEach { p -> CountRow(p, req.tentPresetIds.count { it == p.id }) { add -> onTent(p, add) } }
     }
 }
 
@@ -629,7 +628,6 @@ internal fun SwitchRow(
 private fun CountRow(
     preset: TentPreset,
     count: Int,
-    metersAcross: Float,
     onStep: (Boolean) -> Unit,
 ) {
     val name = presetDisplayName(preset)
@@ -639,7 +637,7 @@ private fun CountRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Silhouette(preset, metersAcross, Modifier.size(48.dp))
+            PresetPreviewIcon(preset)
             Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Stepper(name, count, onStep)
         }

@@ -11,7 +11,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -28,9 +27,6 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.rememberPlanText
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.BlockKey
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutBlock
-
-internal val tentBrown = Color(0xFF7A5C3E)
-internal val sailCloth = Color(0xFFD9B97A)
 
 /** Grass around the site, for the pegs that stand just outside. */
 private val PREVIEW_PAD = 10.dp
