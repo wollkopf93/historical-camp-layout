@@ -8,6 +8,12 @@ that part its version number.
 
 ### Deutsch
 
+### English
+
+## 1.0.9
+
+### Deutsch
+
 - Der Update-Hinweis sagt, was neu ist.
 - Neu: „Über Lagerplaner“ mit Version, Lizenzen und einem Link für Feedback.
 - Die Vorschau der Auto-Aufstellung sieht jetzt aus wie der Plan, mit Seilen, und die Auswahl zeigt gezeichnete Zelte.
