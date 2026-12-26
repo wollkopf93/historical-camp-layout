@@ -464,6 +464,9 @@ internal fun DrawScope.drawCampfire(
 internal const val GRASS_TILE_PX = 256
 internal const val GRASS_TILE_METERS = 4f
 
+/** Plain grass behind the picture of a single tent in a list. */
+internal val PRESET_TILE_GRASS = Color(0xFF4E6B3A)
+
 private val grass by lazy(::paintGrass)
 
 /**

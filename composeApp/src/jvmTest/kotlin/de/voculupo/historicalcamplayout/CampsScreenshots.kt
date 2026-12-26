@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.voculupo.historicalcamplayout.app.ApplicationActions
 import de.voculupo.historicalcamplayout.app.ApplicationDialog
 import de.voculupo.historicalcamplayout.app.CampDetailsDialog
 import de.voculupo.historicalcamplayout.app.CampsScreen
@@ -214,7 +215,16 @@ class CampsScreenshots {
     @Test
     fun desktopPicker() = shoot("camps-desktop-picker", phone = false, overlay = picker)
 
-    private val application = @Composable { ApplicationDialog(plan, defaultPresets(), {}, {}) }
+    private val application = @Composable {
+        ApplicationDialog(
+            plan,
+            defaultPresets(),
+            savedContact = Contact(),
+            actions = ApplicationActions(onExportPdf = { _, _ -> }, onExportPng = {}),
+            render = { _, _ -> error("nothing is exported") },
+            onDismiss = {},
+        )
+    }
 
     @Test
     fun phoneApplication() = shoot("camps-phone-application", phone = true, overlay = application)

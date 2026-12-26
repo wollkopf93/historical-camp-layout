@@ -57,6 +57,7 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.TentShapeType
 import de.voculupo.historicalcamplayout.app.AnimatedValue
+import de.voculupo.historicalcamplayout.features.planner.canvas.PRESET_TILE_GRASS
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.isMarketTent
@@ -375,7 +376,7 @@ private suspend fun PointerInputScope.detectPresetDrag(
 @Composable
 internal fun PresetPreviewIcon(preset: TentPreset) {
     Canvas(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))) {
-        drawRect(Color(0xFF4E6B3A))
+        drawRect(PRESET_TILE_GRASS)
         val points = GeometryEngine.localOutlinePoints(preset)
         val minX = points.minOf { it.x }
         val minY = points.minOf { it.y }
