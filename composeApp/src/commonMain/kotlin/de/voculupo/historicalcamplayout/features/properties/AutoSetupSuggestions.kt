@@ -23,17 +23,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AutoSetupRequest
-import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.TentPreset
-import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.app.bounce
+import de.voculupo.historicalcamplayout.features.planner.canvas.DraftView
+import de.voculupo.historicalcamplayout.features.planner.canvas.drawCampDraft
+import de.voculupo.historicalcamplayout.features.planner.canvas.newGrassBrush
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.suggestion_displaced
@@ -44,7 +44,6 @@ import lagerplaner.composeapp.generated.resources.suggestion_walkway
 import lagerplaner.composeapp.generated.resources.suggestions
 import lagerplaner.composeapp.generated.resources.walkway_cloth
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.min
 
 private const val MAX_SUGGESTIONS = 3
 
@@ -189,27 +188,10 @@ private fun DraftThumbnail(
     presetsById: Map<String, TentPreset>,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Canvas(modifier) {
-        val scale = min(size.width / req.parcel.widthMeters, size.height / req.parcel.heightMeters)
-        val ground = Size(req.parcel.widthMeters * scale, req.parcel.heightMeters * scale)
-        val origin = Offset((size.width - ground.width) / 2f, (size.height - ground.height) / 2f)
-
-        fun poly(points: List<Vec2>) =
-            Path().apply {
-                points.forEachIndexed { i, p ->
-                    val x = origin.x + p.x * scale
-                    val y = origin.y + p.y * scale
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-        drawRect(colors.surfaceVariant, topLeft = origin, size = ground)
-        draft.zones.forEach { drawPath(poly(it.points), Color(0x66AA0000)) }
-        (draft.kept + draft.assets).forEach { asset ->
-            val preset = presetsById[asset.presetId] ?: return@forEach
-            val fill = if (GeometryEngine.isSunSailPreset(preset)) Color(0xCCD9B97A) else tentBrown
-            drawPath(poly(GeometryEngine.assetWorldOutline(asset, preset)), fill)
-        }
+    val grassBrush = remember { newGrassBrush() }
+    val scenery = remember(draft, presetsById) { draft.scenery(presetsById) }
+    Canvas(modifier.clip(MaterialTheme.shapes.small)) {
+        val camp = PlannerProject(parcel = req.parcel, assets = scenery.assets, blockZones = scenery.zones)
+        drawCampDraft(camp, presetsById, scenery.hiddenRopes, DraftView(size, req.parcel, 4.dp.toPx()), grassBrush, planText = null)
     }
 }

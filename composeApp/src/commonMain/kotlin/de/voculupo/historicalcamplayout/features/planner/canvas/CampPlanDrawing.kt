@@ -370,7 +370,7 @@ private fun DrawScope.drawNumberBadge(
 }
 
 /** Small arrow just outside the entry, pointing out of the tent. */
-private fun DrawScope.drawEntryArrow(
+internal fun DrawScope.drawEntryArrow(
     asset: PlacedAsset,
     preset: TentPreset,
     pixelsPerMeter: Float,
@@ -404,7 +404,7 @@ private fun DrawScope.drawAnchorSlots(
     }
 }
 
-private fun DrawScope.drawGrid(
+internal fun DrawScope.drawGrid(
     project: PlannerProject,
     origin: Offset,
 ) {
@@ -439,7 +439,7 @@ private fun DrawScope.drawGrid(
     lines(MAJOR_GRID_METERS, GRID_MAJOR_INK, 1.5f)
 }
 
-private fun DrawScope.drawParcelBounds(
+internal fun DrawScope.drawParcelBounds(
     project: PlannerProject,
     origin: Offset,
 ) {
@@ -455,7 +455,7 @@ private fun DrawScope.drawParcelBounds(
 }
 
 /** Grass that moves and zooms with the plan. */
-private fun DrawScope.drawGround(
+internal fun DrawScope.drawGround(
     brush: Brush,
     pixelsPerMeter: Float,
     origin: Offset,
@@ -481,11 +481,12 @@ private fun DrawScope.drawVignette() =
         ),
     )
 
-private fun DrawScope.drawBlockZone(
+internal fun DrawScope.drawBlockZone(
     zone: BlockZone,
     pixelsPerMeter: Float,
     origin: Offset,
-    planText: PlanText,
+    /** Null where a name would not fit. */
+    planText: PlanText?,
 ) {
     if (zone.points.size < 3) return
     val centre =
@@ -502,7 +503,7 @@ private fun DrawScope.drawBlockZone(
     if (zone.kind == FreeAreaKind.FIRE) {
         val r = zone.points.maxOf { (it.toOffsetPx(pixelsPerMeter, origin) - centre).getDistance() }
         drawCampfire(centre, r)
-        if (zone.label.isNotBlank()) {
+        if (planText != null && zone.label.isNotBlank()) {
             val layout = planText.measure(zone.label, style = TextStyle(color = Color(0xFFF4EBD0), fontSize = 12.sp))
             drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y + r + 2f))
         }
@@ -516,7 +517,7 @@ private fun DrawScope.drawBlockZone(
     } else {
         drawPath(area, color = Color(0x66AA0000))
     }
-    if (zone.label.isBlank()) return
+    if (planText == null || zone.label.isBlank()) return
     val style = TextStyle(color = Color(0xFF3A0E05), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val layout = planText.measure(zone.label, style = style)
     drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y - layout.size.height / 2f))

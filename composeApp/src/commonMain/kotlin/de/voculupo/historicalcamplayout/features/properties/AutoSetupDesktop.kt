@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -153,12 +154,14 @@ private fun PlanColumn(
         ) {
             SetupPreview(scope, draggable = true, modifier = Modifier.fillMaxSize())
             if (!state.hasContent) {
-                Text(
-                    stringResource(Res.string.empty_plan),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp),
-                )
+                // On a plate, because the plan behind it is grass in both themes.
+                Surface(shape = MaterialTheme.shapes.small, modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        stringResource(Res.string.empty_plan),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp, 10.dp),
+                    )
+                }
             }
         }
         // Room for one line, so the plan keeps its size when the draft is replaced.
