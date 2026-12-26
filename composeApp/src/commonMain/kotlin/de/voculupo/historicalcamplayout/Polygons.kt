@@ -117,6 +117,22 @@ internal object Polygons {
         return sqrt(dx * dx + dy * dy)
     }
 
+    /** Shortest distance between the segments a1-a2 and b1-b2; 0 when they cross. */
+    fun segmentDistance(
+        a1: Vec2,
+        a2: Vec2,
+        b1: Vec2,
+        b2: Vec2,
+    ): Float =
+        if (segmentsIntersect(a1, a2, b1, b2)) {
+            0f
+        } else {
+            minOf(
+                minOf(pointToSegmentDistance(a1, b1, b2), pointToSegmentDistance(a2, b1, b2)),
+                minOf(pointToSegmentDistance(b1, a1, a2), pointToSegmentDistance(b2, a1, a2)),
+            )
+        }
+
     /** Unit vector along [v]; straight up (-y) for a zero vector. */
     fun normalize(v: Vec2): Vec2 {
         val len = sqrt(v.x * v.x + v.y * v.y)

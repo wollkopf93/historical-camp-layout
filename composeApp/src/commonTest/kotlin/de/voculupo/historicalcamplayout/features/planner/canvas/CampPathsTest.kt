@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.features.planner.canvas
 
+import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.FreeAreaKind
@@ -8,9 +9,13 @@ import de.voculupo.historicalcamplayout.HeightRange
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
+import de.voculupo.historicalcamplayout.RopeSegment
+import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.defaultPresets
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -124,6 +129,99 @@ class CampPathsTest {
         fun onLane(at: Footfall) = at.at.x in 8f..18f && at.at.y in 11.8f..15f
         val lane = zone(FreeAreaKind.LANE, 6f, 12f, 20f, 15f)
         assertTrue(steps(lane).count(::onLane) > steps().count(::onLane) + 10, "along the lane")
+    }
+
+    private fun roped(
+        id: String,
+        presetId: String,
+        at: Vec2,
+        turned: Float = 0f,
+    ) = PlacedAsset(
+        id,
+        presetId,
+        position = at,
+        rotationDeg = turned,
+        ropes = PlannerDomainOps.defaultRopes(presets.getValue(presetId)),
+    )
+
+    private fun ropesOf(project: PlannerProject): List<RopeSegment> {
+        val hidden = SailJoins.hiddenRopeIndices(project, presets.values.toList())
+        return project.assets.flatMap { a -> GeometryEngine.visibleRopeSegments(a, hidden[a.id].orEmpty()).map { it.value } }
+    }
+
+    private fun assertClearOfRopes(
+        project: PlannerProject,
+        steps: List<Footfall>,
+    ) {
+        val ropes = ropesOf(project)
+        val touching =
+            steps.filter { step ->
+                ropes.any { Polygons.pointToSegmentDistance(step.at, it.start, it.end) < step.radius * WORN_EDGE - 0.001f }
+            }
+        assertTrue(ropes.isNotEmpty() && touching.isEmpty(), "paths on ropes: $touching")
+    }
+
+    @Test
+    fun pathsLeadUnderTheSail_betweenItsGuyRopes() {
+        val sail = roped("sail", "sun_sail_6x6_flat", Vec2(15f, 13f))
+        // Every entry looks at the sail, some straight at a rope of it.
+        val tents =
+            listOf(Vec2(15f, 2.5f) to 180f, Vec2(4f, 4f) to 135f, Vec2(4f, 13f) to 90f, Vec2(26f, 13f) to 270f, Vec2(26f, 19f) to 300f)
+                .mapIndexed { i, (at, turned) -> roped("$i", "round_4", at, turned) }
+        val project = PlannerProject(parcel = Parcel(30f, 24f), assets = tents + sail)
+        val steps = campPaths(project, presets)
+        assertClearOfRopes(project, steps)
+        assertTrue(steps.any { GeometryEngine.distance(it.at, sail.position) < 0.5f }, "to the sail")
+        tents.forEach { tent ->
+            val (door, _) = GeometryEngine.entryWorld(tent, presets.getValue(tent.presetId))!!
+            assertTrue(steps.any { GeometryEngine.distance(it.at, door) < 1.6f }, "from tent ${tent.id}")
+        }
+    }
+
+    @Test
+    fun everyTentHasAWayOut_besideItsOwnRopes() {
+        presets.values.filterNot(GeometryEngine::isSunSailPreset).forEach { preset ->
+            val home = roped("home", preset.id, Vec2(9f, 13f), 70f)
+            val project = PlannerProject(parcel = Parcel(40f, 26f), assets = listOf(home))
+            val steps = campPaths(project, presets)
+            if (home.ropes.isNotEmpty()) assertClearOfRopes(project, steps)
+            val (door, _) = GeometryEngine.entryWorld(home, preset)!!
+            assertTrue(steps.any { GeometryEngine.distance(it.at, door) < 1.3f }, preset.id)
+        }
+    }
+
+    @Test
+    fun joinedSails_canBeCrossedWhereTheirRopesAreGone() {
+        val sails = listOf(Vec2(12f, 10f), Vec2(18.1f, 10f)).mapIndexed { i, at -> roped("$i", "sun_sail_6x6_flat", at) }
+        val project = PlannerProject(parcel = Parcel(34f, 20f), assets = sails + roped("home", "round_4", Vec2(29f, 10f), 270f))
+        val steps = campPaths(project, presets)
+        assertClearOfRopes(project, steps)
+        assertTrue(steps.any { GeometryEngine.distance(it.at, Vec2(15.05f, 10f)) < 3f }, "across the seam")
+    }
+
+    @Test
+    fun whereRopesCloseTheWay_thereIsNoPath() {
+        // Ropes right across the site, between the tent and the visitors on one side and the fire on the other.
+        val fence =
+            PlacedAsset(
+                "fence",
+                "round_4",
+                position = Vec2(10f, 10f),
+                ropes = listOf(AssetRope(0f, 0f, 11f, 0f), AssetRope(0f, 0f, 11f, 180f)),
+            )
+        val home = tent("home", Vec2(5f, 15f), 90f)
+        val fire = listOf(Vec2(4f, 3f), Vec2(6f, 3f), Vec2(6f, 5f), Vec2(4f, 5f))
+        val project =
+            PlannerProject(
+                parcel = Parcel(20f, 20f),
+                assets = listOf(fence, home),
+                blockZones = listOf(BlockZone("fire", fire, "Feuer", FreeAreaKind.FIRE)),
+            )
+        val steps = campPaths(project, presets)
+        assertTrue(steps.none { GeometryEngine.distance(it.at, home.position) < 4f }, "not from the tent")
+        assertClearOfRopes(project, steps)
+        val open = project.copy(assets = listOf(fence.copy(showRopes = false), home))
+        assertTrue(campPaths(open, presets).any { GeometryEngine.distance(it.at, home.position) < 4f }, "without the ropes there is one")
     }
 
     @Test
