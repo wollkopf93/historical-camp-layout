@@ -168,9 +168,12 @@ abstract class VisualRegression {
         }
     }
 
-    protected fun DesktopComposeUiTest.waitForText(text: String) {
+    protected fun DesktopComposeUiTest.waitForText(
+        text: String,
+        substring: Boolean = false,
+    ) {
         waitUntil("\"$text\" is shown", DRAFT_TIMEOUT_MS) {
-            onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

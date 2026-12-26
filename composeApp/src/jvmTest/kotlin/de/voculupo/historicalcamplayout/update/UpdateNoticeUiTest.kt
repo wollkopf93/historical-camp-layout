@@ -24,7 +24,8 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class UpdateNoticeUiTest {
     private val locale = Locale.getDefault()
-    private val update = Update("1.0.4", "https://example.org", ReleaseAsset("app.msi", "https://example.org/app.msi", 5))
+    private val update =
+        Update("1.0.4", "https://example.org", ReleaseAsset("app.msi", "https://example.org/app.msi", 5), listOf("New tents."))
 
     @BeforeTest
     fun english() = Locale.setDefault(Locale.ENGLISH)
@@ -52,6 +53,7 @@ class UpdateNoticeUiTest {
             onNodeWithText("Version 1.0.4 is available").assertDoesNotExist()
             vm.finishIntro()
             onNodeWithText("Version 1.0.4 is available").assertIsDisplayed()
+            onNodeWithText("New tents.").assertIsDisplayed()
             onNodeWithText("Update").performClick()
             onNodeWithText("Later").performClick()
 

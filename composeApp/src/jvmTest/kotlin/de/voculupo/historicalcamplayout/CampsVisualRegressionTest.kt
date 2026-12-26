@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -67,6 +68,25 @@ class CampsVisualRegressionTest : VisualRegression() {
             pressIcon("Mehr zu Burgfest")
             press("Als Vorlage speichern")
         }
+
+    @Test
+    fun desktopInfo() = desktop("info", season()) { openInfo() }
+
+    @Test
+    fun phoneInfo() = phone("info", season()) { openInfo() }
+
+    @Test
+    fun phoneInfoLicense() =
+        phone("info-license", season()) {
+            openInfo()
+            onNodeWithText("Koin, Stately").performScrollTo().performClick()
+            waitForText("Apache License", substring = true)
+        }
+
+    private fun DesktopComposeUiTest.openInfo() {
+        onNodeWithText("Über Lagerplaner").performScrollTo().performClick()
+        settle()
+    }
 
     @Test
     fun phoneCampDelete() =
