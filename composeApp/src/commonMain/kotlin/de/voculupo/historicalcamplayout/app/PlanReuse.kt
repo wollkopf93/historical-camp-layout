@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.platform.SystemBarIcons
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.cancel
@@ -233,6 +235,13 @@ internal fun TemplateNameDialog(
     )
 }
 
+/** Bar icons over a dialog: a full screen one follows the theme, around a card everything is dimmed. */
+@Composable
+internal fun DialogBarIcons(fullScreen: Boolean) {
+    val onLight = fullScreen && MaterialTheme.colorScheme.surfaceContainer.luminance() > 0.5f
+    SystemBarIcons(darkStatusBarIcons = onLight, darkNavigationBarIcons = onLight)
+}
+
 /** Full screen on phones, a card on larger windows; the content scrolls below a fixed title. */
 @Composable
 internal fun SheetDialog(
@@ -243,6 +252,7 @@ internal fun SheetDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val wide = maxWidth > 700.dp
+            DialogBarIcons(fullScreen = !wide)
             Surface(
                 shape = if (wide) MaterialTheme.shapes.extraLarge else RectangleShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,

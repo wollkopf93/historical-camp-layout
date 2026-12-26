@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,11 +143,15 @@ internal fun CompactLayout(
     viewModel: PlannerViewModel,
     presetDrag: PresetDrag,
     actions: ShellActions,
+    /** Whether a modal sheet darkens the plan. */
+    onDim: (Boolean) -> Unit = {},
 ) {
     var sheet by remember { mutableStateOf<CompactSheet?>(null) }
     // Keeps the sheet's content visible while it slides out.
     var lastSheet by remember { mutableStateOf(CompactSheet.Properties) }
     LaunchedEffect(sheet) { sheet?.let { lastSheet = it } }
+    val currentOnDim by rememberUpdatedState(onDim)
+    LaunchedEffect(sheet != null) { currentOnDim(sheet != null) }
     var tentsOpen by remember { mutableStateOf(false) }
     var showWarnings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }

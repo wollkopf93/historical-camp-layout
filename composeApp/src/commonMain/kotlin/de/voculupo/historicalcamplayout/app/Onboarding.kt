@@ -97,7 +97,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private val WideIntroWidth = 840.dp
+internal val WideIntroWidth = 840.dp
 
 /** The window size at which the wide intro is drawn at its natural size. */
 private val WideIntroDesignWidth = 1280.dp

@@ -9,10 +9,14 @@ that part its version number.
 ### Deutsch
 
 - Der Plan lässt sich nur noch so weit verkleinern, dass der ganze Platz mit etwas Umgebung zu sehen ist. Auch beim Verschieben bleibst du im Gelände.
+- Handy: Uhrzeit, Akku und die Android-Tasten sind jetzt auf jeder Seite gut lesbar, auch im dunklen Design.
+- Namen von Sperrzonen auf dem Plan und kleine graue Texte im dunklen Design sind besser lesbar.
 
 ### English
 
 - Zooming out now stops once the whole site and a little of its surroundings are in view. Moving the plan never leaves the landscape either.
+- Phone: the clock, the battery and the Android buttons are now easy to read on every page, in the dark theme too.
+- Names of blocked zones on the plan and small grey texts in the dark theme are easier to read.
 
 ## 1.0.9
 

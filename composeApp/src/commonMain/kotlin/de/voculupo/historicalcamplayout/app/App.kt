@@ -67,6 +67,7 @@ import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
 import de.voculupo.historicalcamplayout.features.properties.PresetDialog
 import de.voculupo.historicalcamplayout.features.properties.SpacingDialog
 import de.voculupo.historicalcamplayout.getPlatform
+import de.voculupo.historicalcamplayout.platform.SystemBarIcons
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -157,6 +158,9 @@ fun App(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
+    // A sheet lies over the plan and dims it (phones).
+    var planDimmed by remember { mutableStateOf(false) }
+
     val systemDarkTheme = isSystemInDarkTheme()
     val darkThemeEnabled = state.darkTheme ?: systemDarkTheme
 
@@ -225,6 +229,12 @@ fun App(
                     .onKeyEvent { !state.showCamps && handleShortcut(it, viewModel, state, copySuffix) },
         ) {
             val compact by rememberUpdatedState(AppUiLogic.shouldUseCompactShell(isAndroid = isAndroid, widthDp = maxWidth.value))
+            // The wide intro shows a camp on grass behind the status bar, the narrow one is a plain page.
+            val planOnTop = if (state.showIntro) maxWidth >= WideIntroWidth else !state.showCamps
+            SystemBarIcons(
+                darkStatusBarIcons = AppUiLogic.darkStatusBarIcons(darkThemeEnabled, planOnTop, planDimmed && !state.showIntro),
+                darkNavigationBarIcons = !darkThemeEnabled,
+            )
             NavDisplay(
                 backStack = state.backStack,
                 modifier = Modifier.fillMaxSize(),
@@ -251,7 +261,7 @@ fun App(
                         }
                         entry<Screen.Plan> {
                             if (compact) {
-                                CompactLayout(state, viewModel, presetDrag, currentActions)
+                                CompactLayout(state, viewModel, presetDrag, currentActions, onDim = { planDimmed = it })
                             } else {
                                 ExpandedLayout(state, viewModel, presetDrag, currentActions, shiftPressed, darkThemeEnabled)
                             }
