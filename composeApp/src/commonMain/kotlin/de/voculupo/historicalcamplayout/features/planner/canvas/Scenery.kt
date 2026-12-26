@@ -435,6 +435,7 @@ private class SceneryBuilder(
         val conifer = isConifer(at, conifers)
         val radius = if (conifer) between(1.5f, 2.4f) else between(1.9f, 3.4f)
         if (!isOffRoad(at, radius) || outworks.let { it != null && it.distanceTo(at) <= radius + OUTWORKS_CLEARANCE }) return
-        items += SceneryItem(if (conifer) SceneryKind.Conifer else SceneryKind.Tree, at, radius, random.nextFloat() * 360f, random.nextInt(1000))
+        val kind = if (conifer) SceneryKind.Conifer else SceneryKind.Tree
+        items += SceneryItem(kind, at, radius, random.nextFloat() * 360f, random.nextInt(1000))
     }
 }
