@@ -1,0 +1,19 @@
+# Neuerungen / What's new
+
+The app shows these lists when it offers an update, and they go on the GitHub release. Write for people who plan camps:
+what they can do now, one line per change, the same in both languages. New entries go under "Next"; the release gives
+that part its version number.
+
+## Next
+
+### Deutsch
+
+- Der Update-Hinweis sagt, was neu ist.
+- Neu: „Über Lagerplaner“ mit Version, Lizenzen und einem Link für Feedback.
+- Die Vorschau der Auto-Aufstellung sieht jetzt aus wie der Plan, mit Seilen.
+
+### English
+
+- The update notice tells you what is new.
+- New: "About Lagerplaner" with the version, licenses and a link for feedback.
+- The preview of the auto setup now looks like the plan, with ropes.

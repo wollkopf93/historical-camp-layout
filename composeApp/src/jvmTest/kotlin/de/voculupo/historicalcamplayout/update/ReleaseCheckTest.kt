@@ -49,6 +49,40 @@ class ReleaseCheckTest {
     }
 
     @Test
+    fun newsAreInTheLanguageOfTheApp() {
+        val body =
+            """
+            ### Deutsch
+
+            - Neue Zelte.
+            - Ein langer Eintrag,
+              der weitergeht.
+
+            ### English
+
+            - New tents.
+
+
+            **Full Changelog**: https://example.org/compare
+            """.trimIndent().replace("\n", "\r\n")
+        assertEquals(listOf("Neue Zelte.", "Ein langer Eintrag, der weitergeht."), ReleaseCheck.news(body, "Deutsch"))
+        assertEquals(listOf("New tents."), ReleaseCheck.news(body, "English"))
+        // Up to 1.0.8 a release had only the link.
+        assertEquals(emptyList(), ReleaseCheck.news("**Full Changelog**: https://example.org/compare", "Deutsch"))
+    }
+
+    /** The app has to find what the release takes from this file. */
+    @Test
+    fun theChangelogHasTheHeadingsTheAppLooksFor() {
+        val next =
+            java.io
+                .File("../CHANGELOG.md")
+                .readText()
+                .substringAfter("\n## Next")
+        listOf("Deutsch", "English").forEach { assertTrue("\n### $it\n" in next.lines().joinToString("\n"), it) }
+    }
+
+    @Test
     fun versionsAreComparedAsNumbers() {
         assertTrue(ReleaseCheck.isNewer("1.0.10", "1.0.9"))
         assertTrue(ReleaseCheck.isNewer("1.1", "1.0.9"))
