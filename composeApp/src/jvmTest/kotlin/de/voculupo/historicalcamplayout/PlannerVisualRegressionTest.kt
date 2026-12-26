@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -72,6 +74,27 @@ class PlannerVisualRegressionTest : VisualRegression() {
             }
             settle()
             press("Stoff")
+        }
+
+    @Test
+    fun phoneColors() =
+        phone("colors") {
+            it.placePresetAt("round_4", Vec2(15f, 5f))
+            settle()
+            press("Ritterzelt rund 4 m")
+            press("Stoff")
+            onAllNodesWithContentDescription("Rot").onFirst().performClick()
+        }
+
+    /** Collisions ring colored tents instead of tinting them. */
+    @Test
+    fun phoneColorsWithCollision() =
+        phone("colors-collision") { vm ->
+            vm.placePresetAt("round_4", Vec2(15f, 5f))
+            vm.setSelection(vm.uiState.value.hardCollisionAssetIds)
+            vm.setSelectedColor(ClothColor.RED)
+            vm.setSelectedStripes(ClothColor.YELLOW)
+            vm.setSelection(emptySet())
         }
 
     @Test

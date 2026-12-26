@@ -52,6 +52,8 @@ internal fun PlannerCanvas(
     /** Width of the panel that opens on the right with a selection. */
     selectionPanel: Dp = 0.dp,
     onPress: () -> Unit = {},
+    /** A tap, drag or pinch on the plan is over and has had its effect, so the plan may move now. */
+    onTouchEnd: () -> Unit = {},
 ) {
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
@@ -78,6 +80,7 @@ internal fun PlannerCanvas(
     val rightPx = with(density) { rightInset.toPx() }
     val selectionPanelPx = with(density) { selectionPanel.toPx() }
     SideEffect { view.centerShiftPx = Offset((leftPx - rightPx) / 2f, 0f) }
+    val currentOnTouchEnd by rememberUpdatedState(onTouchEnd)
     val currentOnPress by rememberUpdatedState(onPress)
     // Gesture coroutines outlive recompositions; they read everything through these so hit tests use the current plan and zoom.
     val currentState by rememberUpdatedState(state)
@@ -147,9 +150,17 @@ internal fun PlannerCanvas(
                         view.rootRect = Rect(p.x, p.y, p.x + coords.size.width, p.y + coords.size.height)
                     }.background(Color(0xFFE9DCBF))
                     .platformScrollZoom(onZoomIn = viewModel::zoomIn, onZoomOut = viewModel::zoomOut)
-                    .pointerInput(Unit) { detectTwoFingerGestures(view, { currentState }, viewModel) { currentOnPress() } }
+                    .pointerInput(
+                        Unit,
+                    ) { detectTwoFingerGestures(view, { currentState }, viewModel, { currentOnPress() }, { currentOnTouchEnd() }) }
                     .pointerInput(Unit) {
-                        detectCanvasTaps(view, { currentState }, viewModel, { currentShiftPressed }, { currentSuppressTap })
+                        detectCanvasTaps(
+                            view,
+                            { currentState },
+                            viewModel,
+                            { currentShiftPressed },
+                            { currentSuppressTap },
+                        ) { currentOnTouchEnd() }
                     }.pointerInput(Unit) { detectCanvasDrags(view, { currentState }, viewModel) { currentShiftPressed } },
         ) {
             val origin = view.parcelOriginPx(Size(size.width, size.height), state.project)

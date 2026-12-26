@@ -34,6 +34,14 @@ class ClothColorTest {
     }
 
     @Test
+    fun aLockedTent_canBeColored() {
+        vm.placePresetAt("round_4", Vec2(6f, 6f))
+        vm.toggleLockSelected()
+        vm.setSelectedColor(ClothColor.BLUE)
+        assertEquals(ClothColor.BLUE, tents[0].color)
+    }
+
+    @Test
     fun colors_surviveTheFileAndANewAutoSetup() {
         vm.autoSetup(request())
         val round = tents.single { it.presetId == "round_4" }

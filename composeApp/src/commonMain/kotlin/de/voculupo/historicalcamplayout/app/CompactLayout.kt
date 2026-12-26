@@ -2,13 +2,16 @@ package de.voculupo.historicalcamplayout.app
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -51,13 +54,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.voculupo.historicalcamplayout.PlannerToolMode
@@ -79,7 +85,6 @@ import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.ic_application
 import lagerplaner.composeapp.generated.resources.ic_auto_setup
-import lagerplaner.composeapp.generated.resources.ic_close
 import lagerplaner.composeapp.generated.resources.ic_dark_mode
 import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_fit
@@ -111,15 +116,21 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private enum class CompactSheet { Properties, More }
 
 /** Space the bottom navigation takes above the system bar; sheets keep their last rows clear of it. */
 private val NavClearance = 96.dp
 
+private val SheetCorner = 28.dp
+
+/** Pulled down this far, a modal sheet closes. */
+private val SheetCloseDistance = 80.dp
+
 /**
  * Phones: the plan fills the screen. Below it a navigation (Plan · Tents · Auto setup · More); the tent list is a
- * sheet that stays open while the plan above it remains usable, properties and the more menu are modal sheets.
+ * sheet that closes with the next touch of the plan or tent picked, properties and the more menu are modal sheets.
  */
 @Composable
 internal fun CompactLayout(
@@ -160,18 +171,17 @@ internal fun CompactLayout(
         val density = LocalDensity.current
         val maxHeightPx = constraints.maxHeight.toFloat()
         val anchors =
-            with(density) { listOf(200.dp.toPx(), maxHeightPx * 0.5f, maxHeightPx * 0.85f) }
+            with(density) { listOf(200.dp.toPx(), maxHeightPx * 0.65f, maxHeightPx * 0.85f) }
         var sheetPx by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(tentsOpen) {
             animate(sheetPx, if (tentsOpen) anchors[1] else 0f) { value, _ -> sheetPx = value }
         }
 
-        // The plan shrinks above the tent sheet, so it stays centred in what is still visible.
+        // The plan stays where it is; the sheets lie over it.
         PlannerCanvas(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(bottom = with(density) { sheetPx.toDp() })
                     .onGloballyPositioned {
                         canvasCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
                     },
@@ -180,6 +190,10 @@ internal fun CompactLayout(
             presetDrag = presetDrag,
             shiftPressed = false,
             onPress = actions.onPlanPress,
+            onTouchEnd = {
+                tentsOpen = false
+                showWarnings = false
+            },
         )
 
         AnimatedVisibility(
@@ -257,6 +271,7 @@ internal fun CompactLayout(
                     // Closes too: the list would cover the tents it just selected.
                     onIssueClick = {
                         showWarnings = false
+                        tentsOpen = false
                         viewModel.setSelection(it.assetIds.toSet())
                     },
                     onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
@@ -264,7 +279,12 @@ internal fun CompactLayout(
             }
         }
 
-        // Tent list: stays open beside the plan, snaps between peek, half and almost full height.
+        // Tent list: snaps between peek, two thirds and almost full height.
+        val addToPlan = { id: String ->
+            presetDrag.end(id, canvasCenter)
+            tentsOpen = false
+        }
+        val sheetAlpha by animateFloatAsState(if (presetDrag.dragged != null) 0f else 1f)
         if (sheetPx > 0f) {
             TentsSheet(
                 heightPx = sheetPx,
@@ -281,7 +301,9 @@ internal fun CompactLayout(
                         }
                     }
                 },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                onClose = { tentsOpen = false },
+                // While a tent is dragged out the list only fades: the finger still belongs to its row.
+                modifier = Modifier.align(Alignment.BottomCenter).alpha(sheetAlpha),
             ) {
                 InventoryPane(
                     modifier = Modifier.weight(1f),
@@ -289,11 +311,14 @@ internal fun CompactLayout(
                     showHeader = false,
                     bottomPadding = NavClearance,
                     onNewPreset = actions.onNewPreset,
-                    onPresetSelect = { presetDrag.end(it, canvasCenter) },
-                    onPresetAdd = { presetDrag.end(it, canvasCenter) },
+                    onPresetSelect = addToPlan,
+                    onPresetAdd = addToPlan,
                     onPresetDragStart = presetDrag::start,
                     onPresetDrag = presetDrag::move,
-                    onPresetDragEnd = presetDrag::end,
+                    onPresetDragEnd = { id, at ->
+                        presetDrag.end(id, at)
+                        tentsOpen = false
+                    },
                     onPresetDragCancel = presetDrag::cancel,
                 )
             }
@@ -342,18 +367,26 @@ internal fun CompactLayout(
                     tentsOpen = !tentsOpen
                 },
                 onAutoSetup = actions.onOpenAutoSetup,
-                onMore = { sheet = if (sheet == CompactSheet.More) null else CompactSheet.More },
+                onMore = {
+                    tentsOpen = false
+                    sheet = if (sheet == CompactSheet.More) null else CompactSheet.More
+                },
             )
         }
 
-        // Scrim behind the modal sheets; a tap on it closes them.
+        // Scrim behind the modal sheets; any touch of it closes them.
         AnimatedVisibility(visible = sheet != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.zIndex(2f)) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.4f))
-                        .pointerInput(Unit) { detectTapGestures { sheet = null } },
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown().consume()
+                                sheet = null
+                            }
+                        },
             )
         }
 
@@ -448,13 +481,14 @@ private fun TentsSheet(
     heightPx: Float,
     onDrag: (Float) -> Unit,
     onDragStop: (Float) -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     Surface(
         modifier = modifier.widthIn(max = 640.dp).fillMaxWidth().height(with(density) { heightPx.toDp() }),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 12.dp,
     ) {
@@ -469,7 +503,7 @@ private fun TentsSheet(
                             onDragStopped = { onDragStop(it) },
                         ).padding(bottom = 8.dp),
             ) {
-                DragHandle()
+                DragHandle(onClose)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.Bottom,
@@ -490,8 +524,16 @@ private fun TentsSheet(
 }
 
 @Composable
-private fun DragHandle() {
-    Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+private fun DragHandle(onClose: () -> Unit) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                // For screen readers, which cannot pull the sheet down.
+                .clickable(onClickLabel = stringResource(Res.string.close), role = Role.Button, onClick = onClose)
+                .padding(top = 10.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             modifier =
                 Modifier
@@ -507,23 +549,41 @@ private fun ModalSheet(
     onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    var pulledPx by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val closePx = with(LocalDensity.current) { SheetCloseDistance.toPx() }
     Surface(
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.82f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier =
+            Modifier
+                .offset { IntOffset(0, pulledPx.roundToInt()) }
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.82f),
+        shape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 12.dp,
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
-            DragHandle()
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier =
+                    Modifier.draggable(
+                        state = rememberDraggableState { pulledPx = (pulledPx + it).coerceAtLeast(0f) },
+                        orientation = Orientation.Vertical,
+                        onDragStopped = { velocity ->
+                            if (pulledPx + velocity * 0.15f > closePx) {
+                                onClose()
+                            } else {
+                                scope.launch { animate(pulledPx, 0f) { v, _ -> pulledPx = v } }
+                            }
+                        },
+                    ),
             ) {
-                Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onClose) {
-                    Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close))
-                }
+                DragHandle(onClose)
+                Text(
+                    stringResource(title),
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
             }
             content()
         }
