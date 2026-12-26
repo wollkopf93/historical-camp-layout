@@ -12,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.SailJoins
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 
@@ -21,6 +24,8 @@ internal const val GLIDE_MS = 450
 internal class Scenery(
     val assets: List<PlacedAsset>,
     val zones: List<BlockZone>,
+    /** Ropes that joined sails do without, by asset id. */
+    val hiddenRopes: Map<String, Set<Int>>,
 ) {
     fun moved(
         assetIds: Collection<String>,
@@ -29,6 +34,7 @@ internal class Scenery(
     ) = Scenery(
         assets.map { if (it.id in assetIds) it.copy(position = it.position + by) else it },
         zones.map { zone -> if (zone.id in zoneIds) zone.copy(points = zone.points.map { it + by }) else zone },
+        hiddenRopes,
     )
 }
 
@@ -45,7 +51,13 @@ internal class SceneryGlide(
     val part get() = progress.value
 
     /** Where everything is at this moment. */
-    val now get() = if (part >= 1f) to else Scenery(assetsBetween(from.assets, to.assets, part), zonesBetween(from.zones, to.zones, part))
+    val now
+        get() =
+            if (part >= 1f) {
+                to
+            } else {
+                Scenery(assetsBetween(from.assets, to.assets, part), zonesBetween(from.zones, to.zones, part), to.hiddenRopes)
+            }
 
     fun isNew(asset: PlacedAsset) = part < 1f && from.assets.none { it.id == asset.id }
 
@@ -63,7 +75,7 @@ internal class SceneryGlide(
         }
         val zones = next.zones.mapIndexedNotNull { i, zone -> start.zones.getOrNull(i)?.copy(id = zone.id) }
         progress.snapTo(0f)
-        from = Scenery(matched, zones)
+        from = Scenery(matched, zones, next.hiddenRopes)
         to = next
         progress.animateTo(1f, tween(GLIDE_MS, easing = FastOutSlowInEasing))
     }
@@ -76,10 +88,19 @@ internal class SceneryGlide(
 }
 
 @Composable
-internal fun rememberSceneryGlide(result: AutoLayoutResult): SceneryGlide {
-    val glide = remember { SceneryGlide(Scenery(result.kept + result.assets, result.zones)) }
-    LaunchedEffect(result) { glide.glideTo(Scenery(result.kept + result.assets, result.zones)) }
+internal fun rememberSceneryGlide(
+    result: AutoLayoutResult,
+    presetsById: Map<String, TentPreset>,
+): SceneryGlide {
+    val scenery = remember(result, presetsById) { result.scenery(presetsById) }
+    val glide = remember { SceneryGlide(scenery) }
+    LaunchedEffect(scenery) { glide.glideTo(scenery) }
     return glide
+}
+
+internal fun AutoLayoutResult.scenery(presetsById: Map<String, TentPreset>): Scenery {
+    val all = kept + assets
+    return Scenery(all, zones, SailJoins.hiddenRopeIndices(PlannerProject(assets = all), presetsById.values.toList()))
 }
 
 /** [to] on its way from the places in [from], matched by id. */

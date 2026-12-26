@@ -24,6 +24,9 @@ enum class PlannerToolMode {
 
     /** Taps add tents to the selection, a drag frames several. */
     MultiSelect,
+
+    /** Drags the corners of the site. */
+    SiteShape,
 }
 
 @Serializable
@@ -36,7 +39,19 @@ data class Vec2(
 data class Parcel(
     val widthMeters: Float = 25f,
     val heightMeters: Float = 15f,
+    /** Corners of a site that is no rectangle, in order; they reach to all four sides of width × height. Empty for a rectangle. */
+    val corners: List<Vec2> = emptyList(),
 ) {
+    val isRectangle: Boolean get() = corners.size < 3
+
+    val outline: List<Vec2>
+        get() =
+            if (isRectangle) {
+                listOf(Vec2(0f, 0f), Vec2(widthMeters, 0f), Vec2(widthMeters, heightMeters), Vec2(0f, heightMeters))
+            } else {
+                corners
+            }
+
     companion object {
         /**
          * Largest side the app accepts. Far beyond any camp pitch; the auto setup scans the parcel, so a typo
@@ -126,6 +141,8 @@ data class BlockZone(
     val label: String = "",
     /** What a free area is for; null for a no-go zone. FIRE zones are drawn as a fire pit. */
     val kind: FreeAreaKind? = null,
+    /** Every corner moves on its own; otherwise the zone stays the rectangle it was drawn as. */
+    val freeForm: Boolean = false,
 ) {
     /** Made by the auto setup: regenerating replaces it, and in the app it only warns. */
     val isAuto: Boolean
@@ -183,7 +200,7 @@ data class FreeArea(
 /**
  * Wanted gaps in metres, measured between safety margins like the walkway warning. "Path" is a lane
  * (free area of kind LANE). Tents around a sail warn when closer than [tentToSail] or, if set,
- * farther than [tentToSailMax].
+ * farther than [tentToSailMax]. Only [fireToTent] is measured from the cloth itself, as fire rules are.
  */
 @Serializable
 data class SpacingRules(
@@ -192,6 +209,8 @@ data class SpacingRules(
     val tentToSailMax: Float? = null,
     val tentToPath: Float = 1.5f,
     val sailToPath: Float = 1.5f,
+    /** From a fire pit to every tent and sail. */
+    val fireToTent: Float = 2f,
     /** Auto setup only: walkway the draft is squeezed to when space runs out; caps tent overrides too. */
     @Transient val cap: Float = Float.MAX_VALUE,
 )
@@ -254,6 +273,8 @@ data class PlannerProject(
     val template: Boolean = false,
     /** Beside [draft], not instead of it: older versions of the app read the file as a draft. */
     val application: CampApplication? = null,
+    /** How many come along; null when not known yet. */
+    val people: Int? = null,
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
@@ -351,6 +372,8 @@ data class PlannerUiState(
     val fitRequests: Int = 0,
     /** The user's choice; null follows the system. */
     val darkTheme: Boolean? = null,
+    /** For applications; see [AppSettings]. */
+    val contact: Contact = Contact(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val notice: Notice? = null,

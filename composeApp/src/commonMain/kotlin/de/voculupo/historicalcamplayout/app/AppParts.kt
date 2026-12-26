@@ -63,6 +63,7 @@ import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.presetDisplayName
@@ -99,6 +100,7 @@ import lagerplaner.composeapp.generated.resources.measure_hint
 import lagerplaner.composeapp.generated.resources.measurement
 import lagerplaner.composeapp.generated.resources.multi_select_count
 import lagerplaner.composeapp.generated.resources.multi_select_hint
+import lagerplaner.composeapp.generated.resources.outline_rectangle
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.reset
 import lagerplaner.composeapp.generated.resources.reset_confirm_text
@@ -107,6 +109,8 @@ import lagerplaner.composeapp.generated.resources.rotate_left
 import lagerplaner.composeapp.generated.resources.rotate_right
 import lagerplaner.composeapp.generated.resources.select_all
 import lagerplaner.composeapp.generated.resources.selection_title
+import lagerplaner.composeapp.generated.resources.site_shape
+import lagerplaner.composeapp.generated.resources.site_shape_hint
 import lagerplaner.composeapp.generated.resources.status_ok
 import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
@@ -227,12 +231,17 @@ private fun ToolHintCard(
                     } else {
                         stringResource(Res.string.measure_hint)
                     }
+                } else if (tool == PlannerToolMode.SiteShape) {
+                    stringResource(Res.string.site_shape_hint)
                 } else {
                     stringResource(Res.string.block_zone_hint)
                 }
             Text(text, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
             if (tool == PlannerToolMode.BlockZone && state.project.blockZones.isNotEmpty()) {
                 TextButton(onClick = viewModel::clearBlockZones) { Text(stringResource(Res.string.clear_block_zones)) }
+            }
+            if (tool == PlannerToolMode.SiteShape && !state.project.parcel.isRectangle) {
+                TextButton(onClick = { viewModel.makeSiteRectangle() }) { Text(stringResource(Res.string.outline_rectangle)) }
             }
             if (tool == PlannerToolMode.MultiSelect) {
                 TextButton(onClick = viewModel::selectAll) { Text(stringResource(Res.string.select_all)) }
@@ -381,6 +390,7 @@ internal fun TextInputDialog(
 internal fun ProjectFields(
     state: PlannerUiState,
     viewModel: PlannerViewModel,
+    onShapeSite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var nameInput by remember(state.project.name) { mutableStateOf(state.project.name) }
@@ -451,6 +461,7 @@ internal fun ProjectFields(
             enabled = width != null && height != null,
             onClick = ::applySize,
         ) { Text(stringResource(Res.string.apply_area)) }
+        TextButton(modifier = Modifier.fillMaxWidth(), onClick = onShapeSite) { Text(stringResource(Res.string.site_shape)) }
     }
 }
 

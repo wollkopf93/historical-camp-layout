@@ -42,19 +42,96 @@ internal object Polygons {
         return polygon.indices.any { i -> segmentsIntersect(seg.start, seg.end, polygon[i], polygon[(i + 1) % polygon.size]) }
     }
 
+    /** [inner] lies within [outer]; lying on its edge is fine, whatever float rounding makes of it. */
+    fun covers(
+        outer: List<Vec2>,
+        inner: List<Vec2>,
+    ): Boolean {
+        if (outer.size < 3 || inner.isEmpty()) return false
+        val centre = boundsOf(inner).center
+        val shrunk =
+            inner.map { p ->
+                val length = max(sqrt((centre.x - p.x) * (centre.x - p.x) + (centre.y - p.y) * (centre.y - p.y)), 0.0001f)
+                val share = min(1f, EDGE_SLACK_METERS / length)
+                Vec2(p.x + (centre.x - p.x) * share, p.y + (centre.y - p.y) * share)
+            }
+        return pointInPolygon(shrunk.first(), outer) && !edgesCross(shrunk, outer)
+    }
+
+    private const val EDGE_SLACK_METERS = 0.01f
+
+    private fun edgesCross(
+        a: List<Vec2>,
+        b: List<Vec2>,
+    ) = a.indices.any { i -> b.indices.any { j -> segmentsIntersect(a[i], a[(i + 1) % a.size], b[j], b[(j + 1) % b.size]) } }
+
+    /** No side of [polygon] runs into another one; sides next to each other share a corner and don't count. */
+    fun isSimple(polygon: List<Vec2>): Boolean {
+        val n = polygon.size
+        return (0 until n).none { i ->
+            (i + 2 until n).any { j ->
+                (i != 0 || j != n - 1) && segmentsIntersect(polygon[i], polygon[i + 1], polygon[j], polygon[(j + 1) % n])
+            }
+        }
+    }
+
+    /** In square metres. */
+    fun area(polygon: List<Vec2>): Float =
+        abs(
+            polygon.indices.sumOf { i ->
+                polygon[i].let { p -> polygon[(i + 1) % polygon.size].let { (p.x * it.y - it.x * p.y).toDouble() } }
+            },
+        ).toFloat() / 2f
+
+    /** The part of [polygon] inside [box] (Sutherland-Hodgman). */
+    fun clippedTo(
+        polygon: List<Vec2>,
+        box: Rect,
+    ): List<Vec2> {
+        fun List<Vec2>.cut(
+            limit: Float,
+            along: (Vec2) -> Float,
+            keepAbove: Boolean,
+        ): List<Vec2> {
+            fun inside(p: Vec2) = if (keepAbove) along(p) >= limit else along(p) <= limit
+            return flatMapIndexed { i, p ->
+                val next = this[(i + 1) % size]
+                val crossing =
+                    if (inside(p) == inside(next)) {
+                        null
+                    } else {
+                        val t = (limit - along(p)) / (along(next) - along(p))
+                        Vec2(p.x + (next.x - p.x) * t, p.y + (next.y - p.y) * t)
+                    }
+                listOfNotNull(p.takeIf(::inside), crossing)
+            }
+        }
+        return polygon
+            .cut(box.left, { it.x }, keepAbove = true)
+            .cut(box.right, { it.x }, keepAbove = false)
+            .cut(box.top, { it.y }, keepAbove = true)
+            .cut(box.bottom, { it.y }, keepAbove = false)
+    }
+
     /** Shortest distance between two polygon outlines; 0 when they touch or overlap. */
     fun outlineDistance(
         a: List<Vec2>,
         b: List<Vec2>,
     ): Float {
         if (polygonsIntersect(a, b)) return 0f
-
-        fun pointToEdges(
-            p: Vec2,
-            poly: List<Vec2>,
-        ) = poly.indices.minOf { k -> pointToSegmentDistance(p, poly[k], poly[(k + 1) % poly.size]) }
-        return minOf(a.minOf { pointToEdges(it, b) }, b.minOf { pointToEdges(it, a) })
+        return edgeDistance(a, b)
     }
+
+    /** Shortest distance between the edges of two polygons that don't cross; one may lie inside the other. */
+    fun edgeDistance(
+        a: List<Vec2>,
+        b: List<Vec2>,
+    ): Float = minOf(a.minOf { pointToEdges(it, b) }, b.minOf { pointToEdges(it, a) })
+
+    fun pointToEdges(
+        point: Vec2,
+        polygon: List<Vec2>,
+    ): Float = polygon.indices.minOf { k -> pointToSegmentDistance(point, polygon[k], polygon[(k + 1) % polygon.size]) }
 
     /** The points of [a] and [b] nearest to each other; null when the polygons touch or overlap. */
     fun closestPoints(
@@ -116,6 +193,22 @@ internal object Polygons {
         val dy = point.y - (segStart.y + t * vy)
         return sqrt(dx * dx + dy * dy)
     }
+
+    /** Shortest distance between the segments a1-a2 and b1-b2; 0 when they cross. */
+    fun segmentDistance(
+        a1: Vec2,
+        a2: Vec2,
+        b1: Vec2,
+        b2: Vec2,
+    ): Float =
+        if (segmentsIntersect(a1, a2, b1, b2)) {
+            0f
+        } else {
+            minOf(
+                minOf(pointToSegmentDistance(a1, b1, b2), pointToSegmentDistance(a2, b1, b2)),
+                minOf(pointToSegmentDistance(b1, a1, a2), pointToSegmentDistance(b2, a1, a2)),
+            )
+        }
 
     /** Unit vector along [v]; straight up (-y) for a zero vector. */
     fun normalize(v: Vec2): Vec2 {

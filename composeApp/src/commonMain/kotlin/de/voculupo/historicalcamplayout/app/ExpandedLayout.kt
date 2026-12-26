@@ -54,6 +54,7 @@ import de.voculupo.historicalcamplayout.features.inventory.InventoryPane
 import de.voculupo.historicalcamplayout.features.planner.canvas.PlannerCanvas
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.rememberWarningTexts
@@ -70,6 +71,7 @@ import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
+import lagerplaner.composeapp.generated.resources.ic_info
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_select
@@ -78,6 +80,7 @@ import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.share_file
@@ -358,14 +361,18 @@ private fun ProjectMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
             Column(modifier = Modifier.width(340.dp).padding(vertical = 8.dp)) {
-                ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-
                 fun run(action: () -> Unit): () -> Unit =
                     {
                         open = false
                         action()
                     }
+                ProjectFields(
+                    state,
+                    viewModel,
+                    onShapeSite = run { viewModel.startSiteShape() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
                 if (state.project.assets.isNotEmpty()) {
                     MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
@@ -378,6 +385,8 @@ private fun ProjectMenu(
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
                 MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
             }
         }
     }

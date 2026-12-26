@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -16,11 +14,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,32 +31,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.voculupo.historicalcamplayout.CampPlans
-import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import lagerplaner.composeapp.generated.resources.Res
-import lagerplaner.composeapp.generated.resources.application
-import lagerplaner.composeapp.generated.resources.application_applied
-import lagerplaner.composeapp.generated.resources.application_copied
-import lagerplaner.composeapp.generated.resources.application_copy
-import lagerplaner.composeapp.generated.resources.application_png
-import lagerplaner.composeapp.generated.resources.application_sails
-import lagerplaner.composeapp.generated.resources.application_size
-import lagerplaner.composeapp.generated.resources.application_summary
-import lagerplaner.composeapp.generated.resources.application_tents
-import lagerplaner.composeapp.generated.resources.application_text
-import lagerplaner.composeapp.generated.resources.application_unmeasured
-import lagerplaner.composeapp.generated.resources.camp_mark_applied
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.close
@@ -77,7 +58,6 @@ import lagerplaner.composeapp.generated.resources.plan_pick_tents
 import lagerplaner.composeapp.generated.resources.plan_pick_to
 import lagerplaner.composeapp.generated.resources.plan_take
 import lagerplaner.composeapp.generated.resources.save
-import lagerplaner.composeapp.generated.resources.share_sketch
 import lagerplaner.composeapp.generated.resources.template
 import lagerplaner.composeapp.generated.resources.template_name_hint
 import lagerplaner.composeapp.generated.resources.template_save
@@ -253,97 +233,9 @@ internal fun TemplateNameDialog(
     )
 }
 
-/** What an organizer's form asks for: number of tents, width and depth with the ropes, and a sketch. */
-@Suppress("DEPRECATION") // The replacement clipboard has no common way to put plain text on it.
-@Composable
-internal fun ApplicationDialog(
-    project: PlannerProject,
-    presets: List<TentPreset>,
-    onExportPng: (sketch: PlannerProject) -> Unit,
-    onDismiss: () -> Unit,
-    onApply: () -> Unit = {},
-    /** Null where the system has no share sheet. */
-    onSharePng: ((sketch: PlannerProject) -> Unit)? = null,
-) {
-    val needs = remember(project, presets) { CampPlans.needs(project, presets) }
-    val sketch = remember(project, presets) { CampPlans.sketch(project, presets) }
-    val size = needs.area?.let { areaText(it) } ?: "–"
-    val summary = stringResource(Res.string.application_summary, needs.tents, needs.sails, size)
-    val clipboard = LocalClipboardManager.current
-    var copied by remember { mutableStateOf(false) }
-
-    SheetDialog(Res.string.application, onDismiss) {
-        PlanPreview(sketch, presets, Modifier.fillMaxWidth().aspectRatio(1.4f), showRopes = true)
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column {
-                Fact(Res.string.application_size, size)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Fact(Res.string.application_tents, needs.tents.toString())
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Fact(Res.string.application_sails, needs.sails.toString())
-            }
-        }
-        if (needs.unmeasured > 0) {
-            Text(
-                stringResource(Res.string.application_unmeasured, needs.unmeasured),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
-        Text(
-            stringResource(Res.string.application_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        val wide = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        if (onSharePng != null) {
-            Button(onClick = { onSharePng(sketch) }, modifier = wide) { Text(stringResource(Res.string.share_sketch)) }
-            OutlinedButton(onClick = { onExportPng(sketch) }, modifier = wide) { Text(stringResource(Res.string.application_png)) }
-        } else {
-            Button(onClick = { onExportPng(sketch) }, modifier = wide) { Text(stringResource(Res.string.application_png)) }
-        }
-        OutlinedButton(
-            onClick = {
-                clipboard.setText(AnnotatedString(summary))
-                copied = true
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text(stringResource(if (copied) Res.string.application_copied else Res.string.application_copy)) }
-        if (!project.template && project.status == CampStatus.DRAFT) {
-            TextButton(onClick = onApply, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(stringResource(Res.string.camp_mark_applied))
-            }
-        } else if (project.status == CampStatus.APPLIED) {
-            Text(
-                stringResource(Res.string.application_applied),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Fact(
-    label: StringResource,
-    value: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
 /** Full screen on phones, a card on larger windows; the content scrolls below a fixed title. */
 @Composable
-private fun SheetDialog(
+internal fun SheetDialog(
     title: StringResource,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,

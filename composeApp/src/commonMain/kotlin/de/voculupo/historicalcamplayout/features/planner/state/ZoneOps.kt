@@ -30,13 +30,23 @@ internal object ZoneOps {
         return listOf(Vec2(left, top), Vec2(right, top), Vec2(right, bottom), Vec2(left, bottom))
     }
 
-    /** The corners to resize [zone] by, in the order of [rectangle]; empty for round and slanted ones. */
+    /** The corners to resize [zone] by, in the order of [rectangle]; empty for free-form, round and slanted ones. */
     fun corners(zone: BlockZone): List<Vec2> {
-        if (zone.points.size != 4 || zone.kind == FreeAreaKind.FIRE) return emptyList()
+        if (zone.freeForm || zone.points.size != 4 || zone.kind == FreeAreaKind.FIRE) return emptyList()
         val box = Polygons.boundsOf(zone.points)
         val corners = rectangle(Vec2(box.left, box.top), Vec2(box.right, box.bottom))
         val upright = corners.all { corner -> zone.points.any { GeometryEngine.distance(it, corner) < 0.01f } }
         return if (upright) corners else emptyList()
+    }
+
+    /** Lets every corner move on its own, or makes the zone a rectangle again. */
+    fun withFreeForm(
+        zone: BlockZone,
+        freeForm: Boolean,
+    ): BlockZone {
+        if (freeForm) return zone.copy(freeForm = true)
+        val box = Polygons.boundsOf(zone.points)
+        return zone.copy(freeForm = false, points = rectangle(Vec2(box.left, box.top), Vec2(box.right, box.bottom)))
     }
 
     /** A zone may reach over the edge of the site (a tree, a path), but its middle stays on it. */

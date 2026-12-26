@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.App
@@ -240,9 +241,9 @@ class PlanReuseTest {
 
             onNodeWithText("Autumn ▾").performClick()
             onNodeWithText("For the application").performClick()
-            onNodeWithText("Save sketch as PNG").assertIsDisplayed()
-            onNodeWithText("Sun sails").assertIsDisplayed()
-            onNodeWithText("Copy details").performClick()
+            onNodeWithText("Save sketch as PNG").performScrollTo().assertIsDisplayed()
+            onNodeWithText("Sun sails").performScrollTo().assertIsDisplayed()
+            onNodeWithText("Copy details").performScrollTo().performClick()
             onNodeWithText("Copied").assertIsDisplayed()
         }
     }

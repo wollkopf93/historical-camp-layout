@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.application_pdf
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
 import lagerplaner.composeapp.generated.resources.import_file
@@ -75,6 +76,15 @@ internal class JvmProjectStorage(
     ) {
         val target = chooseFile(FileDialog.SAVE, title = Res.string.export_png, defaultName = PNG_FILE) ?: return
         runCatching { check(ImageIO.write(image.toAwtImage(), "png", target)) }.onFailure { onFailed() }
+    }
+
+    override fun exportPdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    ) {
+        val target = chooseFile(FileDialog.SAVE, title = Res.string.application_pdf, defaultName = fileName) ?: return
+        runCatching { target.writeBytes(pdf) }.onFailure { onFailed() }
     }
 }
 

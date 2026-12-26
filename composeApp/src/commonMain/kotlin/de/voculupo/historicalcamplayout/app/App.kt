@@ -52,6 +52,7 @@ import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.Vec2
@@ -109,6 +110,7 @@ internal class ShellActions(
     /** Null while no other camp has a plan to take. */
     val onTakePlan: (() -> Unit)? = null,
     val onOpenApplication: () -> Unit = {},
+    val onOpenInfo: () -> Unit = {},
     /** Null where the system has no share sheet. */
     val onSharePng: (() -> Unit)? = null,
     /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
@@ -152,6 +154,7 @@ fun App(
     var planFromId by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlanPicker by rememberSaveable { mutableStateOf(false) }
     var showApplication by rememberSaveable { mutableStateOf(false) }
+    var showInfo by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     val systemDarkTheme = isSystemInDarkTheme()
@@ -188,6 +191,7 @@ fun App(
             },
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
             onOpenApplication = { showApplication = true },
+            onOpenInfo = { showInfo = true },
             onSharePng =
                 if (viewModel.canShare) {
                     { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont)) }
@@ -242,6 +246,7 @@ fun App(
                                     planFromId = it
                                     editingCampId = ""
                                 },
+                                onOpenInfo = { showInfo = true },
                             )
                         }
                         entry<Screen.Plan> {
@@ -317,22 +322,36 @@ fun App(
             )
         }
         if (showApplication) {
+            val sketchPng = { sketch: PlannerProject -> renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont) }
             ApplicationDialog(
                 project = state.project,
                 presets = state.presets,
-                onExportPng = { sketch ->
-                    viewModel.exportPng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont))
+                savedContact = state.contact,
+                actions =
+                    ApplicationActions(
+                        onExportPdf = viewModel.applicant::exportPdf,
+                        onExportPng = { viewModel.exportPng(sketchPng(it)) },
+                        onSharePdf = if (viewModel.canShare) viewModel.applicant::sharePdf else null,
+                        onSharePng = if (viewModel.canShare) ({ viewModel.sharePng(sketchPng(it)) }) else null,
+                        onKeep = viewModel.applicant::keep,
+                        onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
+                    ),
+                render = { sketch, scale ->
+                    renderCampPng(
+                        sketch,
+                        state.presets,
+                        presetNames,
+                        fontFamilyResolver,
+                        planFont,
+                        textDensity = scale.density,
+                        paddingMeters = scale.paddingMeters,
+                        everyName = scale.everyName,
+                    )
                 },
-                onSharePng =
-                    if (viewModel.canShare) {
-                        { sketch -> viewModel.sharePng(renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont)) }
-                    } else {
-                        null
-                    },
                 onDismiss = { showApplication = false },
-                onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
             )
         }
+        if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
         if (state.siteTooTight) {
             SiteTooTightDialog(
                 onRearrange = {

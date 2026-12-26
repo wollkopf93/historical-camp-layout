@@ -54,6 +54,16 @@ internal class Block(
     ) = fixed.flatMap { (a, p) -> GeometryEngine.assetWorldOutline(transform(a, anchor, angle), p) } +
         (zones.map { it.first } + fires.map { it.outline() }).flatMap { poly -> poly.map { transform(it, anchor, angle) } }
 
+    /** Every wall and area with the block's anchor at [anchor]; with [withTents] also the tents around them. */
+    fun bodiesAt(
+        anchor: Vec2,
+        angle: Float,
+        withTents: Boolean,
+    ): List<List<Vec2>> =
+        (fixed + if (withTents) tents.map { it.second } else emptyList()).map { (a, p) ->
+            GeometryEngine.assetWorldOutline(transform(a, anchor, angle), p)
+        } + (zones.map { it.first } + fires.map { it.outline() }).map { poly -> poly.map { transform(it, anchor, angle) } }
+
     /** Walls, areas and (with [withRopes]) rope ends of the whole block with its anchor at [anchor]. */
     fun footprintAt(
         anchor: Vec2,

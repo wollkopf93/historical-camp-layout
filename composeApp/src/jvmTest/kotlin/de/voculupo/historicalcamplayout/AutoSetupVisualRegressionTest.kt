@@ -5,6 +5,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.finishSiteShape
+import de.voculupo.historicalcamplayout.features.planner.state.shapeSiteLive
 import kotlin.test.Test
 
 /** The auto setup: its steps and pages on phones, all at once on desktops. See [VisualRegression]. */
@@ -41,6 +43,22 @@ class AutoSetupVisualRegressionTest : VisualRegression() {
     @Test
     fun desktopAutoSetup() =
         desktop("auto-setup") {
+            press("Aufbau")
+            waitForText("Vorschläge für deinen Platz")
+            waitForText("Alles passt.")
+        }
+
+    /** On a site that is no rectangle, as shaped on the plan after the last setup. */
+    @Test
+    fun desktopAutoSetupBentSite() =
+        desktop(
+            "auto-setup-bent-site",
+            camp().apply {
+                updateParcel(36f, 28f)
+                shapeSiteLive(listOf(Vec2(0f, 6f), Vec2(16f, 0f), Vec2(36f, 8f), Vec2(32f, 28f), Vec2(0f, 28f)))
+                finishSiteShape()
+            },
+        ) {
             press("Aufbau")
             waitForText("Vorschläge für deinen Platz")
             waitForText("Alles passt.")

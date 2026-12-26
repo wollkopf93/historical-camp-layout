@@ -32,6 +32,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
 import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.hasDefaultLabel
+import de.voculupo.historicalcamplayout.resized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +60,9 @@ class PlannerViewModel(
     /** The saved camps, for what the plan screen does with them: saving, taking over a plan, going back. */
     val camps: CampLibrary get() = session.camps
 
+    /** What the application dialog keeps and exports. */
+    val applicant = Applicant(session, storage)
+
     private val presetsById: Map<String, TentPreset> get() = _uiState.value.presets.associateBy { it.id }
 
     init {
@@ -68,6 +72,7 @@ class PlannerViewModel(
         val only = saved.filterNot { it.template }.singleOrNull()
         val project = only ?: PlannerProject(id = newId())
         val seen = storage.loadSeenHints().orEmpty()
+        val settings = storage.loadSettings() ?: AppSettings()
         _uiState.update {
             it.copy(
                 presets = presets,
@@ -77,7 +82,8 @@ class PlannerViewModel(
                 // Someone who already has tents on the plan needs no welcome.
                 showIntro = OnboardingHint.INTRO !in seen && saved.all { camp -> camp.assets.isEmpty() },
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
-                darkTheme = storage.loadSettings()?.darkTheme,
+                darkTheme = settings.darkTheme,
+                contact = settings.contact,
             )
         }
         session.resetHistory(project)
@@ -107,8 +113,7 @@ class PlannerViewModel(
 
     fun setDarkTheme(dark: Boolean) {
         _uiState.update { it.copy(darkTheme = dark) }
-        // Not worth a message: the choice still holds until the app closes.
-        runCatching { storage.saveSettings(AppSettings(darkTheme = dark)) }
+        storage.changeSettings { copy(darkTheme = dark) }
     }
 
     fun setShowNames(show: Boolean) = _uiState.update { it.copy(showNames = show) }
@@ -204,7 +209,7 @@ class PlannerViewModel(
         updateProjectLive {
             copy(
                 name = cleanName ?: this.name,
-                parcel = Parcel(widthMeters.validOr(parcel.widthMeters), heightMeters.validOr(parcel.heightMeters)),
+                parcel = parcel.resized(widthMeters.validOr(parcel.widthMeters), heightMeters.validOr(parcel.heightMeters)),
             )
         }
     }
@@ -312,7 +317,7 @@ class PlannerViewModel(
         if (widthMeters <= 0.5f || heightMeters <= 0.5f || widthMeters > Parcel.MAX_METERS || heightMeters > Parcel.MAX_METERS) return
         val presets = presetsById
         val before = _uiState.value
-        mutateProject { clampAssetsToParcel(copy(parcel = Parcel(widthMeters, heightMeters)), presets) }
+        mutateProject { clampAssetsToParcel(copy(parcel = parcel.resized(widthMeters, heightMeters)), presets) }
         val after = _uiState.value
         val pushed = after.project.assets != before.project.assets
         if (pushed && after.warnings.count { it.isError } > before.warnings.count { it.isError }) {

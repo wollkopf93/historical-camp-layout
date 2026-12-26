@@ -6,6 +6,7 @@ import lagerplaner.composeapp.generated.resources.issue_collision
 import lagerplaner.composeapp.generated.resources.issue_entry_blocked
 import lagerplaner.composeapp.generated.resources.issue_in_no_go_zone
 import lagerplaner.composeapp.generated.resources.issue_narrow_walkway
+import lagerplaner.composeapp.generated.resources.issue_near_fire
 import lagerplaner.composeapp.generated.resources.issue_near_path
 import lagerplaner.composeapp.generated.resources.issue_outside_parcel
 import lagerplaner.composeapp.generated.resources.issue_rope_collision
@@ -66,6 +67,10 @@ private fun issueText(
 
         IssueKind.NEAR_PATH -> {
             stringResource(Res.string.issue_near_path, a, "%.1f".format(issue.walkwayMeters), "%.2f".format(issue.gapMeters))
+        }
+
+        IssueKind.NEAR_FIRE -> {
+            stringResource(Res.string.issue_near_fire, a, "%.1f".format(issue.walkwayMeters), "%.2f".format(issue.gapMeters))
         }
 
         IssueKind.ROPE_OUTSIDE_PARCEL -> {

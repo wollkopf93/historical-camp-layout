@@ -119,7 +119,7 @@
     <string name="optimize_layout">Feinschliff: Abstände und Eingänge optimieren</string>
     <string name="take_over">Übernehmen</string>
     <string name="spacing_title">Abstände</string>
-    <string name="spacing_hint">Gemessen zwischen den Sicherheitsabständen der Zelte. Gilt für die Warnungen und den automatischen Aufbau. Weg = Gasse aus dem automatischen Aufbau.</string>
+    <string name="spacing_hint">Gemessen zwischen den Sicherheitsabständen der Zelte. Gilt für die Warnungen und den automatischen Aufbau. Weg = Gasse aus dem automatischen Aufbau. Zum Feuer zählt der Abstand ab der Zeltwand.</string>
     <string name="spacing_tent_tent">Zelt ↔ Zelt</string>
     <string name="spacing_tent_sail">Zelt ↔ Sonnensegel, mindestens</string>
     <string name="spacing_tent_sail_max">Zelt ↔ Sonnensegel, höchstens</string>
@@ -340,6 +340,22 @@
     <string name="application_copy">Angaben kopieren</string>
     <string name="application_copied">Kopiert</string>
     <string name="application_summary">Zelte: %1$d\nSonnensegel: %2$d\nPlatzbedarf mit Abspannung (Breite × Tiefe): %3$s</string>
+    <string name="application_fires">Feuerstellen</string>
+    <string name="application_people">Personen</string>
+    <string name="application_people_line">Personen: %1$d</string>
+    <string name="application_fires_line">Feuerstellen: %1$d</string>
+    <string name="application_contact">Kontakt</string>
+    <string name="application_contact_name">Name oder Gruppe</string>
+    <string name="application_contact_email">E-Mail</string>
+    <string name="application_contact_phone">Telefon</string>
+    <string name="application_contact_text">Steht auf dem Bewerbungsblatt und gilt für alle deine Lager.</string>
+    <string name="application_pdf">Bewerbungsblatt als PDF speichern</string>
+    <string name="application_pdf_share">Bewerbungsblatt als PDF teilen</string>
+    <string name="application_sheet">Bewerbung</string>
+    <string name="application_space">Platzbedarf (Breite × Tiefe)</string>
+    <string name="application_tent_list">Zelte und Sonnensegel</string>
+    <string name="application_sketch">Skizze im Maßstab</string>
+    <string name="application_sketch_note">Maßstab gilt beim Drucken auf A4 ohne Skalierung. Abspannung ist eingezeichnet.</string>
     <string name="year_previous">Voriges Jahr</string>
     <string name="year_next">Nächstes Jahr</string>
     <string name="date_day">%1$d. %2$s %3$d</string>
@@ -391,6 +407,19 @@
     <string name="update_failed">Das Update hat nicht geklappt</string>
     <string name="update_failed_text">Du kannst die neue Version selbst herunterladen und installieren.</string>
     <string name="update_download_page">Zur Download-Seite</string>
+    <string name="update_news">Neu in dieser Version</string>
+    <string name="info_title">Über Lagerplaner</string>
+    <string name="info_version">Version %1$s</string>
+    <string name="info_from_source">Aus dem Quellcode gestartet</string>
+    <string name="info_feedback">Feedback geben</string>
+    <string name="info_feedback_hint">Fehler melden oder etwas vorschlagen. Dafür brauchst du ein Konto bei GitHub.</string>
+    <string name="info_website">Website</string>
+    <string name="info_website_url">https://wollkopf93.github.io/historical-camp-layout/de/</string>
+    <string name="info_privacy">Datenschutz</string>
+    <string name="info_privacy_url">https://wollkopf93.github.io/historical-camp-layout/de/privacy.html</string>
+    <string name="info_licenses">Lizenzen</string>
+    <string name="info_licenses_text">Lagerplaner nutzt diese Software und Schriften. Tippe auf einen Eintrag, um seine Lizenz zu lesen.</string>
+    <string name="info_public_domain">Gemeinfrei</string>
     <string name="invalid_size">Mehr als 0,5 und höchstens 500 m</string>
     <string name="tool_multi_select">Mehrere</string>
     <string name="multi_select_hint">Zelte antippen oder Rahmen ziehen</string>
@@ -478,4 +507,11 @@
     <string name="cloth_green">Grün</string>
     <string name="cloth_yellow">Gelb</string>
     <string name="cloth_brown">Braun</string>
+    <string name="spacing_fire">Feuer ↔ Zelt oder Sonnensegel</string>
+    <string name="issue_near_fire">Abstand zum Feuer: %1$s unter %2$s m (%3$s m).</string>
+    <string name="site_shape">Umriss des Platzes ändern</string>
+    <string name="site_shape_hint">Ecken ziehen. Punkte dazwischen werden neue Ecken.</string>
+    <string name="outline_rectangle">Rechteck</string>
+    <string name="outline_free">Freie Form</string>
+    <string name="zone_shape_hint">Ecken auf dem Plan ziehen. Ein Punkt auf einer Seite wird zur neuen Ecke; auf die Seite zurückgezogen verschwindet sie wieder.</string>
 </resources>

@@ -28,7 +28,8 @@ Every camp of the season, as a list and a calendar, with place, dates and notes.
 
 - Camps go from draft to applied to settled (or declined).
 - Start a new camp from an earlier plan, or keep typical setups as templates. Plans with a fitting number of tents come first.
-- For the application to a market: number of tents, width and depth including guy ropes, and a sketch to that size.
+- For the application to a market: an A4 sheet as PDF with people, tents, fire pits, width and depth including guy ropes,
+  your contact details and a sketch to scale. The sketch alone is there as PNG, the details as text to copy.
 - Export all camps, templates and your own tent types as one file, for example to Google Drive, and import it on another device. Importing adds what is missing, asks before replacing a camp that differs, and never deletes anything.
 
 ### Auto setup
@@ -53,6 +54,7 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Planning to scale
 
 - Plot size in metres, with a measure tool to check distances.
+- Plots don't have to be rectangles: drag the corners of the outline and add new ones. The auto setup keeps to the lines.
 - 52 tent and sun sail presets (Saxon, Viking, knight, cone, merchant, sun sails), searchable by name, size or ropes and filterable. Drag them onto the plot.
 - Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
@@ -64,13 +66,14 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Checks while you plan
 
 - **Collisions:** tent bodies or ropes that run into other tents are marked red.
-- **Warnings:** blocked entries, walkways narrower than your setting and tents on the auto setup's free areas are marked orange.
+- **Warnings:** blocked entries, walkways narrower than your setting, tents closer to a fire than you allow (2 m unless you change it) and tents on the auto setup's free areas are marked orange.
 - Draw your own no-go zones, for example for trees, paths or a neighbour's space. Tents inside them are marked red.
-  Each zone can be named, moved, resized and deleted, or turned into an open area that only warns.
+  Each zone can be named, moved, resized, given a free shape and deleted, or turned into an open area that only warns.
 
 ### Sharing and more
 
 - Export the layout as PNG, or as a project file to open on another device. On Android, send either straight to another app.
+- "About Lagerplaner" at the end of the camp overview: version, feedback, privacy and the licenses of everything the app uses.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
 
@@ -103,6 +106,10 @@ On Linux, install the package with `sudo apt install ./lagerplaner_<version>_amd
 The desktop app looks for a new release on GitHub at each start and offers to install it. It downloads the installer, checks
 its checksum, installs it and restarts. Windows and Linux ask for administrator rights. Versions up to 1.0.3 cannot do
 this yet, so install the next version by hand once. The Android app does not update itself this way.
+
+The update notice and the GitHub release say what is new. That comes from [CHANGELOG.md](./CHANGELOG.md): add a line in German and
+English under "Next" with every change people notice. Pushing a `v*` tag publishes them and moves them under the version's own
+heading on `develop`. Without entries the release only has GitHub's link to the changes.
 
 ## Run from source
 

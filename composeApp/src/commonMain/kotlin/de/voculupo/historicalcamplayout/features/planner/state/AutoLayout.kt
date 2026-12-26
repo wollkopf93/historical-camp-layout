@@ -6,19 +6,24 @@ import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.IssueKind
+import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.RingShape
+import de.voculupo.historicalcamplayout.SQUEEZED_WALKWAY
 import de.voculupo.historicalcamplayout.SailCloth
 import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.capped
+import de.voculupo.historicalcamplayout.covers
+import de.voculupo.historicalcamplayout.resized
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 
 /** A draggable part of the draft: a sail ring (index into clusterPins) or a free area (index into freeAreas). */
 data class BlockKey(
@@ -52,6 +57,8 @@ data class AutoLayoutResult(
     val ropesInside: Boolean = true,
     /** Tents and sails with a rope beyond the parcel edge. */
     val ropesOutside: Int = 0,
+    /** Distance the draft kept between fires and tents; less than asked for when space was short. */
+    val fireMeters: Float = SpacingRules().fireToTent,
 )
 
 /**
@@ -183,17 +190,19 @@ internal object AutoLayout {
         fun draft(): AutoLayoutResult {
             // The chosen walkway is the user's call: only narrow it when that fits more tents.
             val walkways = listOf(req.spacing.tentToTent) + COMPRESS_STEPS.filter { it < req.spacing.tentToTent }
-            val tries =
-                walkways.map { it to true } + walkways.filter { it <= ROPES_OUTSIDE_FROM }.map { it to false }
+            val squeezed = walkways.map { if (it < req.spacing.tentToTent) req.spacing.capped(it) else req.spacing }
+            // Tents that stand close by choice leave nothing to squeeze but the fire distance.
+            val closeToFire = req.spacing.copy(fireToTent = min(req.spacing.fireToTent, MIN_ZONE_CLEAR))
+            val gaps = if (req.spacing.tentToTent < SQUEEZED_WALKWAY) (squeezed + closeToFire).distinct() else squeezed
+            val tries = gaps.map { it to true } + gaps.filter { it.tentToTent <= ROPES_OUTSIDE_FROM }.map { it to false }
             // Where even the bent ring overflows, the plain one sometimes leaves better gaps for the tents beside it.
             val bends = if (req.shape == RingShape.EDGE || req.shape == RingShape.SPREAD) listOf(true) else listOf(true, false)
             val orders = fireOrders.flatMap { fire -> bends.map { fire to it } }
             val attempts = tries.flatMap { t -> orders.map { t to it } }
             var best: AutoLayoutResult? = null
             for ((t, order) in attempts) {
-                val (walkway, ropesInside) = t
+                val (rules, ropesInside) = t
                 val (fireFirst, bend) = order
-                val rules = if (walkway < req.spacing.tentToTent) req.spacing.capped(walkway) else req.spacing
                 val next = attempt(rules, ropesInside, fireFirst, bend, best?.skipped?.size ?: Int.MAX_VALUE)
                 if (next != null && best.let { it == null || rank(next) < rank(it) }) best = next
                 if (best?.skipped?.isEmpty() == true) break
@@ -219,7 +228,10 @@ internal object AutoLayout {
                         PlannerProject(parcel = req.parcel, assets = r.assets + kept, blockZones = r.zones + zones, spacing = req.spacing),
                         presetsById.values.toList(),
                     ).issues
-                    .count { it.kind in setOf(IssueKind.NARROW_WALKWAY, IssueKind.NEAR_PATH, IssueKind.ROPE_OUTSIDE_PARCEL) }
+                    .count {
+                        it.kind in
+                            setOf(IssueKind.NARROW_WALKWAY, IssueKind.NEAR_PATH, IssueKind.NEAR_FIRE, IssueKind.ROPE_OUTSIDE_PARCEL)
+                    }
             return if (tuned.skipped.size <= result.skipped.size && warnings(tuned) <= warnings(result)) tuned else result
         }
     }
@@ -252,7 +264,11 @@ internal object AutoLayout {
             all.forEach { a ->
                 val p = presetsById.getValue(a.presetId)
                 val b = GeometryEngine.assetBodyAabb(a, p)
-                if (b.left < 0f || b.top < 0f || b.right > parcel.widthMeters || b.bottom > parcel.heightMeters) bad += a.id
+                if (b.left < 0f || b.top < 0f || b.right > parcel.widthMeters || b.bottom > parcel.heightMeters ||
+                    !parcel.covers(GeometryEngine.assetWorldOutline(a, p))
+                ) {
+                    bad += a.id
+                }
                 all.forEach { o ->
                     if (o !== a && GeometryEngine.blocksEntry(a, p, o, presetsById.getValue(o.presetId))) bad += listOf(a.id, o.id)
                 }
@@ -302,21 +318,21 @@ internal object AutoLayout {
         val w0 = max(req.parcel.widthMeters, AREA_STEP)
         val h0 = max(req.parcel.heightMeters, AREA_STEP)
         var hi = 1f
-        while (!fits(Parcel(w0 * hi, h0 * hi))) {
+        while (!fits(req.parcel.resized(w0 * hi, h0 * hi))) {
             hi *= 2f
             if (hi > MAX_AREA_GROWTH || max(w0, h0) * hi > Parcel.MAX_METERS) return null
         }
         var lo = 0f
         while ((hi - lo) * max(w0, h0) > AREA_STEP) {
             val mid = (lo + hi) / 2f
-            if (fits(Parcel(w0 * mid, h0 * mid))) hi = mid else lo = mid
+            if (fits(req.parcel.resized(w0 * mid, h0 * mid))) hi = mid else lo = mid
         }
         // Rounding up can move rings around; only sizes that were checked are kept.
         var w = up(w0 * hi)
         var h = up(h0 * hi)
         var tries = 0
-        while (!fits(Parcel(w, h))) {
-            if (++tries > MAX_ROUNDING_TRIES) return Parcel(w0 * hi, h0 * hi)
+        while (!fits(req.parcel.resized(w, h))) {
+            if (++tries > MAX_ROUNDING_TRIES) return req.parcel.resized(w0 * hi, h0 * hi)
             w += AREA_STEP
             h += AREA_STEP
         }
@@ -334,9 +350,9 @@ internal object AutoLayout {
             }
             return good
         }
-        w = trim(w) { fits(Parcel(it, h)) }
-        h = trim(h) { fits(Parcel(w, it)) }
-        return Parcel(w, h)
+        w = trim(w) { fits(req.parcel.resized(it, h)) }
+        h = trim(h) { fits(req.parcel.resized(w, it)) }
+        return req.parcel.resized(w, h)
     }
 
     /** Rings the request produces: one per sail or joined group of sails; at least one. */

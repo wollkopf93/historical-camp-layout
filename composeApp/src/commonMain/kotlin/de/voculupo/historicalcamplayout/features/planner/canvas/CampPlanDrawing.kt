@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -31,15 +32,17 @@ import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
-import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.SailJoins
 import de.voculupo.historicalcamplayout.SeamPole
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.buildPngExportScene
+import de.voculupo.historicalcamplayout.contains
+import de.voculupo.historicalcamplayout.features.planner.state.OutlineOps
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -47,6 +50,7 @@ import kotlin.math.floor
 
 private const val MAJOR_GRID_METERS = 5f
 private const val EXPORT_DENSITY = 2f
+private const val EXPORT_PADDING_METERS = 1f
 private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
@@ -82,6 +86,7 @@ internal fun DrawScope.drawCampPlan(
     everyName: Boolean = false,
 ) {
     val ppm = project.pixelsPerMeter
+    val (width, height) = project.parcel
     val drawBackdrop: DrawScope.(Float, Offset) -> Unit = { groundPpm, groundOrigin ->
         // A brush of its own: they are not made for two threads, and the backdrop is painted in the background.
         drawGround(newGrassBrush(), groundPpm, groundOrigin)
@@ -89,7 +94,17 @@ internal fun DrawScope.drawCampPlan(
         drawMeadowDetails(groundPpm, groundOrigin)
         scenery?.let { drawScenery(it, groundPpm, groundOrigin) }
         // Without the road there is nothing outside the site that a path could lead to.
-        drawCampPaths(if (scenery == null) paths.filter { project.parcel.contains(it.at) } else paths, groundPpm, groundOrigin)
+        drawCampPaths(
+            if (scenery ==
+                null
+            ) {
+                paths.filter { it.at.x in 0f..width && it.at.y in 0f..height && project.parcel.contains(it.at) }
+            } else {
+                paths
+            },
+            groundPpm,
+            groundOrigin,
+        )
     }
     if (backdrop == null) {
         drawBackdrop(ppm, origin)
@@ -155,10 +170,13 @@ internal fun renderCampPng(
     presetNames: Map<String, String>,
     fontFamilyResolver: FontFamily.Resolver,
     fontFamily: FontFamily,
-): ImageBitmap {
     // Fixed, not the screen's: on a phone the labels would cover the plan.
-    val density = Density(EXPORT_DENSITY)
-    val frame = buildPngExportScene(project, presets)
+    textDensity: Float = EXPORT_DENSITY,
+    paddingMeters: Float = EXPORT_PADDING_METERS,
+    everyName: Boolean = true,
+): ImageBitmap {
+    val density = Density(textDensity)
+    val frame = buildPngExportScene(project, presets, paddingMeters)
     val image = ImageBitmap(frame.widthPx, frame.heightPx)
     val scaled = project.copy(pixelsPerMeter = frame.pixelsPerMeter)
     val size = Size(frame.widthPx.toFloat(), frame.heightPx.toFloat())
@@ -171,7 +189,7 @@ internal fun renderCampPng(
             origin = frame.parcel.topLeft,
             grassBrush = newGrassBrush(),
             planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
-            everyName = true,
+            everyName = everyName,
         )
     }
     return image
@@ -346,8 +364,6 @@ private fun DrawScope.namePlate(
 /** How much wider than its tent a name may be; beyond that the names say more about each other than about the tents. */
 private const val MAX_PLATE_TO_TENT = 2.5f
 
-private fun Parcel.contains(p: Vec2) = p.x in 0f..widthMeters && p.y in 0f..heightMeters
-
 private fun DrawScope.badgeRadius(tentPx: Float) = (tentPx * 0.4f).coerceIn(6.dp.toPx(), 12.dp.toPx())
 
 /** Numbered round badge for a tent while the plan shows numbers instead of names; shrinks on small tents. */
@@ -370,7 +386,7 @@ private fun DrawScope.drawNumberBadge(
 }
 
 /** Small arrow just outside the entry, pointing out of the tent. */
-private fun DrawScope.drawEntryArrow(
+internal fun DrawScope.drawEntryArrow(
     asset: PlacedAsset,
     preset: TentPreset,
     pixelsPerMeter: Float,
@@ -404,7 +420,16 @@ private fun DrawScope.drawAnchorSlots(
     }
 }
 
-private fun DrawScope.drawGrid(
+internal fun DrawScope.drawGrid(
+    project: PlannerProject,
+    origin: Offset,
+) = if (project.parcel.isRectangle) {
+    drawGridLines(project, origin)
+} else {
+    clipPath(polygonPath(project.parcel.corners, origin, project.pixelsPerMeter)) { drawGridLines(project, origin) }
+}
+
+private fun DrawScope.drawGridLines(
     project: PlannerProject,
     origin: Offset,
 ) {
@@ -439,23 +464,23 @@ private fun DrawScope.drawGrid(
     lines(MAJOR_GRID_METERS, GRID_MAJOR_INK, 1.5f)
 }
 
-private fun DrawScope.drawParcelBounds(
+internal fun DrawScope.drawParcelBounds(
     project: PlannerProject,
     origin: Offset,
 ) {
-    val w = project.parcel.widthMeters * project.pixelsPerMeter
-    val h = project.parcel.heightMeters * project.pixelsPerMeter
+    val site = polygonPath(project.parcel.outline, origin, project.pixelsPerMeter)
     // Fresh meadow inside, marked out with a taut light string and corner stakes.
-    drawRect(color = Color(0x1AFFF8DC), topLeft = origin, size = Size(w, h))
-    drawRect(color = Color(0x55000000), topLeft = origin + Offset(1f, 1.5f), size = Size(w, h), style = Stroke(width = 2f))
-    drawRect(color = PARCEL_STRING, topLeft = origin, size = Size(w, h), style = Stroke(width = 2f))
-    listOf(origin, origin + Offset(w, 0f), origin + Offset(0f, h), origin + Offset(w, h)).forEach {
-        drawCircle(STAKE, radius = (project.pixelsPerMeter * 0.12f).coerceIn(2f, 4f), center = it)
+    drawPath(site, color = Color(0x1AFFF8DC))
+    translate(1f, 1.5f) { drawPath(site, color = Color(0x55000000), style = Stroke(width = 2f)) }
+    drawPath(site, color = PARCEL_STRING, style = Stroke(width = 2f))
+    project.parcel.outline.forEach {
+        val stake = it.toOffsetPx(project.pixelsPerMeter, origin)
+        drawCircle(STAKE, radius = (project.pixelsPerMeter * 0.12f).coerceIn(2f, 4f), center = stake)
     }
 }
 
 /** Grass that moves and zooms with the plan. */
-private fun DrawScope.drawGround(
+internal fun DrawScope.drawGround(
     brush: Brush,
     pixelsPerMeter: Float,
     origin: Offset,
@@ -481,11 +506,12 @@ private fun DrawScope.drawVignette() =
         ),
     )
 
-private fun DrawScope.drawBlockZone(
+internal fun DrawScope.drawBlockZone(
     zone: BlockZone,
     pixelsPerMeter: Float,
     origin: Offset,
-    planText: PlanText,
+    /** Null where a name would not fit. */
+    planText: PlanText?,
 ) {
     if (zone.points.size < 3) return
     val centre =
@@ -502,7 +528,7 @@ private fun DrawScope.drawBlockZone(
     if (zone.kind == FreeAreaKind.FIRE) {
         val r = zone.points.maxOf { (it.toOffsetPx(pixelsPerMeter, origin) - centre).getDistance() }
         drawCampfire(centre, r)
-        if (zone.label.isNotBlank()) {
+        if (planText != null && zone.label.isNotBlank()) {
             val layout = planText.measure(zone.label, style = TextStyle(color = Color(0xFFF4EBD0), fontSize = 12.sp))
             drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y + r + 2f))
         }
@@ -516,7 +542,7 @@ private fun DrawScope.drawBlockZone(
     } else {
         drawPath(area, color = Color(0x66AA0000))
     }
-    if (zone.label.isBlank()) return
+    if (planText == null || zone.label.isBlank()) return
     val style = TextStyle(color = Color(0xFF3A0E05), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val layout = planText.measure(zone.label, style = style)
     drawText(layout, topLeft = Offset(centre.x - layout.size.width / 2f, centre.y - layout.size.height / 2f))
@@ -576,19 +602,52 @@ internal fun DrawScope.drawMeasurement(
 internal val ZONE_INK = Color(0xFFAA3333)
 private val GUIDE_INK = Color(0xFFFFE08A)
 
+/** Sides shorter than this on the screen get no handle in their middle, or it would lie on those of the corners. */
+internal const val MIN_SIDE_FOR_HANDLE_DP = 56f
+
+/** Corners to drag, smaller handles on the sides that become new corners, and the length of every side. */
+internal fun DrawScope.drawOutlineHandles(
+    points: List<Vec2>,
+    pixelsPerMeter: Float,
+    origin: Offset,
+    planText: PlanText,
+) {
+    drawPath(polygonPath(points, origin, pixelsPerMeter), color = SELECTION_PLATE, style = Stroke(2.dp.toPx()))
+    OutlineOps.middles(points).forEachIndexed { i, middle ->
+        val from = points[i]
+        val to = points[(i + 1) % points.size]
+        val meters = GeometryEngine.distance(from, to)
+        if (meters * pixelsPerMeter < MIN_SIDE_FOR_HANDLE_DP.dp.toPx()) return@forEachIndexed
+        val at = middle.toOffsetPx(pixelsPerMeter, origin)
+        drawCircle(LABEL_PLATE, radius = 5.dp.toPx(), center = at)
+        drawCircle(LABEL_ON_SELECTION, radius = 5.dp.toPx(), center = at, style = Stroke(1.5.dp.toPx()))
+        val label = planText.measureBold("${"%.1f".format(meters)} m", LABEL_INK)
+        // On the inner side of the line, where the plan's own measures are not.
+        val across = Vec2(-(to.y - from.y) / meters, (to.x - from.x) / meters)
+        val inward = if (Polygons.pointInPolygon(Vec2(middle.x + across.x * 0.05f, middle.y + across.y * 0.05f), points)) 1f else -1f
+        val reach = 12.dp.toPx() + (abs(across.x) * label.size.width + abs(across.y) * label.size.height) / 2f
+        val centre = at + Offset(across.x, across.y) * (inward * reach)
+        drawTag(label, centre - Offset(label.size.width / 2f, label.size.height / 2f), LABEL_PLATE)
+    }
+    points.forEach { drawCornerHandle(it.toOffsetPx(pixelsPerMeter, origin)) }
+}
+
+private fun DrawScope.drawCornerHandle(center: Offset) {
+    drawCircle(SELECTION_PLATE, radius = 7.dp.toPx(), center = center)
+    drawCircle(LABEL_ON_SELECTION, radius = 7.dp.toPx(), center = center, style = Stroke(1.5.dp.toPx()))
+}
+
 /** Outline and, where it can be resized, the corners of the selected zone. */
 internal fun DrawScope.drawZoneSelection(
     zone: BlockZone,
     pixelsPerMeter: Float,
     origin: Offset,
+    planText: PlanText,
 ) {
     if (zone.points.size < 3) return
+    if (zone.freeForm) return drawOutlineHandles(zone.points, pixelsPerMeter, origin, planText)
     drawPath(polygonPath(zone.points, origin, pixelsPerMeter), color = SELECTION_PLATE, style = Stroke(2.dp.toPx()))
-    ZoneOps.corners(zone).forEach {
-        val corner = it.toOffsetPx(pixelsPerMeter, origin)
-        drawCircle(SELECTION_PLATE, radius = 7.dp.toPx(), center = corner)
-        drawCircle(LABEL_ON_SELECTION, radius = 7.dp.toPx(), center = corner, style = Stroke(1.5.dp.toPx()))
-    }
+    ZoneOps.corners(zone).forEach { drawCornerHandle(it.toOffsetPx(pixelsPerMeter, origin)) }
 }
 
 /** The zone as it would be, with its size. */

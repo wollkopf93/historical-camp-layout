@@ -26,10 +26,13 @@ import lagerplaner.composeapp.generated.resources.area_custom
 import lagerplaner.composeapp.generated.resources.area_name
 import lagerplaner.composeapp.generated.resources.delete
 import lagerplaner.composeapp.generated.resources.ic_delete
+import lagerplaner.composeapp.generated.resources.outline_free
+import lagerplaner.composeapp.generated.resources.outline_rectangle
 import lagerplaner.composeapp.generated.resources.tool_block_zone
 import lagerplaner.composeapp.generated.resources.zone_edit_hint
 import lagerplaner.composeapp.generated.resources.zone_move_hint
 import lagerplaner.composeapp.generated.resources.zone_name_placeholder
+import lagerplaner.composeapp.generated.resources.zone_shape_hint
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -79,6 +82,21 @@ internal fun ZoneEditor(
                 }
             }
         }
+        if (zone.kind != FreeAreaKind.FIRE) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(false to Res.string.outline_rectangle, true to Res.string.outline_free).forEach { (free, label) ->
+                    FilterChip(
+                        selected = zone.freeForm == free,
+                        onClick = {
+                            viewModel.editSelectedZone { ZoneOps.withFreeForm(it, free) }
+                            viewModel.commitHistory()
+                        },
+                        label = { Text(stringResource(label)) },
+                        shape = CircleShape,
+                    )
+                }
+            }
+        }
         OutlinedTextField(
             value = zone.label,
             onValueChange = { name -> viewModel.editSelectedZone { it.copy(label = name.take(60)) } },
@@ -88,7 +106,13 @@ internal fun ZoneEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            stringResource(if (ZoneOps.corners(zone).isEmpty()) Res.string.zone_move_hint else Res.string.zone_edit_hint),
+            stringResource(
+                when {
+                    zone.freeForm -> Res.string.zone_shape_hint
+                    ZoneOps.corners(zone).isEmpty() -> Res.string.zone_move_hint
+                    else -> Res.string.zone_edit_hint
+                },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

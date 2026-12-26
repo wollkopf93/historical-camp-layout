@@ -22,6 +22,7 @@ import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.app.TextInputDialog
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.cancel
+import lagerplaner.composeapp.generated.resources.spacing_fire
 import lagerplaner.composeapp.generated.resources.spacing_hint
 import lagerplaner.composeapp.generated.resources.spacing_sail_path
 import lagerplaner.composeapp.generated.resources.spacing_tent_path
@@ -49,6 +50,7 @@ internal fun SpacingEditor(
         }
         MetersField(Res.string.spacing_tent_path, rules.tentToPath) { onChange(rules.copy(tentToPath = it!!)) }
         MetersField(Res.string.spacing_sail_path, rules.sailToPath) { onChange(rules.copy(sailToPath = it!!)) }
+        MetersField(Res.string.spacing_fire, rules.fireToTent) { onChange(rules.copy(fireToTent = it!!)) }
     }
 }
 

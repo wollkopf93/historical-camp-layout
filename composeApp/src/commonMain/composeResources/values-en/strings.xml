@@ -119,7 +119,7 @@
     <string name="optimize_layout">Fine-tune spacing and entries</string>
     <string name="take_over">Apply</string>
     <string name="spacing_title">Spacing</string>
-    <string name="spacing_hint">Measured between the tents' safety margins. Used by the warnings and the auto setup. Path = lane from the auto setup.</string>
+    <string name="spacing_hint">Measured between the tents' safety margins. Used by the warnings and the auto setup. Path = lane from the auto setup. The distance to a fire counts from the tent wall.</string>
     <string name="spacing_tent_tent">Tent ↔ tent</string>
     <string name="spacing_tent_sail">Tent ↔ sun sail, at least</string>
     <string name="spacing_tent_sail_max">Tent ↔ sun sail, at most</string>
@@ -340,6 +340,22 @@
     <string name="application_copy">Copy details</string>
     <string name="application_copied">Copied</string>
     <string name="application_summary">Tents: %1$d\nSun sails: %2$d\nSpace needed with guy ropes (width × depth): %3$s</string>
+    <string name="application_fires">Fire pits</string>
+    <string name="application_people">People</string>
+    <string name="application_people_line">People: %1$d</string>
+    <string name="application_fires_line">Fire pits: %1$d</string>
+    <string name="application_contact">Contact</string>
+    <string name="application_contact_name">Name or group</string>
+    <string name="application_contact_email">Email</string>
+    <string name="application_contact_phone">Phone</string>
+    <string name="application_contact_text">Appears on the application sheet and is the same for all your camps.</string>
+    <string name="application_pdf">Save application sheet as PDF</string>
+    <string name="application_pdf_share">Share application sheet as PDF</string>
+    <string name="application_sheet">Application</string>
+    <string name="application_space">Space needed (width × depth)</string>
+    <string name="application_tent_list">Tents and sun sails</string>
+    <string name="application_sketch">Sketch at a scale of</string>
+    <string name="application_sketch_note">To scale when printed on A4 at 100 %. Guy ropes are included.</string>
     <string name="year_previous">Previous year</string>
     <string name="year_next">Next year</string>
     <string name="date_day">%1$d %2$s %3$d</string>
@@ -391,6 +407,19 @@
     <string name="update_failed">The update did not work</string>
     <string name="update_failed_text">You can download and install the new version yourself.</string>
     <string name="update_download_page">Open download page</string>
+    <string name="update_news">New in this version</string>
+    <string name="info_title">About Lagerplaner</string>
+    <string name="info_version">Version %1$s</string>
+    <string name="info_from_source">Running from source</string>
+    <string name="info_feedback">Give feedback</string>
+    <string name="info_feedback_hint">Report a problem or suggest something. You need a GitHub account for this.</string>
+    <string name="info_website">Website</string>
+    <string name="info_website_url">https://wollkopf93.github.io/historical-camp-layout/</string>
+    <string name="info_privacy">Privacy</string>
+    <string name="info_privacy_url">https://wollkopf93.github.io/historical-camp-layout/privacy.html</string>
+    <string name="info_licenses">Licenses</string>
+    <string name="info_licenses_text">Lagerplaner uses this software and these fonts. Tap an entry to read its license.</string>
+    <string name="info_public_domain">Public domain</string>
     <string name="invalid_size">More than 0.5, at most 500 m</string>
     <string name="tool_multi_select">Several</string>
     <string name="multi_select_hint">Tap tents or drag a frame</string>
@@ -478,4 +507,11 @@
     <string name="cloth_green">Green</string>
     <string name="cloth_yellow">Yellow</string>
     <string name="cloth_brown">Brown</string>
+    <string name="spacing_fire">Fire ↔ tent or sun sail</string>
+    <string name="issue_near_fire">Gap to fire: %1$s under %2$s m (%3$s m).</string>
+    <string name="site_shape">Change outline of the site</string>
+    <string name="site_shape_hint">Drag the corners. Dots in between become new corners.</string>
+    <string name="outline_rectangle">Rectangle</string>
+    <string name="outline_free">Free shape</string>
+    <string name="zone_shape_hint">Drag the corners on the plan. A dot on a side becomes a new corner; dragged back onto the side it disappears again.</string>
 </resources>
