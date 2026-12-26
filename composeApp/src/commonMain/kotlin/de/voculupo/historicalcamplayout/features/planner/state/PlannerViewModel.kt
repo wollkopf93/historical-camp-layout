@@ -551,10 +551,16 @@ class PlannerViewModel(
     }
 
     fun setSelectedColor(color: ClothColor) =
-        updateSelectedUnlocked { it.copy(color = color, stripes = it.stripes?.takeIf { stripes -> stripes != color }) }
+        updateSelectedCloth { it.copy(color = color, stripes = it.stripes?.takeIf { stripes -> stripes != color }) }
 
     /** Null takes the stripes off. */
-    fun setSelectedStripes(stripes: ClothColor?) = updateSelectedUnlocked { it.copy(stripes = stripes?.takeIf { s -> s != it.color }) }
+    fun setSelectedStripes(stripes: ClothColor?) = updateSelectedCloth { it.copy(stripes = stripes?.takeIf { s -> s != it.color }) }
+
+    /** Locked tents too: the lock keeps their place, not their looks. */
+    private fun updateSelectedCloth(transform: (PlacedAsset) -> PlacedAsset) {
+        val selected = _uiState.value.selectedAssetIds
+        mutateProject { copy(assets = assets.map { if (it.id in selected) transform(it) else it }) }
+    }
 
     /** Locks all selected assets, or unlocks them if every one is already locked. */
     fun toggleLockSelected() {

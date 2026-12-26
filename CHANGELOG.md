@@ -16,6 +16,9 @@ that part its version number.
 - Dein Platz muss kein Rechteck mehr sein: Zieh die Ecken auf dem Plan zurecht. Die Auto-Aufstellung hält sich an den Umriss.
 - Auch Sperrzonen und Freiflächen können eine freie Form haben.
 - Neu bei den Abständen: der Mindestabstand zum Feuer. Zelte und Segel, die näher stehen, bekommen einen Hinweis.
+- Handy: Die Zeltliste schließt sich, sobald du ein Zelt wählst oder den Plan berührst. Der Plan bleibt dabei, wo er ist.
+- Handy: „Mehr“ und „Eigenschaften“ schließt du durch Herunterziehen oder eine Berührung daneben.
+- Farbige Zelte behalten bei Hinweisen ihre Farbe und bekommen einen roten oder orangen Ring. Auch gesperrte Zelte lassen sich färben.
 
 ### English
 
@@ -27,3 +30,6 @@ that part its version number.
 - Your site no longer has to be a rectangle: drag its corners on the plan. The auto setup keeps to the outline.
 - No-go zones and open areas can have a free shape, too.
 - New under spacing: the minimum distance to a fire. Tents and sails that stand closer get a hint.
+- Phone: the tent list closes as soon as you pick a tent or touch the plan. The plan stays where it is.
+- Phone: close "More" and "Properties" by pulling them down or touching beside them.
+- Colored tents keep their color when there is a hint and get a red or orange ring. Locked tents can be colored, too.

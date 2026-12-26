@@ -114,6 +114,7 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
     current: () -> PlannerUiState,
     viewModel: PlannerViewModel,
     onPress: () -> Unit,
+    onTouchEnd: () -> Unit,
 ) = awaitPointerEventScope {
     var prevDistance: Float? = null
     var prevCentroid: Offset? = null
@@ -144,6 +145,8 @@ internal suspend fun PointerInputScope.detectTwoFingerGestures(
             // The second tap of a double tap is done with and waits for nothing.
             val isTap = !view.multiTouchActive && view.waitingTapPx == null && moved <= viewConfiguration.touchSlop
             view.lastTap = if (isTap) up.position to up.uptimeMillis else null
+            // A single tap has its effect only after the wait for a second one, see [detectCanvasTaps].
+            if (!isTap) onTouchEnd()
         }
         if (pressed.size < 2) {
             if (mode == TwoFingerMode.Rotate) viewModel.finishInteractionWithGridSnap()
@@ -252,6 +255,7 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
     viewModel: PlannerViewModel,
     shiftPressed: () -> Boolean,
     suppressTap: () -> Boolean,
+    onTouchEnd: () -> Unit,
 ) = detectTapGestures(
     onTap = { tap ->
         if (suppressTap() || view.tapDone) return@detectTapGestures
@@ -281,6 +285,7 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
                 selectAt(tap, view, state, viewModel, shiftPressed())
             }
         }
+        onTouchEnd()
     },
     onDoubleTap = { tap ->
         val state = current()

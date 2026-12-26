@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
@@ -69,6 +70,8 @@ internal fun DrawScope.drawAsset(
             else -> CANVAS_EDGE
         }
     val center = GeometryEngine.metersToOffset(asset.position, pixelsPerMeter) + origin
+    // A tint would not show on red or yellow cloth and would hide the color: those tents get a ring instead.
+    val ringed = (hardCollision || warning) && (asset.color != ClothColor.LINEN || asset.stripes != null)
     rotate(asset.rotationDeg, center) {
         drawSafetyBuffer(asset, preset, center, pixelsPerMeter)
         drawTentArt(
@@ -78,13 +81,17 @@ internal fun DrawScope.drawAsset(
             ppm = pixelsPerMeter,
             rotationDeg = asset.rotationDeg,
             heightMeters = asset.heightRange.maxMeters,
-            tint = tint,
+            tint = tint.takeUnless { ringed },
             edge = outlineColor,
-            // The red and yellow of a warning only show on plain linen.
-            color = if (hardCollision || warning) ClothColor.LINEN else asset.color,
-            stripes = asset.stripes.takeUnless { hardCollision || warning },
+            color = asset.color,
+            stripes = asset.stripes,
             noShadowOn = sailsInShadow(asset, sails).map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
         )
+        if (ringed) {
+            val outline = polygonPath(GeometryEngine.localOutlinePoints(preset), center, pixelsPerMeter)
+            drawPath(outline, Color.White, style = Stroke(5.dp.toPx()))
+            drawPath(outline, if (hardCollision) Color(0xFFDD2C2C) else Color(0xFFF08A00), style = Stroke(3.dp.toPx()))
+        }
         if (highlighted) drawSelectionRing(preset, center, pixelsPerMeter)
     }
     if (asset.showRopes) drawRopes(asset, pixelsPerMeter, origin, selectedRopeIndex, hiddenRopeIndices)

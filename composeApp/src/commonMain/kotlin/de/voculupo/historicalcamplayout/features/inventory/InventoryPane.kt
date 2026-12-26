@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
@@ -201,21 +202,23 @@ internal fun InventoryPane(
                 }
             }
             AnimatedValue(recentPresets.takeIf { it.isNotEmpty() && presetFilter.isBlank() && category == PresetCategory.ALL }) { recent ->
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         stringResource(Res.string.recently_used),
                         modifier = Modifier.padding(horizontal = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        recent.take(4).forEach { preset ->
-                            AssistChip(
-                                onClick = { onPresetSelect(preset.id) },
-                                label = { Text(presetNames.getValue(preset.id)) },
-                                shape = CircleShape,
-                            )
-                        }
+                    recent.take(4).forEach { preset ->
+                        AssistChip(
+                            onClick = { onPresetSelect(preset.id) },
+                            label = { Text(presetNames.getValue(preset.id)) },
+                            shape = CircleShape,
+                        )
                     }
                 }
             }
@@ -374,7 +377,11 @@ private suspend fun PointerInputScope.detectPresetDrag(
 
 /** The tent drawn as on the plan, on a small round grass tile. */
 @Composable
-internal fun PresetPreviewIcon(preset: TentPreset) {
+internal fun PresetPreviewIcon(
+    preset: TentPreset,
+    color: ClothColor = ClothColor.LINEN,
+    stripes: ClothColor? = null,
+) {
     Canvas(modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))) {
         drawRect(PRESET_TILE_GRASS)
         val points = GeometryEngine.localOutlinePoints(preset)
@@ -394,6 +401,8 @@ internal fun PresetPreviewIcon(preset: TentPreset) {
             rotationDeg = 0f,
             heightMeters = 0f,
             tint = null,
+            color = color,
+            stripes = stripes,
         )
     }
 }

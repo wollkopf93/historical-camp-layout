@@ -61,11 +61,13 @@ import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.app.SelectionActions
 import de.voculupo.historicalcamplayout.app.appSliderColors
 import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.assetDisplayLabel
+import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
@@ -217,7 +219,7 @@ private fun ColumnScope.SelectedAssetEditor(
         stringResource(Res.string.height_range, asset.heightRange.minMeters.toString(), asset.heightRange.maxMeters.toString()),
         style = MaterialTheme.typography.bodyMedium,
     )
-    ClothColors(listOf(asset), viewModel)
+    ClothColors(listOf(asset), viewModel, preset)
     ExpandRow(
         title = stringResource(Res.string.ropes_section),
         detail = stringResource(Res.string.ropes_count, asset.ropes.size),
@@ -249,6 +251,7 @@ private val clothNames =
 private fun ColumnScope.ClothColors(
     assets: List<PlacedAsset>,
     viewModel: PlannerViewModel,
+    preset: TentPreset? = null,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val colors = assets.map { it.color }.distinct()
@@ -262,6 +265,8 @@ private fun ColumnScope.ClothColors(
     ExpandRow(title = stringResource(Res.string.cloth_color), detail = shown, expanded = open) { open = !open }
     AnimatedVisibility(open, enter = Motion.unfold, exit = Motion.fold) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // On phones the sheet covers the tent itself.
+            preset?.let { PresetPreviewIcon(it, assets[0].color, assets[0].stripes) }
             Swatches(ClothColor.entries, colors.singleOrNull(), viewModel::setSelectedColor)
             Text(stringResource(Res.string.cloth_stripes), style = MaterialTheme.typography.bodyMedium)
             val noStripes = stripes.size == 1 && stripes[0] == null
