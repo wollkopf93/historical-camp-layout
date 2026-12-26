@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +86,7 @@ import lagerplaner.composeapp.generated.resources.ic_dark_mode
 import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
+import lagerplaner.composeapp.generated.resources.ic_info
 import lagerplaner.composeapp.generated.resources.ic_map
 import lagerplaner.composeapp.generated.resources.ic_more
 import lagerplaner.composeapp.generated.resources.ic_restart
@@ -93,6 +95,7 @@ import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_tune
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.labels_title
 import lagerplaner.composeapp.generated.resources.more
@@ -566,5 +569,7 @@ private fun MoreSheetContent(
         MenuRow(Res.drawable.ic_fit, Res.string.zoom_reset, run(viewModel::fitPlan))
         MenuRow(Res.drawable.ic_dark_mode, Res.string.toggle_theme, run(actions.onToggleTheme))
         MenuRow(Res.drawable.ic_restart, Res.string.reset_project, onReset, tint = MaterialTheme.colorScheme.error)
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
     }
 }

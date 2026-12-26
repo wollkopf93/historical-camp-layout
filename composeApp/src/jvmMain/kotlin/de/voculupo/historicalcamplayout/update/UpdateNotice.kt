@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import lagerplaner.composeapp.generated.resources.update_failed_text
 import lagerplaner.composeapp.generated.resources.update_install
 import lagerplaner.composeapp.generated.resources.update_installing
 import lagerplaner.composeapp.generated.resources.update_later
+import lagerplaner.composeapp.generated.resources.update_news
 import org.jetbrains.compose.resources.stringResource
 
 /** The update card over the app; it does not block planning. */
@@ -66,9 +70,12 @@ private fun UpdateCard(
                 UpdateState.None -> {}
 
                 is UpdateState.Available -> {
-                    Message(
-                        title = stringResource(Res.string.update_available, state.update.version),
-                        text = stringResource(Res.string.update_available_text),
+                    Text(stringResource(Res.string.update_available, state.update.version), style = MaterialTheme.typography.titleMedium)
+                    if (state.update.news.isNotEmpty()) News(state.update.news)
+                    Text(
+                        stringResource(Res.string.update_available_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Actions(
                         dismiss = stringResource(Res.string.update_later),
@@ -97,6 +104,27 @@ private fun UpdateCard(
                         confirm = stringResource(Res.string.update_download_page),
                         onConfirm = { onOpenPage(state.update) },
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Cuts through a line, which shows that there is more to scroll to. */
+private val MAX_NEWS_HEIGHT = 210.dp
+
+@Composable
+private fun News(news: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(Res.string.update_news), style = MaterialTheme.typography.labelLarge)
+        Column(
+            modifier = Modifier.heightIn(max = MAX_NEWS_HEIGHT).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            news.forEach { entry ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("•", style = MaterialTheme.typography.bodyMedium)
+                    Text(entry, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

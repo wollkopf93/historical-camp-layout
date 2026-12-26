@@ -109,6 +109,7 @@ internal class ShellActions(
     /** Null while no other camp has a plan to take. */
     val onTakePlan: (() -> Unit)? = null,
     val onOpenApplication: () -> Unit = {},
+    val onOpenInfo: () -> Unit = {},
     /** Null where the system has no share sheet. */
     val onSharePng: (() -> Unit)? = null,
     /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
@@ -152,6 +153,7 @@ fun App(
     var planFromId by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlanPicker by rememberSaveable { mutableStateOf(false) }
     var showApplication by rememberSaveable { mutableStateOf(false) }
+    var showInfo by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     val systemDarkTheme = isSystemInDarkTheme()
@@ -188,6 +190,7 @@ fun App(
             },
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
             onOpenApplication = { showApplication = true },
+            onOpenInfo = { showInfo = true },
             onSharePng =
                 if (viewModel.canShare) {
                     { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont)) }
@@ -242,6 +245,7 @@ fun App(
                                     planFromId = it
                                     editingCampId = ""
                                 },
+                                onOpenInfo = { showInfo = true },
                             )
                         }
                         entry<Screen.Plan> {
@@ -333,6 +337,7 @@ fun App(
                 onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
             )
         }
+        if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
         if (state.siteTooTight) {
             SiteTooTightDialog(
                 onRearrange = {

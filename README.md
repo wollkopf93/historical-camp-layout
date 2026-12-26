@@ -72,6 +72,7 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Sharing and more
 
 - Export the layout as PNG, or as a project file to open on another device. On Android, send either straight to another app.
+- "About Lagerplaner" at the end of the camp overview: version, feedback, privacy and the licenses of everything the app uses.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
 
@@ -104,6 +105,10 @@ On Linux, install the package with `sudo apt install ./lagerplaner_<version>_amd
 The desktop app looks for a new release on GitHub at each start and offers to install it. It downloads the installer, checks
 its checksum, installs it and restarts. Windows and Linux ask for administrator rights. Versions up to 1.0.3 cannot do
 this yet, so install the next version by hand once. The Android app does not update itself this way.
+
+The update notice and the GitHub release say what is new. That comes from [CHANGELOG.md](./CHANGELOG.md): add a line in German and
+English under "Next" with every change people notice. Pushing a `v*` tag publishes them and moves them under the version's own
+heading on `develop`. Without entries the release only has GitHub's link to the changes.
 
 ## Run from source
 

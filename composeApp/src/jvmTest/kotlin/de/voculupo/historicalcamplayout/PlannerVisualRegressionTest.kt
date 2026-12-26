@@ -197,7 +197,9 @@ class PlannerVisualRegressionTest : VisualRegression() {
         desktop(
             "update",
             overlay = {
-                val update = Update("9.9.9", "https://example.org", ReleaseAsset("app.dmg", "https://example.org/app.dmg", 5))
+                val installer = ReleaseAsset("app.dmg", "https://example.org/app.dmg", 5)
+                val news = List(4) { "Zelte und Segel haben eine Stofffarbe, einfarbig oder gestreift." } + List(4) { "Neue Zelte." }
+                val update = Update("9.9.9", "https://example.org", installer, news)
                 UpdateNotice(UpdateState.Available(update), {}, {}, {}, Modifier.align(Alignment.BottomEnd).padding(24.dp))
             },
         )

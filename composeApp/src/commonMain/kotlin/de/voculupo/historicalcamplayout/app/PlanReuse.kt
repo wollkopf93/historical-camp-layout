@@ -343,7 +343,7 @@ private fun Fact(
 
 /** Full screen on phones, a card on larger windows; the content scrolls below a fixed title. */
 @Composable
-private fun SheetDialog(
+internal fun SheetDialog(
     title: StringResource,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,

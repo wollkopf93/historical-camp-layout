@@ -71,6 +71,7 @@ import lagerplaner.composeapp.generated.resources.ic_download
 import lagerplaner.composeapp.generated.resources.ic_edit
 import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
+import lagerplaner.composeapp.generated.resources.ic_info
 import lagerplaner.composeapp.generated.resources.ic_measure
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_select
@@ -79,6 +80,7 @@ import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.share_file
@@ -383,6 +385,8 @@ private fun ProjectMenu(
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
                 MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
             }
         }
     }

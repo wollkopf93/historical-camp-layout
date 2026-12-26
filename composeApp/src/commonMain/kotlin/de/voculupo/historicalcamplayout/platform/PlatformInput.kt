@@ -15,6 +15,10 @@ expect fun PlatformBackHandler(
     onBack: () -> Unit,
 )
 
+/** The version of the installed app, or null when it runs from source. */
+@androidx.compose.runtime.Composable
+expect fun appVersion(): String?
+
 /**
  * For dialogs with text fields. Android otherwise pushes the whole dialog about at every letter typed; with these, the
  * dialog has to keep clear of the keyboard and the system bars itself.

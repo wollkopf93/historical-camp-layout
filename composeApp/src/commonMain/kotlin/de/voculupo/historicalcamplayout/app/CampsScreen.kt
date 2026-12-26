@@ -120,6 +120,7 @@ import lagerplaner.composeapp.generated.resources.ic_template
 import lagerplaner.composeapp.generated.resources.ic_tent
 import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
+import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.setup_export
@@ -143,6 +144,7 @@ internal fun CampsScreen(
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
     onNewWithPlan: (id: String) -> Unit = {},
+    onOpenInfo: () -> Unit = {},
 ) {
     val newCamp = { onEditCamp("") }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -155,7 +157,7 @@ internal fun CampsScreen(
             ) { none ->
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     if (none) {
-                        NoCamps(onNew = newCamp, onImport = viewModel::importFile, modifier = Modifier.align(Alignment.Center))
+                        NoCamps(newCamp, viewModel::importFile, onOpenInfo, Modifier.align(Alignment.Center))
                     } else if (wide) {
                         Column(modifier = Modifier.widthIn(max = 1360.dp).fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 24.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -173,7 +175,7 @@ internal fun CampsScreen(
                             }
                             Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                                 Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
                                 }
                                 Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                                     CampCalendar(state.camps, today, viewModel::open, listMonth = false)
@@ -181,7 +183,7 @@ internal fun CampsScreen(
                             }
                         }
                     } else {
-                        PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan)
+                        PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
                         ExtendedFloatingActionButton(
                             onClick = newCamp,
                             icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
@@ -202,6 +204,7 @@ internal fun CampsScreen(
 private fun NoCamps(
     onNew: () -> Unit,
     onImport: () -> Unit,
+    onOpenInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -223,6 +226,15 @@ private fun NoCamps(
         TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(Res.string.import_file))
         }
+        InfoButton(onOpenInfo)
+    }
+}
+
+/** Quiet, at the very end: nobody plans a camp with it. */
+@Composable
+private fun InfoButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(Res.string.info_title), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -233,6 +245,7 @@ private fun PhoneCamps(
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
     onNewWithPlan: (id: String) -> Unit,
+    onOpenInfo: () -> Unit,
 ) {
     var calendar by rememberSaveable { mutableStateOf(false) }
     // Keeps the chosen month and the unfolded past while the other tab is shown.
@@ -272,7 +285,7 @@ private fun PhoneCamps(
                     if (showCalendar) {
                         CampCalendar(state.camps, today, viewModel::open, listMonth = true)
                     } else {
-                        CampList(state, viewModel, today, onEditCamp, onNewWithPlan)
+                        CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
                     }
                 }
             }
@@ -287,6 +300,7 @@ private fun CampList(
     today: LocalDate,
     onEditCamp: (id: String) -> Unit,
     onNewWithPlan: (id: String) -> Unit,
+    onOpenInfo: () -> Unit,
 ) {
     val overview = remember(state.camps, today) { CampSchedule.overview(state.camps, today) }
     var showPast by rememberSaveable { mutableStateOf(false) }
@@ -351,6 +365,7 @@ private fun CampList(
                 AnimatedVisibility(showPast, enter = Motion.unfold, exit = Motion.fold) { group(past, true) }
             }
         }
+        InfoButton(onOpenInfo)
     }
     templateFromId?.let { id ->
         TemplateNameDialog(
