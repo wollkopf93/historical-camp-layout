@@ -560,7 +560,7 @@ internal fun DrawScope.drawCampPaths(
 ) {
     if (steps.isEmpty()) return
     // One shape per layer: where paths meet, they become one instead of adding up.
-    listOf(1.5f to 0.16f, 1.15f to 0.26f, 0.72f to 0.38f).forEachIndexed { layer, (share, alpha) ->
+    listOf(WORN_EDGE to 0.16f, 1.15f to 0.26f, 0.72f to 0.38f).forEachIndexed { layer, (share, alpha) ->
         val ground = Path()
         steps.forEach { step ->
             val at = step.at.toOffsetPx(ppm, origin)
