@@ -3,6 +3,7 @@ package de.voculupo.historicalcamplayout.update
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 /** The parts of GitHub's "latest release" answer the updater needs. */
 @Serializable
@@ -10,6 +11,8 @@ internal data class Release(
     @SerialName("tag_name") val tag: String,
     @SerialName("html_url") val page: String,
     val assets: List<ReleaseAsset> = emptyList(),
+    /** Markdown; what is new comes from CHANGELOG.md, see .github/scripts/changelog.py. */
+    val body: String? = null,
 )
 
 @Serializable
@@ -26,6 +29,8 @@ internal data class Update(
     val version: String,
     val page: String,
     val installer: ReleaseAsset,
+    /** What is new, one entry per change, in the language of the app. Empty when the release does not say. */
+    val news: List<String> = emptyList(),
 )
 
 /** The installers a release has, see .github/workflows/release.yml and desktop-installers.yml. */
@@ -72,7 +77,31 @@ internal object ReleaseCheck {
         if (!isNewer(version, currentVersion)) return null
         // Without a checksum a damaged download could not be told from a good one.
         val installer = release.assets.firstOrNull { it.name.endsWith(system.installerSuffix) && it.digest != null }
-        return installer?.let { Update(version, release.page, it) }
+        return installer?.let { Update(version, release.page, it, news(release.body.orEmpty())) }
+    }
+
+    /** The list below "### Deutsch" or "### English" in the [body] of a release. */
+    fun news(
+        body: String,
+        // Like the texts of the app: German for every language but English.
+        language: String = if (Locale.getDefault().language == "en") "English" else "Deutsch",
+    ): List<String> {
+        val news = mutableListOf<String>()
+        body
+            .lines()
+            .map { it.trim() }
+            .dropWhile { it != "### $language" }
+            .drop(1)
+            .takeWhile { !it.startsWith("#") && !it.startsWith("**Full Changelog**") }
+            .forEach { line ->
+                when {
+                    line.startsWith("- ") -> news += line.drop(2)
+
+                    // A long entry goes on in the next line.
+                    line.isNotEmpty() && news.isNotEmpty() -> news += news.removeLast() + " " + line
+                }
+            }
+        return news
     }
 
     /** Compares versions like 1.0.10 number by number; anything that is not such a version is never newer. */

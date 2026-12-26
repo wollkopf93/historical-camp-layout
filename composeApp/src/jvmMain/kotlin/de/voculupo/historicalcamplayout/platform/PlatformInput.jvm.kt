@@ -33,5 +33,9 @@ actual fun PlatformBackHandler(
     onBack: () -> Unit,
 ) = Unit
 
+/** jpackage sets this only in an installed app. */
+@androidx.compose.runtime.Composable
+actual fun appVersion(): String? = System.getProperty("jpackage.app-version")
+
 actual fun textDialogProperties(usePlatformDefaultWidth: Boolean): DialogProperties =
     DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)

@@ -40,7 +40,9 @@ jobs:
           cp androidApp/build/outputs/apk/release/androidApp-release.apk "Lagerplaner-$APP_VERSION.apk"
           # The AAB is what Google Play takes; the APK is for direct installs.
           cp androidApp/build/outputs/bundle/release/androidApp-release.aab "Lagerplaner-$APP_VERSION.aab"
-          gh release create "$GITHUB_REF_NAME" --title "Lagerplaner $APP_VERSION" --generate-notes \
+          # What is new stands above GitHub's own link to all changes; the desktop app shows it with the update.
+          python .github/scripts/changelog.py notes "$APP_VERSION" notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Lagerplaner $APP_VERSION" --notes-file notes.md --generate-notes \
             "Lagerplaner-$APP_VERSION.apk" "Lagerplaner-$APP_VERSION.aab" composeApp/build/compose/binaries/main/msi/*.msi \
             || gh release upload "$GITHUB_REF_NAME" --clobber \
             "Lagerplaner-$APP_VERSION.apk" "Lagerplaner-$APP_VERSION.aab" composeApp/build/compose/binaries/main/msi/*.msi
@@ -76,3 +78,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh release upload "$GITHUB_REF_NAME" --clobber installers/*
+
+  # Moves the released entries of CHANGELOG.md from "Next" to the version, so the next release does not repeat them.
+  close-changelog:
+    needs: release
+    # Also after a failed Play upload; without a release there is nothing to close.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+      - name: Commit to develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null
+          git show "$GITHUB_REF_NAME:CHANGELOG.md" > "$RUNNER_TEMP/tagged.md"
+          python3 .github/scripts/changelog.py close "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/tagged.md"
+          git diff --quiet && { echo "Nothing to close"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Close the changelog of $GITHUB_REF_NAME"
+          # The screenshots are committed to develop at about the same time.
+          git pull --rebase origin develop
+          git push origin develop
