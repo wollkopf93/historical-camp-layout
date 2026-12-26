@@ -1,6 +1,8 @@
 package de.voculupo.historicalcamplayout
 
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.zoomIn
+import de.voculupo.historicalcamplayout.features.planner.state.zoomOut
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue

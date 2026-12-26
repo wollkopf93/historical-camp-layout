@@ -5,6 +5,7 @@ import de.voculupo.historicalcamplayout.FreeArea
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.zoomIn
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals

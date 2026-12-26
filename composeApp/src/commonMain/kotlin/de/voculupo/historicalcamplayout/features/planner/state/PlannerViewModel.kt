@@ -408,10 +408,6 @@ class PlannerViewModel(
 
     // --- Zoom (a view setting, not an undo step)
 
-    fun zoomIn() = setZoomLive(_uiState.value.project.pixelsPerMeter * ZOOM_STEP)
-
-    fun zoomOut() = setZoomLive(_uiState.value.project.pixelsPerMeter / ZOOM_STEP)
-
     /** Brings the whole site into view. */
     fun fitPlan() = _uiState.update { it.copy(fitRequests = it.fitRequests + 1) }
 
@@ -781,6 +777,5 @@ class PlannerViewModel(
 
     private companion object {
         const val AUTO_SAVE_DELAY_MS = 1200L
-        const val ZOOM_STEP = 1.15f
     }
 }

@@ -55,6 +55,8 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.PlannerCanvas
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
+import de.voculupo.historicalcamplayout.features.planner.state.zoomIn
+import de.voculupo.historicalcamplayout.features.planner.state.zoomOut
 import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.rememberWarningTexts

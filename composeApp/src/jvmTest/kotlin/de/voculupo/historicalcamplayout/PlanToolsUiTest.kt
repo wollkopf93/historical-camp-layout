@@ -41,6 +41,8 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
 import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
 import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
+import de.voculupo.historicalcamplayout.features.planner.state.zoomIn
+import de.voculupo.historicalcamplayout.features.planner.state.zoomOut
 import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.apply_area
