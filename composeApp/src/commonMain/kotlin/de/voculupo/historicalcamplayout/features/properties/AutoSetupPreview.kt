@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -109,9 +108,8 @@ internal fun AutoSetupPreview(
                 close()
             }
         val scenery = dragged?.let { glide.now.moved(it.assetIds, it.zoneIds, Vec2(dragOffset.x, dragOffset.y)) } ?: glide.now
-        val parcelSize = Size(parcel.widthMeters * scale, parcel.heightMeters * scale)
-        drawRect(colors.surfaceVariant, topLeft = px(Vec2(0f, 0f)), size = parcelSize)
-        drawRect(colors.outline, topLeft = px(Vec2(0f, 0f)), size = parcelSize, style = Stroke(2f))
+        drawPath(poly(parcel.outline), colors.surfaceVariant)
+        drawPath(poly(parcel.outline), colors.outline, style = Stroke(2f))
         val (a, b) =
             when (req.visitorSide) {
                 VisitorSide.TOP -> Vec2(0f, 0f) to Vec2(parcel.widthMeters, 0f)

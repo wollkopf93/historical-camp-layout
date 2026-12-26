@@ -62,7 +62,8 @@ internal fun PlannerCanvas(
     val scenerySeed = LocalScenerySeed.current ?: state.project.id
     val landmarks = remember(state.project.name, state.project.place) { landmarksFor(state.project.name, state.project.place) }
     val scenery =
-        remember(scenerySeed, state.project.parcel, landmarks, visitorSide) {
+        // The corners don't count: the surroundings begin where width and depth end.
+        remember(scenerySeed, state.project.parcel.copy(corners = emptyList()), landmarks, visitorSide) {
             sceneryFor(scenerySeed, state.project.parcel, landmarks, visitorSide)
         }
     val view = remember { CanvasViewState(state.project.pixelsPerMeter) }
@@ -85,10 +86,13 @@ internal fun PlannerCanvas(
     val currentSuppressTap by rememberUpdatedState(presetDrag.suppressTap)
 
     // New parcel (auto setup, import, reset): re-centre instead of keeping a pan that may point at empty grass.
-    LaunchedEffect(state.project.parcel) { view.panPx = Offset.Zero }
+    // While its corners are dragged the site stays where it is under the finger.
+    LaunchedEffect(state.project.parcel) {
+        if (currentState.currentTool != PlannerToolMode.SiteShape) view.panPx = Offset.Zero
+    }
     // A site wider or taller than the screen (phones, auto setup) zooms out once so all of it is in view.
     LaunchedEffect(state.project.parcel, view.rootRect.isEmpty) {
-        if (view.rootRect.isEmpty) return@LaunchedEffect
+        if (view.rootRect.isEmpty || currentState.currentTool == PlannerToolMode.SiteShape) return@LaunchedEffect
         val fit = fittingZoom(state.project, view.rootRect.size, leftPx + rightPx)
         if (fit < state.project.pixelsPerMeter) viewModel.setZoomLive(fit)
     }
@@ -171,7 +175,8 @@ internal fun PlannerCanvas(
                 backdrop = backdrop,
             )
             val ppm = state.project.pixelsPerMeter
-            state.selectedZone?.let { drawZoneSelection(it, ppm, origin) }
+            state.selectedZone?.let { drawZoneSelection(it, ppm, origin, planText) }
+            if (state.currentTool == PlannerToolMode.SiteShape) drawOutlineHandles(state.project.parcel.outline, ppm, origin, planText)
             state.dragHints?.let { drawDragHints(it, state.project, origin, planText) }
             drawMeasurement(state.project.pixelsPerMeter, state.measurementStart, state.measurementEnd, origin, planText)
             state.pendingBlockZoneStart?.let { drawCircle(ZONE_INK, radius = 6f, center = it.toOffsetPx(ppm, origin)) }

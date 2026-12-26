@@ -15,6 +15,7 @@ import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.formerRopeAnchors
 import de.voculupo.historicalcamplayout.hasDefaultLabel
+import de.voculupo.historicalcamplayout.withSettledSite
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.tan
@@ -210,9 +211,11 @@ internal object PlannerDomainOps {
         presetsById: Map<String, TentPreset>,
     ): PlannerProject {
         fun side(v: Float) = v.coerceIn(MIN_PARCEL_METERS, Parcel.MAX_METERS)
+        val settled = project.withSettledSite()
+        val site = settled.parcel
         val safe =
-            project.copy(
-                parcel = Parcel(side(project.parcel.widthMeters), side(project.parcel.heightMeters)),
+            settled.copy(
+                parcel = Parcel(side(site.widthMeters), side(site.heightMeters), site.corners),
                 pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
                 endDate = project.endDate?.takeIf { end -> project.startDate?.let { end > it } == true },
             )

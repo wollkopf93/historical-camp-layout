@@ -6,6 +6,9 @@ import kotlin.math.min
 /** Open areas keep this distance even when the auto setup squeezes tents to cloth to cloth. */
 const val MIN_ZONE_CLEAR = 1.0f
 
+/** Walkway below which the camp counts as squeezed: then fires may come as close as [MIN_ZONE_CLEAR]. */
+const val SQUEEZED_WALKWAY = 0.5f
+
 private fun SpacingOverride.toward(otherIsSail: Boolean) = if (otherIsSail) toSails else toTents
 
 /**
@@ -30,7 +33,7 @@ fun SpacingRules.toPath(preset: TentPreset): Float {
 
 /**
  * The rules squeezed to a walkway of at most [cap] (auto setup when space runs out). Paths keep at
- * least [MIN_ZONE_CLEAR] unless the user asked for less.
+ * least [MIN_ZONE_CLEAR] unless the user asked for less, and so do fires, which give way last.
  */
 fun SpacingRules.capped(cap: Float): SpacingRules {
     fun path(v: Float) = min(v, max(cap, MIN_ZONE_CLEAR))
@@ -39,6 +42,7 @@ fun SpacingRules.capped(cap: Float): SpacingRules {
         tentToSail = min(tentToSail, cap),
         tentToPath = path(tentToPath),
         sailToPath = path(sailToPath),
+        fireToTent = if (cap < SQUEEZED_WALKWAY) min(fireToTent, MIN_ZONE_CLEAR) else fireToTent,
         cap = cap,
     )
 }

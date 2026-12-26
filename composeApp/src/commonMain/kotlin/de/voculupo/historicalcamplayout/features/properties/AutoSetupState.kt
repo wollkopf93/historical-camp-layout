@@ -22,6 +22,7 @@ import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayout
 import de.voculupo.historicalcamplayout.features.planner.state.AutoLayoutResult
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
+import de.voculupo.historicalcamplayout.resized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -41,6 +42,8 @@ internal class AutoSetupState(
     unknown: MutableState<Boolean>,
     picked: MutableState<Boolean>,
     seenTypes: MutableState<List<String>>,
+    /** The site as it is on the plan; another size stretches its shape. */
+    private val site: Parcel,
 ) {
     var req by request
         private set
@@ -87,11 +90,13 @@ internal class AutoSetupState(
     val typedParcel: Parcel?
         get() {
             val width = parsePositive(widthInput) ?: return null
-            return parsePositive(heightInput)?.let { Parcel(width, it) }
+            // A size nobody knows yet has no special shape either.
+            return parsePositive(heightInput)?.let { if (sizeUnknown) Parcel(width, it) else site.resized(width, it) }
         }
 
     /** The size to offer when the site is too tight. */
-    val betterSize get() = needed?.takeIf { isTight && it != req.parcel }
+    val betterSize get() =
+        needed?.takeIf { isTight && (it.widthMeters != req.parcel.widthMeters || it.heightMeters != req.parcel.heightMeters) }
     val hasContent get() = req.tentPresetIds.isNotEmpty() || req.sailPresetIds.isNotEmpty()
     val sizeReady get() = if (sizeUnknown) needed != null else typedParcel != null
     val isTight get() = result.skipped.isNotEmpty() || result.ropesOutside > 0 || result.walkwayMeters < req.spacing.tentToTent
@@ -181,14 +186,17 @@ internal fun rememberAutoSetupState(
             stateSaver = jsonSaver<AutoSetupRequest>(),
         ) {
             val new = AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, shape = RingShape.U_SHAPE)
-            mutableStateOf((project.autoSetup ?: new).copy(spacing = project.spacing))
+            val last = project.autoSetup ?: new
+            // Spots picked for another site mean nothing on this one.
+            val onSite = if (last.parcel == project.parcel) last else last.copy(parcel = project.parcel).withoutPins()
+            mutableStateOf(onSite.copy(spacing = project.spacing))
         }
     val width = rememberSaveable { mutableStateOf(fmt(request.value.parcel.widthMeters)) }
     val height = rememberSaveable { mutableStateOf(fmt(request.value.parcel.heightMeters)) }
     val unknown = rememberSaveable { mutableStateOf(false) }
     val picked = rememberSaveable { mutableStateOf(project.autoSetup != null) }
     val seen = rememberSaveable { mutableStateOf((request.value.tentPresetIds + request.value.sailPresetIds).distinct()) }
-    val state = remember { AutoSetupState(request, width, height, unknown, picked, seen) }
+    val state = remember { AutoSetupState(request, width, height, unknown, picked, seen, project.parcel) }
     val req = state.req
     val kept =
         remember(project, req.replaceExisting, rearrange, presetsById) {

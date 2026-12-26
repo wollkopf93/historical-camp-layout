@@ -62,6 +62,7 @@ import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawAsset
+import de.voculupo.historicalcamplayout.features.planner.canvas.polygonPath
 import de.voculupo.historicalcamplayout.features.planner.canvas.sailOutlines
 import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
 import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
@@ -662,7 +663,7 @@ internal fun PlanPreview(
         val ppm = minOf((size.width - 2 * pad) / camp.parcel.widthMeters, (size.height - 2 * pad) / camp.parcel.heightMeters)
         val site = Size(camp.parcel.widthMeters * ppm, camp.parcel.heightMeters * ppm)
         val origin = Offset((size.width - site.width) / 2, (size.height - site.height) / 2)
-        drawRect(Color(0xCCF4EBD0), origin, site, style = Stroke(1.dp.toPx()))
+        drawPath(polygonPath(camp.parcel.outline, origin, ppm), Color(0xCCF4EBD0), style = Stroke(1.dp.toPx()))
         val sails = sailOutlines(camp.assets, presetsById)
         camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.update.ReleaseAsset
 import de.voculupo.historicalcamplayout.update.Update
 import de.voculupo.historicalcamplayout.update.UpdateNotice
@@ -84,6 +85,25 @@ class PlannerVisualRegressionTest : VisualRegression() {
 
     @Test
     fun desktopZone() = desktop("zone") { it.addTreeZone() }
+
+    /** A site and a no-go zone that are no rectangles, and tents too close to the fire and beyond the line. */
+    @Test
+    fun desktopBentSite() =
+        desktop("bent-site") {
+            it.bendSite()
+            it.addTreeZone()
+            it.editSelectedZone { zone ->
+                zone.copy(freeForm = true, points = listOf(Vec2(1f, 14f), Vec2(6f, 13f), Vec2(8f, 17f), Vec2(4f, 21f), Vec2(1f, 20f)))
+            }
+            it.commitHistory()
+        }
+
+    @Test
+    fun phoneSiteShape() =
+        phone("site-shape") {
+            it.bendSite()
+            it.startSiteShape()
+        }
 
     @Test
     fun phoneZone() = phone("zone") { it.addTreeZone() }
@@ -178,4 +198,9 @@ class PlannerVisualRegressionTest : VisualRegression() {
                 UpdateNotice(UpdateState.Available(update), {}, {}, {}, Modifier.align(Alignment.BottomEnd).padding(24.dp))
             },
         )
+
+    private fun PlannerViewModel.bendSite() {
+        shapeSiteLive(listOf(Vec2(0f, 4f), Vec2(14f, 0f), Vec2(30f, 6f), Vec2(27f, 22f), Vec2(0f, 22f)))
+        finishSiteShape()
+    }
 }

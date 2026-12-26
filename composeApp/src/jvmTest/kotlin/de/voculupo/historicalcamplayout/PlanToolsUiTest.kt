@@ -43,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.apply_area
 import lagerplaner.composeapp.generated.resources.issue_collision
+import lagerplaner.composeapp.generated.resources.outline_free
 import lagerplaner.composeapp.generated.resources.status_warning_one
 import lagerplaner.composeapp.generated.resources.status_warnings
 import lagerplaner.composeapp.generated.resources.width_m
@@ -143,6 +144,75 @@ class PlanToolsUiTest {
             onRoot().performKeyInput { pressKey(Key.Backspace) }
             waitForIdle()
             assertNear(Vec2(6f, 5f), vm.zones.single().points[0], 0.1f)
+        }
+
+    @Test
+    fun aFreeFormZone_getsAndLosesCorners() =
+        runApp(setup = { addBlockZone(Vec2(4f, 4f), Vec2(12f, 10f)) }) { vm ->
+            onNodeWithText(runBlocking { getString(Res.string.outline_free) }).performClick()
+            waitForIdle()
+            drag(vm, Vec2(4f, 4f), Vec2(6f, 5f))
+            assertNear(Vec2(6f, 5f), vm.zones.single().points[0], 0.1f)
+            assertNear(Vec2(12f, 4f), vm.zones.single().points[1], 0.01f)
+            // The middle of the bottom side becomes a corner of its own.
+            drag(vm, Vec2(8f, 10f), Vec2(8f, 13f))
+            assertEquals(
+                5,
+                vm.zones
+                    .single()
+                    .points.size,
+            )
+            assertNear(Vec2(8f, 13f), vm.zones.single().points[3], 0.1f)
+            drag(vm, Vec2(8f, 13f), Vec2(8f, 10f))
+            assertEquals(
+                4,
+                vm.zones
+                    .single()
+                    .points.size,
+            )
+            vm.undo()
+            assertEquals(
+                5,
+                vm.zones
+                    .single()
+                    .points.size,
+            )
+        }
+
+    @Test
+    fun theSite_isShapedOnThePlan_andStaysUnderTheFinger() =
+        runApp(setup = {
+            // Small, so that no panel lies over its corners.
+            updateParcel(14f, 10f)
+            placePresetAt("round_4", Vec2(7f, 6f))
+        }) { vm ->
+            vm.startSiteShape()
+            waitForIdle()
+            val ppm = vm.uiState.value.project.pixelsPerMeter
+            val origin = px(vm, Vec2(0f, 0f))
+            drag(vm, Vec2(0f, 0f), Vec2(3f, -2f))
+            val site = vm.uiState.value.project.parcel
+            assertNear(Vec2(14f, 12f), Vec2(site.widthMeters, site.heightMeters), 0.1f)
+            assertNear(Vec2(3f, 0f), site.corners[0], 0.1f)
+            assertNear(Vec2(7f, 8f), vm.tents.single().position, 0.1f)
+            // Dragged by where it is on the screen: the plan has not jumped.
+            val canvas = onNodeWithTag(PLANNER_CANVAS_TAG)
+            canvas.performTouchInput {
+                val corner = origin + Offset(3f, -2f) * ppm
+                down(corner)
+                (1..10).forEach { moveTo(corner + Offset(0f, 3f * ppm * it / 10f)) }
+                up()
+            }
+            waitForIdle()
+            assertEquals(4, vm.uiState.value.project.parcel.corners.size)
+            assertNear(Vec2(7f, 6f), vm.tents.single().position, 0.1f)
+            vm.undo()
+            vm.undo()
+            assertEquals(Parcel(14f, 10f), vm.uiState.value.project.parcel)
+            assertNear(Vec2(7f, 6f), vm.tents.single().position, 0.001f)
+            vm.redo()
+            vm.makeSiteRectangle()
+            assertTrue(vm.uiState.value.project.parcel.isRectangle)
         }
 
     @Test

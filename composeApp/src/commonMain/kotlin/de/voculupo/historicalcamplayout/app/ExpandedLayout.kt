@@ -358,14 +358,18 @@ private fun ProjectMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
             Column(modifier = Modifier.width(340.dp).padding(vertical = 8.dp)) {
-                ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-
                 fun run(action: () -> Unit): () -> Unit =
                     {
                         open = false
                         action()
                     }
+                ProjectFields(
+                    state,
+                    viewModel,
+                    onShapeSite = run(viewModel::startSiteShape),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                 MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
                 if (state.project.assets.isNotEmpty()) {
                     MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))

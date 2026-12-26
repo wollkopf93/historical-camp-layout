@@ -21,6 +21,9 @@ enum class IssueKind {
     /** Closer to a path (lane) than the spacing rules allow. */
     NEAR_PATH,
 
+    /** Closer to a fire pit than [SpacingRules.fireToTent]. */
+    NEAR_FIRE,
+
     /** The body stands inside, but a guy rope is pegged beyond the parcel edge. */
     ROPE_OUTSIDE_PARCEL,
 }
@@ -106,7 +109,9 @@ object PlanChecker {
         geometries.forEach { geo ->
             // The physical footprint counts, not the safety margin, to avoid false positives at the border.
             val b = geo.bodyAabb
-            if (b.left < 0f || b.top < 0f || b.right > project.parcel.widthMeters || b.bottom > project.parcel.heightMeters) {
+            if (b.left < 0f || b.top < 0f || b.right > project.parcel.widthMeters || b.bottom > project.parcel.heightMeters ||
+                !project.parcel.covers(geo.outline)
+            ) {
                 report(IssueKind.OUTSIDE_PARCEL, warn, geo)
             } else if (ropeLeaves(geo.asset, project.parcel, hiddenRopes[geo.asset.id].orEmpty())) {
                 report(IssueKind.ROPE_OUTSIDE_PARCEL, warn, geo)
@@ -146,6 +151,14 @@ object PlanChecker {
                 if (gap < need) report(IssueKind.NEAR_PATH, warn, geo, wanted = need, gap = gap)
             }
         }
+        val fireGap = project.spacing.fireToTent
+        project.blockZones.filter { it.kind == FreeAreaKind.FIRE && it.points.size >= 3 }.forEach { fire ->
+            geometries.forEach { geo ->
+                if (Polygons.polygonsIntersect(geo.outline, fire.points)) return@forEach // that is a no-go zone issue
+                val gap = Polygons.outlineDistance(geo.outline, fire.points)
+                if (gap < fireGap - EDGE_TOLERANCE) report(IssueKind.NEAR_FIRE, warn, geo, wanted = fireGap, gap = gap)
+            }
+        }
         project.blockZones.filter { it.points.size >= 3 }.forEach { zone ->
             geometries.filter { Polygons.polygonsIntersect(it.outline, zone.points) }.forEach { geo ->
                 report(IssueKind.IN_NO_GO_ZONE, if (autoZonesHard || zone.isNoGo) hard else warn, geo)
@@ -177,7 +190,8 @@ object PlanChecker {
     ): Boolean =
         GeometryEngine.visibleRopeSegments(asset, hidden).any { (_, rope) ->
             rope.end.x < -EDGE_TOLERANCE || rope.end.y < -EDGE_TOLERANCE ||
-                rope.end.x > parcel.widthMeters + EDGE_TOLERANCE || rope.end.y > parcel.heightMeters + EDGE_TOLERANCE
+                rope.end.x > parcel.widthMeters + EDGE_TOLERANCE || rope.end.y > parcel.heightMeters + EDGE_TOLERANCE ||
+                !parcel.contains(rope.end, EDGE_TOLERANCE)
         }
 
     /** A peg right on the edge is fine, whatever float rounding makes of it. */

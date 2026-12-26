@@ -53,6 +53,7 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Planning to scale
 
 - Plot size in metres, with a measure tool to check distances.
+- Plots don't have to be rectangles: drag the corners of the outline and add new ones. The auto setup keeps to the lines.
 - 52 tent and sun sail presets (Saxon, Viking, knight, cone, merchant, sun sails), searchable by name, size or ropes and filterable. Drag them onto the plot.
 - Every tent has guy ropes and a door. You can change their length, angle and anchor point, or add and remove ropes.
 - Move, rotate, duplicate, group and lock tents. Undo and redo for every step.
@@ -64,9 +65,9 @@ and the lowest-priority tents are left out, and it tells you which ones.
 ### Checks while you plan
 
 - **Collisions:** tent bodies or ropes that run into other tents are marked red.
-- **Warnings:** blocked entries, walkways narrower than your setting and tents on the auto setup's free areas are marked orange.
+- **Warnings:** blocked entries, walkways narrower than your setting, tents closer to a fire than you allow (2 m unless you change it) and tents on the auto setup's free areas are marked orange.
 - Draw your own no-go zones, for example for trees, paths or a neighbour's space. Tents inside them are marked red.
-  Each zone can be named, moved, resized and deleted, or turned into an open area that only warns.
+  Each zone can be named, moved, resized, given a free shape and deleted, or turned into an open area that only warns.
 
 ### Sharing and more
 

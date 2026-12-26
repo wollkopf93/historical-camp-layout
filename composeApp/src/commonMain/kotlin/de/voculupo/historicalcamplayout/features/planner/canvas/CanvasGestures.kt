@@ -18,7 +18,9 @@ import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.Vec2
+import de.voculupo.historicalcamplayout.features.planner.state.OutlineOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
@@ -266,6 +268,8 @@ internal suspend fun PointerInputScope.detectCanvasTaps(
                 viewModel.onBlockZoneTap(tapMeters)
             }
 
+            PlannerToolMode.SiteShape -> {}
+
             PlannerToolMode.MultiSelect -> {
                 // A tap beside the tents keeps what is picked so far.
                 hitAssetAtMeters(tapMeters, state, touchAssetSlopPx())?.let { viewModel.toggleSelection(it.id) }
@@ -337,6 +341,13 @@ internal sealed interface PlanDrag {
         val index: Int,
     ) : PlanDrag
 
+    /** Corner [index] of the outline [base] as it was when the drag began, of the site or of the selected zone. */
+    data class OutlineCorner(
+        val base: List<Vec2>,
+        val index: Int,
+        val ofSite: Boolean,
+    ) : PlanDrag
+
     data object Zone : PlanDrag
 
     data object Assets : PlanDrag
@@ -394,6 +405,11 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
                     viewModel.editSelectedZone { ZoneOps.resized(it, moving.index, meters) }
                 }
 
+                is PlanDrag.OutlineCorner -> {
+                    // Where the outline would cross itself the corner waits for the finger to come back.
+                    OutlineOps.moved(moving.base, moving.index, meters)?.let { viewModel.shapeLive(it, moving.ofSite) }
+                }
+
                 PlanDrag.Zone -> {
                     viewModel.editSelectedZone { ZoneOps.moved(it, delta, parcel) }
                 }
@@ -415,13 +431,15 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
         },
         onDragEnd = {
             val stretch = view.stretch
-            when (view.drag) {
+            when (val done = view.drag) {
                 // A map pan must not snap or commit the selection.
                 PlanDrag.Map, null -> Unit
 
                 PlanDrag.Assets, is PlanDrag.Rope -> viewModel.finishInteractionWithGridSnap()
 
                 PlanDrag.Zone, is PlanDrag.ZoneCorner -> viewModel.commitHistory()
+
+                is PlanDrag.OutlineCorner -> finishOutlineCorner(done, view, viewModel)
 
                 PlanDrag.Stretch -> stretch?.let { (a, b) -> finishStretch(a, b, current().currentTool, viewModel) }
             }
@@ -435,6 +453,56 @@ internal suspend fun PointerInputScope.detectCanvasDrags(
         },
     )
 }
+
+private fun PlannerViewModel.shapeLive(
+    points: List<Vec2>,
+    ofSite: Boolean,
+) = if (ofSite) shapeSiteLive(points) else editSelectedZone { it.copy(points = points) }
+
+private fun PointerInputScope.finishOutlineCorner(
+    drag: PlanDrag.OutlineCorner,
+    view: CanvasViewState,
+    viewModel: PlannerViewModel,
+) {
+    val state = viewModel.uiState.value
+    val ppm = state.project.pixelsPerMeter
+    val points = (if (drag.ofSite) state.project.parcel.outline else state.selectedZone?.points) ?: return
+    // Let go before it moved: nothing to finish.
+    if (points.size != drag.base.size) return
+    val tidied = OutlineOps.tidied(points, drag.index, (8f * density / ppm).coerceIn(0.05f, 0.5f))
+    if (tidied != points) viewModel.shapeLive(tidied, drag.ofSite)
+    if (!drag.ofSite) return viewModel.commitHistory()
+    // The site may start further left or up now and be of another size; on the screen it stays where it is.
+    val box = Polygons.boundsOf(tidied)
+    val topLeft = Vec2(box.left, box.top).toOffsetPx(ppm, view.parcelOriginPx(canvasSize(), state.project))
+    viewModel.finishSiteShape()
+    view.panPx += topLeft - view.parcelOriginPx(canvasSize(), viewModel.uiState.value.project)
+}
+
+/** The corner of [points] under [start], or a new one when a side is taken by its middle. */
+private fun PointerInputScope.outlineCornerAt(
+    start: Offset,
+    points: List<Vec2>,
+    ofSite: Boolean,
+    view: CanvasViewState,
+    state: PlannerUiState,
+): PlanDrag.OutlineCorner? {
+    val origin = view.parcelOriginPx(canvasSize(), state.project)
+    val ppm = state.project.pixelsPerMeter
+
+    fun reach(p: Vec2) = (p.toOffsetPx(ppm, origin) - start).getDistance()
+    val corner = points.indices.minBy { reach(points[it]) }
+    if (reach(points[corner]) <= HANDLE_REACH_DP * density) return PlanDrag.OutlineCorner(points, corner, ofSite)
+    val middles = OutlineOps.middles(points)
+    val side =
+        points.indices
+            .filter { GeometryEngine.distance(points[it], points[(it + 1) % points.size]) * ppm >= MIN_SIDE_FOR_HANDLE_DP * density }
+            .minByOrNull { reach(middles[it]) }
+            ?.takeIf { reach(middles[it]) <= HANDLE_REACH_DP * density } ?: return null
+    return PlanDrag.OutlineCorner(OutlineOps.withCorner(points, side), side + 1, ofSite)
+}
+
+private const val HANDLE_REACH_DP = 24f
 
 private fun finishStretch(
     a: Vec2,
@@ -462,15 +530,17 @@ private fun PointerInputScope.dragAt(
     when (state.currentTool) {
         PlannerToolMode.PlaceTent -> return PlanDrag.Map
         PlannerToolMode.Measure, PlannerToolMode.BlockZone -> return PlanDrag.Stretch
+        PlannerToolMode.SiteShape -> return outlineCornerAt(start, state.project.parcel.outline, true, view, state) ?: PlanDrag.Map
         PlannerToolMode.MultiSelect -> return if (exactHit?.id in state.selectedAssetIds) PlanDrag.Assets else PlanDrag.Stretch
         PlannerToolMode.Select -> Unit
     }
     ropeHandleAt(start, view, state)?.let { return PlanDrag.Rope(it) }
     state.selectedZone?.let { zone ->
+        if (zone.freeForm) outlineCornerAt(start, zone.points, false, view, state)?.let { return it }
         val origin = view.parcelOriginPx(canvasSize(), state.project)
         val corners = ZoneOps.corners(zone).map { (it.toOffsetPx(state.project.pixelsPerMeter, origin) - start).getDistance() }
         val nearest = corners.indices.minByOrNull { corners[it] }
-        if (nearest != null && corners[nearest] <= 24f * density) return PlanDrag.ZoneCorner(nearest)
+        if (nearest != null && corners[nearest] <= HANDLE_REACH_DP * density) return PlanDrag.ZoneCorner(nearest)
         if (exactHit == null && ZoneOps.zoneAt(listOf(zone), startMeters) != null) return PlanDrag.Zone
     }
     val hit = exactHit ?: hitAssetAtMeters(startMeters, state, grabSlopPx(state))

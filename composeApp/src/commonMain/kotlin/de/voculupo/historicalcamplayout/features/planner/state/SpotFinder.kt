@@ -13,6 +13,8 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
 import de.voculupo.historicalcamplayout.between
+import de.voculupo.historicalcamplayout.contains
+import de.voculupo.historicalcamplayout.covers
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.TOUCH
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bounds
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.box
@@ -29,6 +31,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -37,14 +40,8 @@ internal object SpotFinder {
     const val SEARCH_STEP = 0.5f
     private const val SWING_STEP_DEG = 15f
 
-    /** Distance a fire pit keeps from tents and sails (fire safety); relaxed to [MIN_ZONE_CLEAR] when space is short. */
-    const val FIRE_CLEAR = 2.0f
-
     /** Nobody should trip over a guy rope into the fire. */
     const val FIRE_TO_ROPE = 0.5f
-
-    /** Walkway from which on the camp counts as squeezed and the fire distance is relaxed. */
-    private const val SQUEEZED = 0.5f
 
     /** A tent type turned to one angle: its body box anywhere without turning the outline again. */
     private class Turned(
@@ -61,8 +58,6 @@ internal object SpotFinder {
 
         fun bodyAt(p: Vec2) = Rect(p.x + box.left, p.y + box.top, p.x + box.right, p.y + box.bottom)
     }
-
-    fun fireClear(walkway: Float) = if (walkway >= SQUEEZED) FIRE_CLEAR else MIN_ZONE_CLEAR
 
     /**
      * Inside the parcel, at least [SpacingRules.tentToTent] (body to body) from everything placed so far, and no rope
@@ -119,11 +114,17 @@ internal object SpotFinder {
             }
         }
         val outline = turned.outlineAt(asset.position)
+        if (!parcel.covers(outline)) return null
         if (overlapping.any { Polygons.polygonsIntersect(outline, it.outline) }) return null
         if (ropesInside && PlanChecker.ropeLeaves(asset, parcel)) return null
         val ownEntry = GeometryEngine.entryZone(asset, preset)
         // Entries are checked for every tent, also within a ring: nobody stands in front of a door.
-        if (obstacles.any { o -> blocksAnEntry(outline, body, ownEntry, o) || tooCloseToFire(asset, body, o, clear) }) return null
+        if (obstacles.any { o ->
+                blocksAnEntry(outline, body, ownEntry, o) || tooCloseToFire(asset, body, o, rules.fireToTent)
+            }
+        ) {
+            return null
+        }
         val reach = box(asset, preset, withRopes = true)
         val close = spaced.filter { gap(reach, it.reach) < TOUCH }.mapNotNull { it.asset }
         if (close.isEmpty()) return asset
@@ -141,10 +142,10 @@ internal object SpotFinder {
         asset: PlacedAsset,
         body: Rect,
         o: Obstacle,
-        clear: Float,
+        distance: Float,
     ): Boolean {
         val pit = o.noEntryZone.takeIf { o.isFire } ?: return false
-        return gap(body, o.body) < fireClear(clear) || GeometryEngine.ropeSegments(asset).any { Polygons.lineIntersectsPolygon(it, pit) }
+        return gap(body, o.body) < distance || GeometryEngine.ropeSegments(asset).any { Polygons.lineIntersectsPolygon(it, pit) }
     }
 
     /**
@@ -333,7 +334,9 @@ internal object SpotFinder {
         ): PlacedAsset? {
             val probe = place(preset, Vec2(0f, 0f), edge.rotation)
             val b = bounds(footprint(probe, preset, withRopes = ropesInside))
-            return fits(probe.copy(position = edge.point(t, b)), preset, loose, false, obstacles, parcel, rules, ropesInside)
+            val atEdge = probe.copy(position = edge.point(t, b))
+            val spot = if (parcel.isRectangle) atEdge else insideLines(atEdge, preset, parcel, ropesInside) ?: return null
+            return fits(spot, preset, loose, false, obstacles, parcel, rules, ropesInside)
         }
         stops(back).forEach { t -> tryEdge(back, t)?.let { return it } }
         // Side edges alternately, so both sides grow evenly from the back.
@@ -341,6 +344,22 @@ internal object SpotFinder {
         val interleaved = (0 until sideStops.maxOf { it.size }).flatMap { i -> sideStops.mapNotNull { it.getOrNull(i) } }
         interleaved.forEach { (edge, t) -> tryEdge(edge, t)?.let { return it } }
         return null
+    }
+
+    /** [asset] pushed forward from the edge of the site's box until it stands within the lines of a site that is no rectangle. */
+    private fun insideLines(
+        asset: PlacedAsset,
+        preset: TentPreset,
+        parcel: Parcel,
+        ropesInside: Boolean,
+    ): PlacedAsset? {
+        val forward = GeometryEngine.rotatePoint(Vec2(0f, -1f), asset.rotationDeg)
+        return generateSequence(0f) { it + SEARCH_STEP / 2f }
+            .takeWhile { it < max(parcel.widthMeters, parcel.heightMeters) }
+            .map { asset.copy(position = Vec2(asset.position.x + forward.x * it, asset.position.y + forward.y * it)) }
+            .firstOrNull {
+                parcel.covers(GeometryEngine.assetWorldOutline(it, preset)) && !(ropesInside && PlanChecker.ropeLeaves(it, parcel))
+            }
     }
 
     /**
@@ -366,8 +385,22 @@ internal object SpotFinder {
                     val centre = centres.minBy { hypot(it.x - p.x, it.y - p.y) }
                     val facing = atan2(p.y - centre.y, p.x - centre.x) * 180f / PI.toFloat() - 90f
                     val asset = place(preset, p, squareUp(facing))
-                    val body = bounds(GeometryEngine.assetWorldOutline(asset, preset))
-                    val edgeGap = minOf(body.left, body.top, parcel.widthMeters - body.right, parcel.heightMeters - body.bottom)
+                    val outline = GeometryEngine.assetWorldOutline(asset, preset)
+                    val body = bounds(outline)
+                    val edgeGap =
+                        when {
+                            parcel.isRectangle -> {
+                                minOf(body.left, body.top, parcel.widthMeters - body.right, parcel.heightMeters - body.bottom)
+                            }
+
+                            parcel.covers(outline) -> {
+                                Polygons.edgeDistance(outline, parcel.corners)
+                            }
+
+                            else -> {
+                                -1f
+                            }
+                        }
                     val nearest = obstacles.minOfOrNull { gap(body, it.body) } ?: Float.MAX_VALUE
                     asset to minOf(edgeGap, nearest)
                 }.filter { (_, score) -> score >= 0f }
@@ -376,12 +409,13 @@ internal object SpotFinder {
     }
 
     /**
-     * Free spot for a fire pit of radius [r] closest to [near]: [FIRE_CLEAR] from every tent and sail,
+     * Free spot for a fire pit of radius [r] closest to [near]: [distance] from every tent and sail (less when the camp is full),
      * and clear of guy ropes, doors and other open areas. Null when the camp leaves no room for it.
      */
     fun fireSpot(
         r: Float,
         near: Vec2,
+        distance: Float,
         obstacles: List<Obstacle>,
         parcel: Parcel,
     ): Vec2? {
@@ -390,10 +424,11 @@ internal object SpotFinder {
                 .takeWhile { it <= parcel.widthMeters - r }
                 .flatMap { x ->
                     generateSequence(r) { it + SEARCH_STEP }.takeWhile { it <= parcel.heightMeters - r }.map { y -> Vec2(x, y) }
-                }.sortedBy { hypot(it.x - near.x, it.y - near.y) }
+                }.filter { parcel.contains(it) && (parcel.isRectangle || Polygons.pointToEdges(it, parcel.corners) >= r) }
+                .sortedBy { hypot(it.x - near.x, it.y - near.y) }
                 .toList()
         val ropes = obstacles.mapNotNull { it.asset }.flatMap { (a, _) -> GeometryEngine.ropeSegments(a) }
-        return listOf(FIRE_CLEAR, MIN_ZONE_CLEAR).firstNotNullOfOrNull { assetGap ->
+        return listOf(distance, min(distance, MIN_ZONE_CLEAR)).distinct().firstNotNullOfOrNull { assetGap ->
             candidates.firstOrNull { p ->
                 val box = Rect(p.x - r, p.y - r, p.x + r, p.y + r)
                 obstacles.all { o -> gap(box, o.body) >= if (o.asset != null) assetGap else MIN_ZONE_CLEAR } &&

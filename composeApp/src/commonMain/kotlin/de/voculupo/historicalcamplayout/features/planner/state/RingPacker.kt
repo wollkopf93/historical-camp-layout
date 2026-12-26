@@ -79,7 +79,7 @@ internal class RingPacker(
 
     /** Cloth to cloth, unless some ropes have nowhere to swing (a round tent has them on all sides): then all are kept clear. */
     private var ropesSwing = cloth
-    private val fireClear = SpotFinder.fireClear(rules.tentToTent)
+    private val fireClear = rules.fireToTent
     private val sailSpots = sails.map { (a, p) -> spot(a, p) }
     private val turned = mutableMapOf<Pair<String, Float>, Spot>()
 

@@ -15,6 +15,7 @@ import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.between
 import de.voculupo.historicalcamplayout.capped
+import de.voculupo.historicalcamplayout.covers
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bounds
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.gap
 import de.voculupo.historicalcamplayout.toPath
@@ -172,7 +173,7 @@ internal object LayoutRefiner {
                     val need =
                         when {
                             z.isPath -> rules.toPath(a.preset)
-                            z.isFire -> SpotFinder.fireClear(walk)
+                            z.isFire -> result.fireMeters
                             else -> max(walk, MIN_ZONE_CLEAR)
                         }
                     if (g < need) c += WALK_STEP + WALK * (need - g)
@@ -196,6 +197,7 @@ internal object LayoutRefiner {
             val over =
                 max(0f, -s.box.left) + max(0f, -s.box.top) + max(0f, s.box.right - p.widthMeters) + max(0f, s.box.bottom - p.heightMeters)
             if (over > 0f) c += HARD + HARD * over
+            if (!p.covers(s.outline)) c += HARD
             if (PlanChecker.ropeLeaves(a, p)) c += if (result.ropesInside) HARD else WALK_STEP
             val centre = centreOf(a, a.position)
             val entry = GeometryEngine.entryWorld(a, preset(a))

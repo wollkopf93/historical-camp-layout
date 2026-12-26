@@ -61,7 +61,7 @@ internal object RingBuilder {
         sailLayout: SailLayout = SailLayout.DEEP,
     ): Block {
         val sailRow = lockedSail?.let(::listOf) ?: placeSails(sails, sailLayout)
-        val fireSpot = fire?.let { (area, radius) -> BlockFire(area, fireInFront(sailRow, radius), radius) }
+        val fireSpot = fire?.let { (area, radius) -> BlockFire(area, fireInFront(sailRow, radius, rules.fireToTent), radius) }
         // A closed ring goes around sail and fire together; everything else opens toward the fire.
         val shift =
             if (shape == RingShape.FULL_CIRCLE && fireSpot != null && lockedSail == null && sailRow.isNotEmpty()) {
@@ -91,9 +91,10 @@ internal object RingBuilder {
     private fun fireInFront(
         sailRow: List<Pair<PlacedAsset, TentPreset>>,
         radius: Float,
+        distance: Float,
     ): Vec2 {
         if (sailRow.isEmpty()) return Vec2(0f, 0f)
-        val front = sailRow.minOf { (a, p) -> GeometryEngine.assetAabb(a, p).top } - SpotFinder.FIRE_CLEAR
+        val front = sailRow.minOf { (a, p) -> GeometryEngine.assetAabb(a, p).top } - distance
         val pegs = sailRow.minOf { (a, p) -> footprint(a, p).minOf { it.y } } - SpotFinder.FIRE_TO_ROPE
         return Vec2(0f, minOf(front, pegs) - radius - TOUCH)
     }
@@ -184,7 +185,7 @@ internal object RingBuilder {
         ) = padded(rules.between(a, b))
         val rowSpace = tents.flatMap { (_, a) -> tents.map { (_, b) -> space(a, b) } }.maxOrNull() ?: padded(clear)
         val toCentre = placedSails.flatMap { (_, s) -> tents.map { (_, t) -> rules.between(s, t) } }.maxOrNull() ?: clear
-        val fireSpace = SpotFinder.fireClear(clear) + TOUCH
+        val fireSpace = rules.fireToTent + TOUCH
         val centreSpace = if (placedSails.isEmpty() && fire != null) max(padded(toCentre), fireSpace) else padded(toCentre)
 
         val placed = mutableListOf<RingTent>()

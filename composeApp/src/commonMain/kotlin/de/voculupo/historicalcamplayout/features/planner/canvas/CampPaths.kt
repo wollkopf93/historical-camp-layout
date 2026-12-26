@@ -8,6 +8,7 @@ import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.centre
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.sin
@@ -113,7 +114,7 @@ private fun goalsOf(
             .maxByOrNull { (_, preset) -> preset.widthMeters * preset.heightMeters }
             ?.first
             ?.position
-    return (fires + listOfNotNull(sail)).ifEmpty { listOf(Vec2(project.parcel.widthMeters / 2f, project.parcel.heightMeters / 2f)) }
+    return (fires + listOfNotNull(sail)).ifEmpty { listOf(project.parcel.centre) }
 }
 
 /** Rounds the corners of the net off. */

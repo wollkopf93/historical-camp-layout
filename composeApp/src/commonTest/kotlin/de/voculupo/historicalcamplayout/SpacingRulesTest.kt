@@ -48,6 +48,17 @@ class SpacingRulesTest {
     }
 
     @Test
+    fun fireToTent_isMeasuredFromTheCloth() {
+        val fire = BlockZone("auto-f", listOf(Vec2(13f, 9f), Vec2(15f, 9f), Vec2(15f, 11f), Vec2(13f, 11f)), kind = FreeAreaKind.FIRE)
+        val one = listOf(tent("a", 10f).copy(safetyMarginMeters = 1f)) // 1.5 m from the fire
+        assertTrue(messages(one, SpacingRules(), listOf(fire)).any { it == IssueKind.NEAR_FIRE })
+        assertFalse(messages(one, SpacingRules(fireToTent = 1.5f), listOf(fire)).any { it == IssueKind.NEAR_FIRE })
+        assertFalse(messages(one, SpacingRules(), listOf(fire.copy(kind = null))).any { it == IssueKind.NEAR_FIRE })
+        val inside = messages(listOf(tent("a", 12f)), SpacingRules(), listOf(fire))
+        assertTrue(IssueKind.IN_NO_GO_ZONE in inside && IssueKind.NEAR_FIRE !in inside, "one message per problem")
+    }
+
+    @Test
     fun tentToPath_checksLanes() {
         val lane = BlockZone("auto-l", listOf(Vec2(12f, 0f), Vec2(14f, 0f), Vec2(14f, 30f), Vec2(12f, 30f)), kind = FreeAreaKind.LANE)
         val one = listOf(tent("a", 10f)) // 0.5 m from the lane

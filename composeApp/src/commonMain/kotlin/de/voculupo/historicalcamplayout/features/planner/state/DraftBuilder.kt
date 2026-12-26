@@ -9,12 +9,16 @@ import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.MIN_ZONE_CLEAR
 import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.RingShape
 import de.voculupo.historicalcamplayout.SailCloth
 import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.centre
+import de.voculupo.historicalcamplayout.contains
+import de.voculupo.historicalcamplayout.covers
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.TOUCH
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.bounds
 import de.voculupo.historicalcamplayout.features.planner.state.LayoutGeometry.footprint
@@ -312,10 +316,21 @@ internal class DraftBuilder(
                     takenSolid.all { gap(moved.inflate(margin), it) >= apart } &&
                     (!ringClear || takenWhole.all { gap(whole.shifted(d), it) >= apart })
             }
+
+            /** Within the lines of a site that is no rectangle: with [everything] also the tents and all pegs. */
+            fun withinLines(
+                d: Vec2,
+                everything: Boolean,
+            ): Boolean {
+                if (parcel.isRectangle || block.isLane) return true
+                val at = Vec2(anchor.x + d.x, anchor.y + d.y)
+                return block.bodiesAt(at, angle, withTents = everything).all(parcel::covers) &&
+                    (!everything || block.footprintAt(at, angle, ropesInside).all { parcel.contains(it, TOUCH) })
+            }
             // Lanes run the full depth, so they only slide sideways. Spots stay 1 mm inside against float rounding.
             val mm = 0.001f
             val shift =
-                if (block.pin != null || freeAt(Vec2(0f, 0f), ringClear = true)) {
+                if (block.pin != null || (freeAt(Vec2(0f, 0f), ringClear = true) && withinLines(Vec2(0f, 0f), everything = true))) {
                     Vec2(0f, 0f)
                 } else {
                     val xs =
@@ -331,7 +346,8 @@ internal class DraftBuilder(
                             ) { it + SEARCH_STEP }.takeWhile { it <= parcel.heightMeters - b.bottom - mm }.toList()
                         }
                     val spots = xs.flatMap { x -> ys.map { y -> Vec2(x, y) } }.sortedBy { hypot(it.x, it.y) }
-                    spots.firstOrNull { freeAt(it, ringClear = true) } ?: spots.firstOrNull { freeAt(it, ringClear = false) }
+                    spots.firstOrNull { freeAt(it, ringClear = true) && withinLines(it, everything = true) }
+                        ?: spots.firstOrNull { freeAt(it, ringClear = false) && withinLines(it, everything = false) }
                 }
             if (shift == null) {
                 dropped += block
@@ -354,7 +370,10 @@ internal class DraftBuilder(
         }
         block.zones.forEach { (poly, label) ->
             val kind = if (block.isLane) FreeAreaKind.LANE else null
-            addZone(BlockZone(BlockZone.AUTO_ZONE_PREFIX + newId(""), poly.map { transform(it, anchor, angle) }, label, kind), block)
+            val placed = poly.map { transform(it, anchor, angle) }
+            // A lane ends where the site does.
+            val cut = if (block.isLane && !parcel.isRectangle) Polygons.clippedTo(parcel.corners, bounds(placed)) else placed
+            addZone(BlockZone(BlockZone.AUTO_ZONE_PREFIX + newId(""), cut.takeIf { it.size >= 3 } ?: placed, label, kind), block)
         }
         return block.fires.map { placeFire(it.area, transform(it.centre, anchor, angle)) }
     }
@@ -408,7 +427,7 @@ internal class DraftBuilder(
             rings
                 .filter { (it.fixed.isNotEmpty() || it.zones.isNotEmpty()) && it !in dropped }
                 .map { anchors.getValue(it) }
-                .ifEmpty { listOf(parcelCentre()) }
+                .ifEmpty { listOf(parcel.centre) }
         tents.forEach { (_, preset) ->
             if (hopeless()) return
             val placed =
@@ -453,14 +472,14 @@ internal class DraftBuilder(
     ): List<Block> {
         val campCentre = rings.firstOrNull { it.fixed.isNotEmpty() && it !in dropped }?.let { anchors.getValue(it) } ?: ringCentre(rings)
         return req.freeAreas.withIndex().filter { (i, a) -> isFire(a) && a.position == null && i !in planned }.mapNotNull { (i, area) ->
-            val centre = SpotFinder.fireSpot(area.widthMeters / 2f, campCentre, obstacles, parcel)
+            val centre = SpotFinder.fireSpot(area.widthMeters / 2f, campCentre, rules.fireToTent, obstacles, parcel)
             if (centre == null) skipped += area.label
             centre?.let { placeFire(i, it) }
         }
     }
 
     /** The middle the tents of the first ring look at; without ring tents the middle of the parcel. */
-    private fun ringCentre(rings: List<Block>) = rings.firstOrNull { it.tents.isNotEmpty() }?.let { anchors.getValue(it) } ?: parcelCentre()
+    private fun ringCentre(rings: List<Block>) = rings.firstOrNull { it.tents.isNotEmpty() }?.let { anchors.getValue(it) } ?: parcel.centre
 
     private fun placeFire(
         index: Int,
@@ -473,8 +492,6 @@ internal class DraftBuilder(
         addZone(BlockZone(BlockZone.AUTO_ZONE_PREFIX + newId(""), pit.outline(), area.label, FreeAreaKind.FIRE), block)
         return block
     }
-
-    private fun parcelCentre() = Vec2(parcel.widthMeters / 2f, parcel.heightMeters / 2f)
 
     private fun result(blocks: List<Block>): AutoLayoutResult {
         val all = fixedOut + tentsOut
@@ -494,7 +511,17 @@ internal class DraftBuilder(
                 val b = (grab.ifEmpty { fallback }).ifEmpty { listOf(anchors.getValue(block)) }.let(::bounds)
                 LayoutBlock(block.key, anchors.getValue(block), b, ids, zoneIds)
             }
-        return AutoLayoutResult(assets, zonesOut, skipped, clear, layoutBlocks, displaced, movable, ropesInside = ropesInside)
+        return AutoLayoutResult(
+            assets,
+            zonesOut,
+            skipped,
+            clear,
+            layoutBlocks,
+            displaced,
+            movable,
+            ropesInside = ropesInside,
+            fireMeters = rules.fireToTent,
+        )
     }
 }
 

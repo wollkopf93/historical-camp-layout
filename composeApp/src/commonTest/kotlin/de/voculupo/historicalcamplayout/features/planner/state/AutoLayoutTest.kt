@@ -21,6 +21,7 @@ import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.VisitorSide
+import de.voculupo.historicalcamplayout.covers
 import de.voculupo.historicalcamplayout.defaultPresets
 import de.voculupo.historicalcamplayout.toJson
 import kotlin.math.PI
@@ -99,6 +100,57 @@ class AutoLayoutTest {
                 // Gap: no tent within ±60° of the visitor direction, seen from the sail.
                 val cos = -(to.x * up.x + to.y * up.y) / len
                 assertTrue(cos < 0.5f, "$side: ${tent.presetId} blocks the visitor gap")
+            }
+        }
+    }
+
+    @Test
+    fun aBentSite_keepsEveryShapeWithinItsLines() {
+        // An L without its top right quarter, and a slanted field.
+        val sites =
+            listOf(
+                Parcel(60f, 50f, listOf(Vec2(0f, 0f), Vec2(30f, 0f), Vec2(30f, 25f), Vec2(60f, 25f), Vec2(60f, 50f), Vec2(0f, 50f))),
+                Parcel(60f, 50f, listOf(Vec2(12f, 0f), Vec2(60f, 8f), Vec2(50f, 50f), Vec2(0f, 42f))),
+            )
+        val areas = listOf(FreeArea(FreeAreaKind.FIRE, "Feuer", 2f), FreeArea(FreeAreaKind.LANE, "Gasse", 3f))
+        sites.forEach { site ->
+            RingShape.entries.forEach { shape ->
+                val result =
+                    run(AutoSetupRequest(site, mixedTents, listOf("sun_sail_6x6_flat"), VisitorSide.BOTTOM, shape, freeAreas = areas))
+                val issues = report(result, site).issues
+                assertEquals(emptyList(), result.skipped, "$shape")
+                assertTrue(
+                    issues.none {
+                        it.isError ||
+                            it.kind in setOf(IssueKind.OUTSIDE_PARCEL, IssueKind.ROPE_OUTSIDE_PARCEL, IssueKind.NEAR_FIRE)
+                    },
+                    "$shape: $issues",
+                )
+                result.zones.forEach { assertTrue(site.covers(it.points), "$shape: ${it.label} leaves the site") }
+            }
+        }
+    }
+
+    @Test
+    fun theFireDistance_isTheOneAskedFor() {
+        listOf(3.5f, 0.5f).forEach { wanted ->
+            RingShape.entries.forEach { shape ->
+                val rules = SpacingRules(fireToTent = wanted)
+                val fire = listOf(FreeArea(FreeAreaKind.FIRE, "Feuer", 2f))
+                val req =
+                    AutoSetupRequest(
+                        parcel,
+                        mixedTents,
+                        listOf("sun_sail_6x6_flat"),
+                        VisitorSide.TOP,
+                        shape,
+                        freeAreas = fire,
+                        spacing = rules,
+                    )
+                val result = run(req)
+                val camp = PlannerProject(parcel = parcel, assets = result.assets, blockZones = result.zones, spacing = rules)
+                assertEquals(emptyList(), result.skipped)
+                assertTrue(PlanChecker.evaluate(camp, presets).issues.none { it.kind == IssueKind.NEAR_FIRE }, "$shape at $wanted m")
             }
         }
     }

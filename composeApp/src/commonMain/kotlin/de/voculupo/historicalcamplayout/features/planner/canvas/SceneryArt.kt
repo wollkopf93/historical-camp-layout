@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.Vec2
 import kotlin.math.PI
 import kotlin.math.cos
@@ -590,7 +591,8 @@ internal fun DrawScope.drawPennants(
 ) {
     val ppm = project.pixelsPerMeter
     if (ppm < 9f) return
-    val (w, h) = project.parcel.widthMeters to project.parcel.heightMeters
+    val site = project.parcel
+    val (w, h) = site
     val length = 0.32f
 
     fun row(
@@ -601,6 +603,18 @@ internal fun DrawScope.drawPennants(
         val pennant = listOf(at(middle - 0.17f, 0f), at(middle + 0.17f, 0f), at(middle, length))
         val color = if (i % 2 == 0) CLOTH[i / 2 % 3] else LINEN
         drawPath(polygonPath(pennant, origin, ppm), color)
+    }
+    if (!site.isRectangle) {
+        site.corners.forEachIndexed { i, from ->
+            val to = site.corners[(i + 1) % site.corners.size]
+            val side = GeometryEngine.distance(from, to)
+            if (side < 1f) return@forEachIndexed
+            val (dx, dy) = (to.x - from.x) / side to (to.y - from.y) / side
+            val beside = Vec2((from.x + to.x) / 2f - dy * 0.05f, (from.y + to.y) / 2f + dx * 0.05f)
+            val outwards = if (Polygons.pointInPolygon(beside, site.corners)) 1f else -1f
+            row(side) { along, out -> Vec2(from.x + dx * along + dy * out * outwards, from.y + dy * along - dx * out * outwards) }
+        }
+        return
     }
     row(w) { along, out -> Vec2(along, -out) }
     row(w) { along, out -> Vec2(along, h + out) }

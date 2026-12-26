@@ -545,7 +545,7 @@ private fun MoreSheetContent(
             action()
         }
     Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        ProjectFields(state, viewModel, modifier = Modifier.padding(horizontal = 16.dp))
+        ProjectFields(state, viewModel, onShapeSite = run(viewModel::startSiteShape), modifier = Modifier.padding(horizontal = 16.dp))
         MenuHeading(Res.string.labels_title)
         LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth())
         actions.onSharePng?.let { onSharePng ->

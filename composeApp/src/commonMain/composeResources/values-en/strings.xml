@@ -119,7 +119,7 @@
     <string name="optimize_layout">Fine-tune spacing and entries</string>
     <string name="take_over">Apply</string>
     <string name="spacing_title">Spacing</string>
-    <string name="spacing_hint">Measured between the tents' safety margins. Used by the warnings and the auto setup. Path = lane from the auto setup.</string>
+    <string name="spacing_hint">Measured between the tents' safety margins. Used by the warnings and the auto setup. Path = lane from the auto setup. The distance to a fire counts from the tent wall.</string>
     <string name="spacing_tent_tent">Tent ↔ tent</string>
     <string name="spacing_tent_sail">Tent ↔ sun sail, at least</string>
     <string name="spacing_tent_sail_max">Tent ↔ sun sail, at most</string>
@@ -478,4 +478,11 @@
     <string name="cloth_green">Green</string>
     <string name="cloth_yellow">Yellow</string>
     <string name="cloth_brown">Brown</string>
+    <string name="spacing_fire">Fire ↔ tent or sun sail</string>
+    <string name="issue_near_fire">Gap to fire: %1$s under %2$s m (%3$s m).</string>
+    <string name="site_shape">Change outline of the site</string>
+    <string name="site_shape_hint">Drag the corners. Dots in between become new corners.</string>
+    <string name="outline_rectangle">Rectangle</string>
+    <string name="outline_free">Free shape</string>
+    <string name="zone_shape_hint">Drag the corners on the plan. A dot on a side becomes a new corner; dragged back onto the side it disappears again.</string>
 </resources>
