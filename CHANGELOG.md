@@ -10,12 +10,12 @@ that part its version number.
 
 - Der Update-Hinweis sagt, was neu ist.
 - Neu: „Über Lagerplaner“ mit Version, Lizenzen und einem Link für Feedback.
-- Die Vorschau der Auto-Aufstellung sieht jetzt aus wie der Plan, mit Seilen.
+- Die Vorschau der Auto-Aufstellung sieht jetzt aus wie der Plan, mit Seilen, und die Auswahl zeigt gezeichnete Zelte.
 - Neu: Bewerbungsblatt als PDF mit Personen, Zelten, Feuerstellen, Platzbedarf, Kontakt und maßstäblicher Skizze.
 
 ### English
 
 - The update notice tells you what is new.
 - New: "About Lagerplaner" with the version, licenses and a link for feedback.
-- The preview of the auto setup now looks like the plan, with ropes.
+- The preview of the auto setup now looks like the plan, with ropes, and its lists show drawn tents.
 - New: application sheet as PDF with people, tents, fire pits, space needed, contact and a sketch to scale.
