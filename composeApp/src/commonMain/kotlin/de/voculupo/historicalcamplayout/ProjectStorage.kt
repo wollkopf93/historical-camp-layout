@@ -19,6 +19,16 @@ object OnboardingHint {
 data class AppSettings(
     /** Null follows the system. */
     val darkTheme: Boolean? = null,
+    val contact: Contact = Contact(),
+)
+
+/** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */
+@Serializable
+data class Contact(
+    /** A person or a group. */
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
 )
 
 interface ProjectStorage {
@@ -62,6 +72,13 @@ interface ProjectStorage {
         onFailed: () -> Unit,
     )
 
+    /** Saves the application sheet; [fileName] with its ending. */
+    fun exportPdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    )
+
     /** True where the system can hand a file to another app (Android's share sheet). */
     val canShare: Boolean get() = false
 
@@ -76,6 +93,13 @@ interface ProjectStorage {
     fun shareProjectPng(
         name: String,
         image: ImageBitmap,
+        onFailed: () -> Unit,
+    ) = Unit
+
+    /** Offers the application sheet to other apps; only where [canShare]. */
+    fun sharePdf(
+        fileName: String,
+        pdf: ByteArray,
         onFailed: () -> Unit,
     ) = Unit
 }

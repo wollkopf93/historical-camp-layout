@@ -14,6 +14,7 @@ data class CampNeeds(
     val area: Parcel?,
     /** Tents of a type this device doesn't know; they are missing from [area]. */
     val unmeasured: Int = 0,
+    val fires: Int = 0,
 )
 
 /** Other plans to start from: those with a fitting number of tents, then the rest, closest first. */
@@ -44,6 +45,7 @@ object CampPlans {
             sails = project.assets.size - tents,
             area = area?.let { Parcel(roundedUp(it.width), roundedUp(it.height)) },
             unmeasured = project.assets.count { it.presetId !in presetsById },
+            fires = project.blockZones.count { it.kind == FreeAreaKind.FIRE },
         )
     }
 
@@ -87,7 +89,7 @@ object CampPlans {
         )
     }
 
-    /** Site, tents, zones and gaps of [source]; name, place, dates and notes stay. */
+    /** Site, tents, zones and gaps of [source]; name, place, dates and notes stay, and so does the number of people if it is known. */
     fun withPlanOf(
         camp: PlannerProject,
         source: PlannerProject,
@@ -98,6 +100,7 @@ object CampPlans {
             blockZones = source.blockZones,
             autoSetup = source.autoSetup,
             spacing = source.spacing,
+            people = camp.people ?: source.people,
         )
 
     /** Every saved camp with something on its plan, except the open one. Templates first, then the latest camps. */

@@ -31,8 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,9 +46,12 @@ import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.FreeAreaKind
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerProject
+import de.voculupo.historicalcamplayout.Polygons
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.app.Motion
 import de.voculupo.historicalcamplayout.app.bounce
+import de.voculupo.historicalcamplayout.features.planner.canvas.PRESET_TILE_GRASS
+import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_short
@@ -216,7 +219,7 @@ private fun PresetCard(
         }
     Surface(shape = MaterialTheme.shapes.medium, color = container, modifier = modifier) {
         Column(modifier = click.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Silhouette(preset, metersAcross, Modifier.fillMaxWidth().height(60.dp).bounce(count, 1.15f) { before, now -> now > before })
+            PresetTile(preset, metersAcross, Modifier.fillMaxWidth().height(60.dp).bounce(count, 1.15f) { before, now -> now > before })
             Text(
                 name,
                 style = MaterialTheme.typography.titleSmall,
@@ -244,27 +247,27 @@ private fun PresetCard(
 internal fun metersAcross(presets: List<TentPreset>) =
     presets.maxOfOrNull { maxOf(it.widthMeters, it.heightMeters) }?.coerceAtLeast(6f) ?: 6f
 
+/** The tent drawn as on the plan, on a grass tile, at the scale of its list. */
 @Composable
-internal fun Silhouette(
+internal fun PresetTile(
     preset: TentPreset,
     metersAcross: Float,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier) {
+    Canvas(modifier.clip(MaterialTheme.shapes.small)) {
+        drawRect(PRESET_TILE_GRASS)
         val points = GeometryEngine.localOutlinePoints(preset)
-        val scale = size.height / metersAcross
-        val midX = (points.minOf { it.x } + points.maxOf { it.x }) / 2f
-        val midY = (points.minOf { it.y } + points.maxOf { it.y }) / 2f
-        val path =
-            Path().apply {
-                points.forEachIndexed { i, p ->
-                    val x = size.width / 2f + (p.x - midX) * scale
-                    val y = size.height / 2f + (p.y - midY) * scale
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-        drawPath(path, if (GeometryEngine.isSunSailPreset(preset)) sailCloth else tentBrown)
+        val scale = (size.height - 6.dp.toPx()) / metersAcross
+        val middle = Polygons.boundsOf(points).center
+        drawTentArt(
+            preset = preset,
+            outline = points,
+            center = center - middle * scale,
+            ppm = scale,
+            rotationDeg = 0f,
+            heightMeters = 0f,
+            tint = null,
+        )
     }
 }
 

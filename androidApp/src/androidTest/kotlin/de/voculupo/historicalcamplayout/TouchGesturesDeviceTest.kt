@@ -151,4 +151,10 @@ private class MemoryStorage : ProjectStorage {
         image: ImageBitmap,
         onFailed: () -> Unit,
     ) = Unit
+
+    override fun exportPdf(
+        fileName: String,
+        pdf: ByteArray,
+        onFailed: () -> Unit,
+    ) = Unit
 }

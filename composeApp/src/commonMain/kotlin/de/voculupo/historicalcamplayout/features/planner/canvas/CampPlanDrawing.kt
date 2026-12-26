@@ -50,6 +50,7 @@ import kotlin.math.floor
 
 private const val MAJOR_GRID_METERS = 5f
 private const val EXPORT_DENSITY = 2f
+private const val EXPORT_PADDING_METERS = 1f
 private val GRID_INK = Color(0x1CFFFFFF)
 private val GRID_MAJOR_INK = Color(0x40FFFFFF)
 private val PARCEL_STRING = Color(0xEEF4EBD0)
@@ -169,10 +170,13 @@ internal fun renderCampPng(
     presetNames: Map<String, String>,
     fontFamilyResolver: FontFamily.Resolver,
     fontFamily: FontFamily,
-): ImageBitmap {
     // Fixed, not the screen's: on a phone the labels would cover the plan.
-    val density = Density(EXPORT_DENSITY)
-    val frame = buildPngExportScene(project, presets)
+    textDensity: Float = EXPORT_DENSITY,
+    paddingMeters: Float = EXPORT_PADDING_METERS,
+    everyName: Boolean = true,
+): ImageBitmap {
+    val density = Density(textDensity)
+    val frame = buildPngExportScene(project, presets, paddingMeters)
     val image = ImageBitmap(frame.widthPx, frame.heightPx)
     val scaled = project.copy(pixelsPerMeter = frame.pixelsPerMeter)
     val size = Size(frame.widthPx.toFloat(), frame.heightPx.toFloat())
@@ -185,7 +189,7 @@ internal fun renderCampPng(
             origin = frame.parcel.topLeft,
             grassBrush = newGrassBrush(),
             planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
-            everyName = true,
+            everyName = everyName,
         )
     }
     return image

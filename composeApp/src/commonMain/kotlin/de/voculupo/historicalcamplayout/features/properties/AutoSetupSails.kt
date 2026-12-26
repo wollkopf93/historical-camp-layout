@@ -337,6 +337,9 @@ private class SailScene(
     }
 }
 
+private val clothEdge = Color(0xFF7A5C3E)
+private val sailCloth = Color(0xFFD9B97A)
+
 /** Fits [frame] (metres) into [size] (pixels). */
 private class PictureView(
     private val frame: Rect,
@@ -373,7 +376,7 @@ private fun DrawScope.drawSails(
                 close()
             }
         drawPath(path, sailCloth)
-        drawPath(path, tentBrown, style = Stroke(1.dp.toPx()))
+        drawPath(path, clothEdge, style = Stroke(1.dp.toPx()))
     }
     if (details > 0f) drawSeamPoles(SailJoins.poles(sails, presetsById), view.scale, alpha = details, toPx = view::px)
 }
