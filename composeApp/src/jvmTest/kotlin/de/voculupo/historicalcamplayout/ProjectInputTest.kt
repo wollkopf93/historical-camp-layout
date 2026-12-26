@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout
 
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,7 +20,7 @@ class ProjectInputTest {
     private fun PlannerProject.isUsable() =
         parcel.widthMeters in 0.5f..Parcel.MAX_METERS &&
             parcel.heightMeters in 0.5f..Parcel.MAX_METERS &&
-            pixelsPerMeter in 4f..180f
+            pixelsPerMeter in PlannerDomainOps.MIN_PIXELS_PER_METER..PlannerDomainOps.MAX_PIXELS_PER_METER
 
     @Test
     fun typingATentName_keepsTheSpaceBeforeTheNextWord() {
