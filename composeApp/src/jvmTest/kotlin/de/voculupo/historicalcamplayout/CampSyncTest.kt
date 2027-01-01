@@ -548,6 +548,17 @@ class CampSyncTest {
             assertEquals(22f, phone.x("t1"))
         }
 
+    /** The list of camps doesn't change any more once a later device has it. */
+    @Test
+    fun whoeverJoinsLaterIsNoticedAtOnce() =
+        ownDevices { pc, phone ->
+            phone.session.camps.open(phone.camps.single().id)
+            settle()
+            pc.move("t1", 5f)
+            settle()
+            assertEquals(5f, phone.x("t1"))
+        }
+
     @Test
     fun whoeverComesBackIsNoticed_andWhoeverCrashedIsForgotten() =
         ownDevices { pc, phone ->

@@ -357,7 +357,10 @@ internal class CampSync(
             if (known && camp.campId !in workers &&
                 camp.campId !in _state.value.deletedElsewhere
             ) {
-                workers[camp.campId] = Worker(camp.campId, scope).also { it.start() }
+                val worker = Worker(camp.campId, scope).also { it.start() }
+                workers[camp.campId] = worker
+                // The list may not change for long; until then nobody would know that this device has the camp open.
+                lists[camp.groupId]?.firstOrNull { it.id == camp.cloudId }?.let(worker::seen)
             }
         }
     }
