@@ -176,6 +176,8 @@ ktlint {
 compose.desktop {
     application {
         mainClass = "de.voculupo.historicalcamplayout.MainKt"
+        // Google wants it for signing in. The repository is public, so releases get it from the build's environment.
+        System.getenv("GOOGLE_DESKTOP_SECRET")?.takeIf { it.isNotBlank() }?.let { jvmArgs("-Dlagerplaner.googleSecret=$it") }
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)

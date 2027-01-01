@@ -90,7 +90,7 @@ internal fun desktopCloud(folder: File): CampCloud? {
     val login =
         DesktopGoogleLogin(
             project.desktopClientId,
-            { project.desktopClientSecret ?: debugClientSecret(project.desktopClientId) },
+            { if (isDebug) debugClientSecret(project.desktopClientId) else System.getProperty("lagerplaner.googleSecret").orEmpty() },
             goodbye = { getString(Res.string.sync_browser_done) },
             openBrowser = { Desktop.getDesktop().browse(it) },
         )

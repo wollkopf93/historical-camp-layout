@@ -52,7 +52,8 @@ start it again with another home folder (`-Duser.home=…`) and the same name, o
 
 Both can be installed side by side and never see each other's camps. Signing in from a debug build on the desktop needs the file
 `client_secret_….json` that Google offers when a desktop client is made: put it in `Lagerplaner Test`, or the app asks for it.
-It belongs neither in this repository nor in a build. On Android, Google must know the SHA-1 of the debug key.
+It does not belong in this repository. Installers get the secret of the released
+project from the environment variable `GOOGLE_DESKTOP_SECRET`; the release workflows have to pass it once syncing is released. On Android, Google must know the SHA-1 of the debug key.
 
 ## Tests
 
