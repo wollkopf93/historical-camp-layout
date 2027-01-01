@@ -17,6 +17,7 @@ that part its version number.
 - Handy: Uhrzeit, Akku und die Android-Tasten sind jetzt auf jeder Seite gut lesbar, auch im dunklen Design.
 - Namen von Sperrzonen auf dem Plan und kleine graue Texte im dunklen Design sind besser lesbar.
 - Platz verkleinern: Zuerst fällt freie Fläche weg, und die Zelte behalten dabei ihre Abstände. Bisher schoben sie sich am Rand zusammen, obwohl oberhalb noch Platz war.
+- Platz mit freiem Umriss: Zelte bleiben jetzt beim Setzen, Verschieben und Drehen innerhalb der Linien. Änderst du den Umriss, rücken sie hinein. Was trotzdem hinausragt, ist rot markiert.
 
 ### English
 
@@ -29,6 +30,7 @@ that part its version number.
 - Phone: the clock, the battery and the Android buttons are now easy to read on every page, in the dark theme too.
 - Names of blocked zones on the plan and small grey texts in the dark theme are easier to read.
 - Making the site smaller now uses up free ground first, and the tents keep their distances. They used to be pushed together at the edge although there was room above.
+- Sites that are no rectangles: tents now stay within the lines when you place, move or turn them. When you change the outline, they move inside. Any that still stick out are marked red.
 
 ## 1.0.9
 

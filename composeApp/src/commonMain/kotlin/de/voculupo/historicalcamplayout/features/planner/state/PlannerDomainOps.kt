@@ -4,6 +4,7 @@ import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.OutlineFit
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
@@ -219,7 +220,8 @@ internal object PlannerDomainOps {
                 pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
                 endDate = project.endDate?.takeIf { end -> project.startDate?.let { end > it } == true },
             )
-        return clampAssetsToParcel(safe, presetsById)
+        // Opening a camp moves nothing that stands beyond a slanted line; the plan marks it red instead.
+        return clampAssetsToParcel(safe, presetsById, toOutline = false)
     }
 
     /** Smallest parcel side the app accepts (see PlannerViewModel.updateParcel). */
@@ -332,19 +334,23 @@ internal object PlannerDomainOps {
             .toSet()
     }
 
+    /** @param toOutline false keeps tents only within width and depth, not within the lines of a site that is no rectangle. */
     fun clampAssetsToParcel(
         project: PlannerProject,
         presetsById: Map<String, TentPreset>,
+        toOutline: Boolean = true,
     ): PlannerProject {
+        val site = if (toOutline) project.parcel else project.parcel.copy(corners = emptyList())
         return project.copy(
             assets =
                 project.assets.map { asset ->
                     val preset = presetsById[asset.presetId] ?: return@map asset
-                    asset.copy(position = constrainAssetCenterToParcel(asset.position, preset, project.parcel, asset.rotationDeg))
+                    asset.copy(position = constrainAssetCenterToParcel(asset.position, preset, site, asset.rotationDeg))
                 },
         )
     }
 
+    /** The nearest place where the body stands on the site; where a bent site has no room for it, only within width and depth. */
     fun constrainAssetCenterToParcel(
         position: Vec2,
         preset: TentPreset,
@@ -355,10 +361,32 @@ internal object PlannerDomainOps {
         val rough = Vec2(position.x.coerceIn(0f, parcel.widthMeters), position.y.coerceIn(0f, parcel.heightMeters))
         val probe = PlacedAsset(id = "probe", presetId = preset.id, position = rough, rotationDeg = rotationDeg)
         val body = GeometryEngine.assetBodyAabb(probe, preset)
-        return Vec2(
-            rough.x + shiftInside(body.left, body.right, parcel.widthMeters),
-            rough.y + shiftInside(body.top, body.bottom, parcel.heightMeters),
-        )
+        val boxed =
+            Vec2(
+                rough.x + shiftInside(body.left, body.right, parcel.widthMeters),
+                rough.y + shiftInside(body.top, body.bottom, parcel.heightMeters),
+            )
+        if (parcel.isRectangle) return boxed
+        val shift = OutlineFit.shiftInside(parcel.corners, listOf(GeometryEngine.assetWorldOutline(probe.copy(position = boxed), preset)))
+        return if (shift == null) boxed else Vec2(boxed.x + shift.x, boxed.y + shift.y)
+    }
+
+    /** [assets] that were moved together, back on the site and, if it has room for that, with the same places among each other. */
+    fun constrainTogether(
+        assets: List<PlacedAsset>,
+        presetsById: Map<String, TentPreset>,
+        parcel: Parcel,
+    ): List<PlacedAsset> {
+        fun each(site: Parcel) =
+            assets.map { asset ->
+                val preset = presetsById[asset.presetId] ?: return@map asset
+                asset.copy(position = constrainAssetCenterToParcel(asset.position, preset, site, asset.rotationDeg))
+            }
+        if (parcel.isRectangle || assets.size == 1) return each(parcel)
+        val boxed = each(parcel.copy(corners = emptyList()))
+        val bodies = boxed.mapNotNull { asset -> presetsById[asset.presetId]?.let { GeometryEngine.assetWorldOutline(asset, it) } }
+        val shift = OutlineFit.shiftInside(parcel.corners, bodies) ?: return each(parcel)
+        return boxed.map { it.copy(position = Vec2(it.position.x + shift.x, it.position.y + shift.y)) }
     }
 
     /** Shift that moves the span [low, high] into [0, size]; a span larger than size is aligned to 0. */

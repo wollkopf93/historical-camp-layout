@@ -112,7 +112,7 @@ class PlannerVisualRegressionTest : VisualRegression() {
     @Test
     fun desktopZone() = desktop("zone") { it.addTreeZone() }
 
-    /** A site and a no-go zone that are no rectangles, and tents too close to the fire and beyond the line. */
+    /** A site and a no-go zone that are no rectangles, and tents that moved back within its lines. */
     @Test
     fun desktopBentSite() =
         desktop("bent-site") {

@@ -428,7 +428,7 @@ class PlannerViewModel(
 
     /** Canvas drag; a live edit, committed by [finishInteractionWithGridSnap]. */
     fun dragSelection(deltaMeters: Vec2) {
-        moveLive(deltaMeters)
+        moveLive(deltaMeters, followFinger = true)
         val state = _uiState.value
         val movedIds = movableAssetIds(state)
         if (movedIds.isEmpty()) return
@@ -474,23 +474,27 @@ class PlannerViewModel(
             ?.associate { it.id to it.position }
             .orEmpty()
 
-    private fun moveLive(deltaMeters: Vec2) {
+    /** Where the finger has dragged the tents to, and where they stood then: a bent site may not let them follow. */
+    private var dragGoal: Pair<Map<String, Vec2>, Map<String, Vec2>>? = null
+
+    /** @param followFinger keeps in mind how far a drag went beyond the outline, so tents can cross a notch in it. */
+    private fun moveLive(
+        deltaMeters: Vec2,
+        followFinger: Boolean = false,
+    ) {
         val state = _uiState.value
         val movableIds = movableAssetIds(state)
         if (movableIds.isEmpty()) return
         val presets = presetsById
-        val delta = PlannerDomainOps.clampDeltaForAssetsInParcel(state.project, presets, movableIds, deltaMeters)
-        updateProjectLive {
-            copy(
-                assets =
-                    assets.map { asset ->
-                        val preset = presets[asset.presetId]
-                        if (asset.id !in movableIds || preset == null) return@map asset
-                        val target = Vec2(asset.position.x + delta.x, asset.position.y + delta.y)
-                        asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
-                    },
-            )
-        }
+        val moving = state.project.assets.filter { it.id in movableIds }
+        val places = moving.associate { it.id to it.position }
+        val goals = dragGoal?.takeIf { followFinger && it.second == places }?.first ?: places
+        val dragged = moving.map { it.copy(position = goals.getValue(it.id)) }
+        val delta = PlannerDomainOps.clampDeltaForAssetsInParcel(state.project.copy(assets = dragged), presets, movableIds, deltaMeters)
+        val targets = dragged.map { it.copy(position = Vec2(it.position.x + delta.x, it.position.y + delta.y)) }
+        val fitted = PlannerDomainOps.constrainTogether(targets, presets, state.project.parcel).associateBy { it.id }
+        updateProjectLive { copy(assets = assets.map { fitted[it.id] ?: it }) }
+        dragGoal = targets.associate { it.id to it.position } to fitted.mapValues { it.value.position }
     }
 
     /** End of a canvas drag (asset move or rope handle): snap moved assets and commit one undo step. */
@@ -501,6 +505,7 @@ class PlannerViewModel(
         val committedPositions = committedPositions()
         val hints = state.dragHints
         clearDragHints()
+        dragGoal = null
         // The drag and its snap are one undo step; otherwise the first undo only "unsnaps" by millimetres.
         mutateProject(foldLiveEdits = true) {
             val snapped =
@@ -518,9 +523,11 @@ class PlannerViewModel(
                             if (hints?.guideY != null) raw.y + hints.shiftY else grid.y,
                         )
                     val target = Vec2(start.x + delta.x, start.y + delta.y)
-                    asset.copy(position = constrainAssetCenterToParcel(target, preset, parcel, asset.rotationDeg))
+                    asset.copy(position = target)
                 }
-            copy(assets = PlannerDomainOps.snapSailsToNeighbors(snapped, state.selectedAssetIds, presets, parcel))
+            val fitted = PlannerDomainOps.constrainTogether(snapped.filter { it.id in movedIds }, presets, parcel).associateBy { it.id }
+            val inside = snapped.map { fitted[it.id] ?: it }
+            copy(assets = PlannerDomainOps.snapSailsToNeighbors(inside, state.selectedAssetIds, presets, parcel))
         }
     }
 

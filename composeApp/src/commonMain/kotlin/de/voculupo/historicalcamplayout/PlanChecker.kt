@@ -126,10 +126,11 @@ object PlanChecker {
         geometries.forEach { geo ->
             // The physical footprint counts, not the safety margin, to avoid false positives at the border.
             val b = geo.bodyAabb
-            if (b.left < 0f || b.top < 0f || b.right > project.parcel.widthMeters || b.bottom > project.parcel.heightMeters ||
+            if (b.left < -EDGE_TOLERANCE || b.top < -EDGE_TOLERANCE ||
+                b.right > project.parcel.widthMeters + EDGE_TOLERANCE || b.bottom > project.parcel.heightMeters + EDGE_TOLERANCE ||
                 !project.parcel.covers(geo.outline)
             ) {
-                report(IssueKind.OUTSIDE_PARCEL, warn, geo)
+                report(IssueKind.OUTSIDE_PARCEL, hard, geo)
             } else if (ropeLeaves(geo.asset, project.parcel, hiddenRopes[geo.asset.id].orEmpty())) {
                 report(IssueKind.ROPE_OUTSIDE_PARCEL, warn, geo)
             }
@@ -218,7 +219,7 @@ object PlanChecker {
                 !parcel.contains(rope.end, EDGE_TOLERANCE)
         }
 
-    /** A peg right on the edge is fine, whatever float rounding makes of it. */
+    /** A peg or a wall right on the edge is fine, whatever float rounding makes of it. */
     private const val EDGE_TOLERANCE = 0.01f
 
     /** The worst problem between two assets, as (kind, wanted gap, measured gap), or null when they are fine. */
