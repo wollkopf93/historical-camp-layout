@@ -176,14 +176,11 @@ ktlint {
 compose.desktop {
     application {
         mainClass = "de.voculupo.historicalcamplayout.MainKt"
-        // An app of its own next to the released one, with syncing switched on.
-        val testVersion = System.getenv("LAGERPLANER_TEST") == "1"
-        if (testVersion) jvmArgs("-Dlagerplaner.test=true")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             // Product name for desktop distributions.
-            packageName = if (testVersion) "Lagerplaner Test" else "Lagerplaner"
+            packageName = "Lagerplaner"
             packageVersion = System.getenv("APP_VERSION") ?: "1.0.0"
             description = "Zelt- und Lagerflaechenplanung fuer Maerkte"
             copyright = "(c) Benedikt Konrad"
@@ -192,7 +189,7 @@ compose.desktop {
             modules("java.compiler", "java.instrument", "java.management", "java.naming", "java.sql", "jdk.httpserver", "jdk.unsupported")
 
             macOS {
-                bundleID = "de.voculupo.historicalcamplayout" + if (testVersion) ".test" else ""
+                bundleID = "de.voculupo.historicalcamplayout"
                 iconFile.set(project.file("branding/macos/lagerplaner.icns"))
             }
 

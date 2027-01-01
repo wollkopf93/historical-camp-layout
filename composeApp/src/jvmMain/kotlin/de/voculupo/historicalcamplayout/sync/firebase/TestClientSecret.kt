@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.sync.firebase
 
+import de.voculupo.historicalcamplayout.campFolder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -8,10 +9,12 @@ import java.awt.Frame
 import java.io.File
 
 /**
- * Lets the tester pick the file with the client secret that Google offered as a download. It is read for this one
- * sign-in and not kept. Null when they cancel.
+ * From the file that Google offered as a download: the one in the folder of the camps, or else one that the developer
+ * picks. Null when they cancel.
  */
-internal fun askForClientSecret(clientId: String): String? {
+internal fun debugClientSecret(clientId: String): String? {
+    val here = campFolder.listFiles { file -> file.name.startsWith("client_secret") && clientId in file.name }?.firstOrNull()
+    if (here != null) return clientSecretIn(here.readText(), clientId)
     val dialog =
         FileDialog(null as Frame?, "client_secret_….json", FileDialog.LOAD).apply {
             setFilenameFilter { _, name -> name.endsWith(".json") }

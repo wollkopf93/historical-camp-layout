@@ -41,13 +41,18 @@ In this folder, start the emulator:
 Then start the desktop app with `LAGERPLANER_SYNC=emulator:Anna`. It signs in as Anna without Google. For a second device,
 start it again with another home folder (`-Duser.home=…`) and the same name, or another name for somebody else.
 
-## Test version
+## Debug and release
 
-`.github/workflows/test-app.yml` builds "Lagerplaner Test" for macOS and Android. It uses a Firebase project of its own
-(`TEST_PROJECT`), never the one for releases. On Android its package name ends in `.test`. On the desktop it keeps its camps in
-`Lagerplaner Test` in the user's home folder, and looks for no updates, so the installed app and its camps stay as they are.
-Signing in there asks for the file `client_secret_….json` that Google offers when a desktop client is made. That file belongs
-neither in this repository nor in a build.
+| | Debug | Release |
+|---|---|---|
+| How | `:composeApp:run`, `:androidApp:assembleDebug` | installers, `:androidApp:assembleRelease` |
+| Firebase project | `TEST_PROJECT` | `RELEASED_PROJECT`, null until syncing is released |
+| Android package | `de.voculupo.historicalcamplayout.test` | `de.voculupo.historicalcamplayout` |
+| Camps on the desktop | `Lagerplaner Test` in the home folder | `Lagerplaner` |
+
+Both can be installed side by side and never see each other's camps. Signing in from a debug build on the desktop needs the file
+`client_secret_….json` that Google offers when a desktop client is made: put it in `Lagerplaner Test`, or the app asks for it.
+It belongs neither in this repository nor in a build. On Android, Google must know the SHA-1 of the debug key.
 
 ## Tests
 

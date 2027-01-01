@@ -22,8 +22,8 @@ object AndroidSync {
     /** Null while syncing isn't offered. */
     @Composable
     fun viewModel(planner: PlannerViewModel): SyncViewModel? {
-        val isTestVersion = LocalContext.current.packageName.endsWith(".test")
-        val project = (if (isTestVersion) TEST_PROJECT else RELEASED_PROJECT) ?: return null
+        val isDebug = LocalContext.current.packageName.endsWith(".test")
+        val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
         return viewModel { planner.syncWith(cloud(project)) }
     }
 
