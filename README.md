@@ -39,7 +39,7 @@ Say whose each tent is, and it is planned as soon as one of its owners comes. Ch
 
 ### Devices and groups
 
-From version 1.1.0. Optional: without signing in, the app works as it always did and your camps stay on your device.
+Optional: without signing in, the app works as it always did and your camps stay on your device.
 
 <p align="center">
   <img src="docs/screenshots/android-group.png" width="270" alt="Android: a group with its members and shared camps">
