@@ -415,6 +415,12 @@ internal class CampSync(
     /** Deleted elsewhere, or on its way to another group, whose list may come a little later. */
     private suspend fun gone(camp: SyncedCamp) {
         delay(MOVE_MS)
+        // It may have been in the other group for a while, see [mayMoveTo].
+        lists.values
+            .flatten()
+            .firstOrNull { it.id == camp.cloudId && it.groupId != camp.groupId && it.key !in leaving }
+            ?.let { receive(it) }
+        startWorkers()
         val still = _state.value.shared[camp.campId]?.takeIf { it.groupId == camp.groupId } ?: return
         if (lists[camp.groupId].orEmpty().any { it.id == camp.cloudId }) return
         val local = planner.value.camp(camp.campId)
@@ -442,6 +448,7 @@ internal class CampSync(
 
     /** A camp somebody else shared gets its own id here, so it can't collide with one the user has already. */
     private suspend fun receive(remote: CloudCamp) {
+        if (!mayMoveTo(remote)) return
         // The next change to the list tries again.
         val parts = runCatchingCloud { cloud.watch(remote).first() }.getOrNull()?.withNamesFrom(emptyMap()) ?: return
         val state = _state.value
@@ -457,6 +464,24 @@ internal class CampSync(
         takeTypes(camp, shared = emptySet())
         session.camps.put(camp.copy(customPresets = emptyList()))
         link(SyncedCamp(camp.id, remote.groupId, remote.id, role, remote.rev, parts))
+    }
+
+    /**
+     * Any group can have a camp with the id of one from another group. It is the same camp only once it is gone from
+     * where it was, which takes a lead there. Nobody else can put anything in the group of the user's own devices.
+     */
+    private suspend fun mayMoveTo(remote: CloudCamp): Boolean {
+        val before =
+            _state.value.shared.values
+                .firstOrNull { it.cloudId == remote.id && it.groupId != remote.groupId }
+        if (before == null || remote.groupId == _state.value.account?.id) return true
+        // It is added to the new group first and then taken out of the old one.
+        repeat(2) { attempt ->
+            if (attempt > 0) delay(RETRY_MS)
+            val there = runCatchingCloud { cloud.fetch(CloudCamp(before.groupId, before.cloudId)) }.getOrNull() ?: return false
+            if (there.isEmpty()) return true
+        }
+        return false
     }
 
     /** The camp on this device that [remote] is: it came from another group, or the user took it along as a file. */

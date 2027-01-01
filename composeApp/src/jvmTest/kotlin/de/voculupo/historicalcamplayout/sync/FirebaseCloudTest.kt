@@ -233,7 +233,7 @@ class FirebaseCloudTest {
                             .arrayUnion(eve)
                     dev.gitlive.firebase.firestore
                         .FieldPath("names", eve) to "Eve"
-                    "joinedWith" to code
+                    "joinedWith" to "$code:$eve"
                 }
             }
             stranger.cloud.join(code)
@@ -295,6 +295,35 @@ class FirebaseCloudTest {
             anna.cloud.addCamp(camp, parts)
             anna.cloud.deleteGroup(camp.groupId)
             anna.cloud.groups().await { it.isEmpty() }
+        }
+
+    /** The group keeps what the last one joined with; that must not let anybody else in. */
+    @Test
+    fun theInvitationOfSomebodyElseLetsNobodyIn() =
+        group { anna, _, carl, camp ->
+            val id = carl.id()
+            anna.cloud.removeMember(anna.group(), id)
+            val code = anna.cloud.invite(camp.groupId).filter { it != '-' }
+            val dora = user("dora")
+            dora.cloud.join(code)
+            val doc = carl.db.collection("groups").document(camp.groupId)
+            val proofs = listOf(null, "ABCDEFGHJKMN:$id", "$code:${dora.id()}", code)
+            proofs.forEach { proof ->
+                assertFailsWith<Exception>("$proof") {
+                    doc.updateFields {
+                        "memberIds" to
+                            dev.gitlive.firebase.firestore.FieldValue
+                                .arrayUnion(id)
+                        dev.gitlive.firebase.firestore
+                            .FieldPath("names", id) to "Carl"
+                        if (proof != null) "joinedWith" to proof
+                    }
+                }
+            }
+            denied { carl.cloud.fetch(camp) }
+            // Whoever has the code themselves gets in, also after somebody else used it.
+            carl.cloud.join(code)
+            assertEquals(parts, carl.cloud.fetch(camp))
         }
 
     @Test

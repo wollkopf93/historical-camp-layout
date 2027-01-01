@@ -324,7 +324,7 @@ internal class FirebaseCloud(
             group(invite.group).updateFields {
                 "memberIds" to FieldValue.arrayUnion(me.id)
                 FieldPath("names", me.id) to me.name
-                "joinedWith" to clean
+                "joinedWith" to "$clean:${me.id}"
             }
         }
     }
