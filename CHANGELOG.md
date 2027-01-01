@@ -8,6 +8,12 @@ that part its version number.
 
 ### Deutsch
 
+### English
+
+## 1.0.10
+
+### Deutsch
+
 - Neu: Leute. Trag ein, wer mitkommt, für welche Nächte und in welches Zelt, auch jede Nacht in ein anderes. Deine feste Gruppe steht bei jedem neuen Lager gleich mit drin, Gäste nur bei einem.
 - Zelte heißen nach den Leuten darin, zum Beispiel „Julians Zelt“. Jedes Zelt hat Schlafplätze, und der Plan zeigt dir für jede Nacht, wo etwas frei oder zu voll ist.
 - Der Kalender zeigt, wer bei welchem Markt dabei ist. Am Computer gibt es dazu eine Tabelle für das ganze Jahr.
