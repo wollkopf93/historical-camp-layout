@@ -8,7 +8,11 @@ that part its version number.
 
 ### Deutsch
 
+- Heißt ein Zelt nach seinen Leuten, siehst du trotzdem, was es ist: Unter „Julians Zelt“ steht zum Beispiel „Sachsenzelt 2×4 mit Vordach“, auf dem Plan, sobald dort Platz ist.
+
 ### English
+
+- A tent called after its people still says what it is: under "Julian's tent" it says, for example, "Saxon tent 2×4 with porch", on the plan as soon as there is room.
 
 ## 1.0.10
 

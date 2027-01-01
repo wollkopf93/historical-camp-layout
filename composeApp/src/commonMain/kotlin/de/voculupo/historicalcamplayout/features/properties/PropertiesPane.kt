@@ -73,6 +73,7 @@ import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
+import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import de.voculupo.historicalcamplayout.rememberTentNames
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_rope
@@ -219,8 +220,10 @@ private fun ColumnScope.SelectedAssetEditor(
     )
     SelectionActions(state, viewModel, onDelete = onDelete)
     if (preset != null) {
+        val size = "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m"
+        val type = rememberHiddenTypes(state.project, state.presets)[asset.id]
         Text(
-            "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m",
+            listOfNotNull(type, size).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

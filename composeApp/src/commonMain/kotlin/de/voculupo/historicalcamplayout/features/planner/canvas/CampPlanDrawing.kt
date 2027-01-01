@@ -295,10 +295,21 @@ private fun DrawScope.drawLabels(
             val plate =
                 if (full != null) {
                     val name = tentNames[asset.id] ?: asset.label.takeUnless { hasDefaultLabel(asset) || it == preset.name }
-                    occupancyPlate(name ?: number.toString(), full, body, highlighted, taken, planText)
+                    occupancyPlate(
+                        name ?: number.toString(),
+                        presetNames.getValue(preset.id).takeIf { name != null },
+                        full,
+                        body,
+                        highlighted,
+                        taken,
+                        planText,
+                    )
                 } else if (showNames || highlighted) {
+                    val type = presetNames.getValue(preset.id)
+                    val name = tentNames[asset.id] ?: assetDisplayLabel(asset, type)
                     namePlate(
-                        tentNames[asset.id] ?: assetDisplayLabel(asset, presetNames.getValue(preset.id)),
+                        name,
+                        type.takeIf { it != name },
                         preset,
                         body,
                         highlighted,
@@ -346,9 +357,10 @@ private fun DrawScope.drawLabels(
     }
 }
 
-/** Name and "2 von 6" on the tent, dark when somebody sleeps there and light when it is empty; or beside it when that spot is taken. */
+/** Name, type if it has room, and "2 von 6" on the tent, dark when somebody sleeps there and light when it is empty; or beside it when that spot is taken. */
 private fun DrawScope.occupancyPlate(
     name: String,
+    type: String?,
     occupancy: Occupancy,
     body: Rect,
     selected: Boolean,
@@ -361,13 +373,15 @@ private fun DrawScope.occupancyPlate(
             occupancy.isUsed -> BADGE_RING
             else -> LABEL_INK
         }
+    val typeLine = type?.let { planText.measure(it, TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 10.sp), maxLines = 1) }
     val lines =
-        listOf(
+        listOfNotNull(
             planText.measure(
                 if (name.length > 30) name.take(29) + "…" else name,
                 TextStyle(color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
             ),
+            typeLine?.takeIf { selected || it.size.width <= body.width },
             planText.measure(occupancy.text, TextStyle(color = ink, fontSize = 11.sp), maxLines = 1),
         )
     val pad = Offset(10.dp.toPx(), 3.dp.toPx())
@@ -393,10 +407,12 @@ private fun DrawScope.occupancyPlate(
 
 /**
  * Name and size on the tent when they fit on it; else the name alone, smaller, on it, below or above it,
+ * where there is room with its [type]. That replaces the size: a tent called after its people is known by it.
  * so the plate does not hide a small tent. Null when that would be crowded, unless the name is wanted [always].
  */
 private fun DrawScope.namePlate(
     name: String,
+    type: String?,
     preset: TentPreset,
     body: Rect,
     selected: Boolean,
@@ -430,24 +446,30 @@ private fun DrawScope.namePlate(
     fun onBody(size: Size) = Offset(body.center.x - size.width / 2f, body.center.y - size.height / 2f)
 
     fun fits(plate: NamePlate) = plate.rect.width <= body.width && plate.rect.height <= body.height
-    val metaLine = planText.measure(meta, TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp), maxLines = 1)
+    val metaLine = planText.measure(type ?: meta, TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 11.sp), maxLines = 1)
     val full = plate(listOf(title(13.sp), metaLine), Offset(10.dp.toPx(), 5.dp.toPx()), ::onBody)
     if (fits(full) && taken.none { it.overlaps(full.rect) }) return full
-    val small = listOf(title(10.sp))
+    val faint = TextStyle(color = ink.copy(alpha = 0.75f), fontSize = 9.sp)
+    val typed = type?.let { listOf(title(10.sp), planText.measure(it, faint, maxLines = 1)) }
+    val short = listOf(title(10.sp))
     val pad = Offset(6.dp.toPx(), 2.dp.toPx())
-    val centred = plate(small, pad, ::onBody)
     val gap = 2.dp.toPx()
-    val spots =
-        listOfNotNull(
-            centred.takeIf(::fits),
-            plate(small, pad) { Offset(body.center.x - it.width / 2f, body.bottom + gap) },
-            plate(small, pad) { Offset(body.center.x - it.width / 2f, body.top - gap - it.height) },
-        )
-    val free = spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } }
-    if (selected) return free ?: centred
-    // Beside its own tent a name must not lie on another one, which would then seem to be called that.
-    val clear = free?.takeIf { plate -> plate === centred || otherTents.none { it.overlaps(plate.rect) } }
-    return if (always) clear ?: centred else clear?.takeIf { it.rect.width <= body.width * MAX_PLATE_TO_TENT }
+
+    fun small(lines: List<TextLayoutResult>): NamePlate? {
+        val centred = plate(lines, pad, ::onBody)
+        val spots =
+            listOfNotNull(
+                centred.takeIf(::fits),
+                plate(lines, pad) { Offset(body.center.x - it.width / 2f, body.bottom + gap) },
+                plate(lines, pad) { Offset(body.center.x - it.width / 2f, body.top - gap - it.height) },
+            )
+        val free = spots.firstOrNull { spot -> taken.none { it.overlaps(spot.rect) } }
+        if (selected) return free ?: centred
+        // Beside its own tent a name must not lie on another one, which would then seem to be called that.
+        val clear = free?.takeIf { plate -> plate === centred || otherTents.none { it.overlaps(plate.rect) } }
+        return clear?.takeIf { always || it.rect.width <= body.width * MAX_PLATE_TO_TENT }
+    }
+    return typed?.let(::small) ?: small(short) ?: plate(short, pad, ::onBody).takeIf { always }
 }
 
 /** How much wider than its tent a name may be; beyond that the names say more about each other than about the tents. */

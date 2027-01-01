@@ -52,6 +52,7 @@ import de.voculupo.historicalcamplayout.homelessText
 import de.voculupo.historicalcamplayout.nightShort
 import de.voculupo.historicalcamplayout.nightsText
 import de.voculupo.historicalcamplayout.rememberAssetNames
+import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_check
@@ -143,6 +144,7 @@ private fun PeopleList(
     var night by rememberSaveable(camp.id, camp.startDate, camp.endDate) { mutableStateOf(state.nightView?.night) }
     var adding by rememberSaveable { mutableStateOf(false) }
     val tentNames = rememberAssetNames(camp, state.presets)
+    val tentTypes = rememberHiddenTypes(camp, state.presets)
     val shown = if (night == null) listed else listed.filter { it.staysOn(night!!) }
     val (guests, crew) = shown.partition { it.guest }
     val homeless = CampPeople.homeless(camp)
@@ -171,6 +173,7 @@ private fun PeopleList(
                     crew,
                     camp,
                     tentNames,
+                    tentTypes,
                     campers,
                     table,
                     onPerson,
@@ -188,6 +191,7 @@ private fun PeopleList(
                     guests,
                     camp,
                     tentNames,
+                    tentTypes,
                     campers,
                     table,
                     onPerson,
@@ -293,6 +297,7 @@ private fun ColumnScope.PeopleGroup(
     people: List<Camper>,
     camp: PlannerProject,
     tentNames: Map<String, String>,
+    tentTypes: Map<String, String>,
     campers: Campers,
     table: Boolean,
     onPerson: (String?) -> Unit,
@@ -302,7 +307,7 @@ private fun ColumnScope.PeopleGroup(
         Column {
             people.forEachIndexed { i, camper ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                PersonRow(camper, camp, tentNames, campers, table) { onPerson(camper.id) }
+                PersonRow(camper, camp, tentNames, tentTypes, campers, table) { onPerson(camper.id) }
             }
         }
     }
@@ -313,6 +318,7 @@ private fun PersonRow(
     camper: Camper,
     camp: PlannerProject,
     tentNames: Map<String, String>,
+    tentTypes: Map<String, String>,
     campers: Campers,
     table: Boolean,
     onOpen: () -> Unit,
@@ -332,9 +338,15 @@ private fun PersonRow(
             val where =
                 when {
                     !camper.comes -> stringResource(Res.string.people_not_coming)
+
                     tents.all { it == null } -> stringResource(Res.string.people_no_tent)
+
                     null in tents -> stringResource(Res.string.people_some_nights_no_tent)
-                    else -> tents.map { tentNames.getValue(it!!) }.joinToString(", ")
+
+                    // Two tents fill the line with their names.
+                    tents.size > 1 -> tents.map { tentNames.getValue(it!!) }.joinToString(", ")
+
+                    else -> tents.single()!!.let { listOfNotNull(tentNames.getValue(it), tentTypes[it]).joinToString(" · ") }
                 }
             Text(
                 if (buttons || !camper.comes) where else "${nightsText(camp, nights)}, $where",

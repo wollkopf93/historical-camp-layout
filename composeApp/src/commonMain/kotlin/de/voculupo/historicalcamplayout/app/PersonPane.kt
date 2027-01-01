@@ -57,6 +57,7 @@ import de.voculupo.historicalcamplayout.nightBetween
 import de.voculupo.historicalcamplayout.nightDate
 import de.voculupo.historicalcamplayout.nightsText
 import de.voculupo.historicalcamplayout.rememberAssetNames
+import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_short
 import lagerplaner.composeapp.generated.resources.cancel
@@ -207,6 +208,7 @@ private fun ColumnScope.TentChoice(
 ) {
     val camp = state.project
     val names = rememberAssetNames(camp, state.presets)
+    val types = rememberHiddenTypes(camp, state.presets)
     var wantsPerNight by rememberSaveable(camper.id) { mutableStateOf(false) }
     var picked by rememberSaveable(camper.id) { mutableStateOf<Int?>(null) }
     val tentsByNight = nights.associateWith { camper.tentOn(it)?.takeIf(names::containsKey) }
@@ -254,13 +256,14 @@ private fun ColumnScope.TentChoice(
                 val free = places - CampPeople.peak(if (chosen == asset.id) camp else others, asset.id, relevant)
                 TentRow(
                     "$number  ${names.getValue(asset.id)}",
+                    types[asset.id],
                     if (free > 0) stringResource(Res.string.tent_free, free, places) else stringResource(Res.string.tent_full),
                     full = free < 0 || (free == 0 && chosen != asset.id),
                     selected = chosen == asset.id,
                 ) { pick(asset.id) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            TentRow(stringResource(Res.string.people_no_tent), "", full = false, selected = chosen == null) { pick(null) }
+            TentRow(stringResource(Res.string.people_no_tent), null, "", full = false, selected = chosen == null) { pick(null) }
         }
     }
 }
@@ -310,6 +313,7 @@ private fun NightTab(
 @Composable
 private fun TentRow(
     name: String,
+    type: String?,
     free: String,
     full: Boolean,
     selected: Boolean,
@@ -328,13 +332,18 @@ private fun TentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RadioButton(selected, onClick = null)
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (type != null) {
+                Text(
+                    type,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Text(free, style = MaterialTheme.typography.bodySmall, color = if (full) colors.primary else colors.onSurfaceVariant)
     }
 }

@@ -61,6 +61,10 @@ abstract class PeopleVisualRegression : VisualRegression() {
 /** Phones: the list, a person, a tent and the plan of a night. */
 @OptIn(ExperimentalTestApi::class)
 class PeoplePhoneVisualRegressionTest : PeopleVisualRegression() {
+    /** What the tent is stays in view beside the name of its people. */
+    @Test
+    fun phoneTentSelected() = phone("tent-people-selected", withPeople()) { it.selectTent("Julian") }
+
     @Test
     fun phonePeople() = phone("people", withPeople()) { openPeople() }
 
@@ -146,6 +150,9 @@ class PeopleCalendarVisualRegressionTest : PeopleVisualRegression() {
 /** The panel, the plan of a night and the group on the desktop. */
 @OptIn(ExperimentalTestApi::class)
 class PeopleDesktopVisualRegressionTest : PeopleVisualRegression() {
+    @Test
+    fun desktopNames() = desktop("people-names", withPeople()) { press("Namen") }
+
     @Test
     fun desktopPeople() = desktop("people", withPeople()) { openPeople() }
 

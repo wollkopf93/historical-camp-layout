@@ -90,6 +90,19 @@ fun rememberAssetNames(
     }
 }
 
+/** The type, "Sachsenzelt 2×4 mit Vordach", by id for everything in [camp] that is called something else. */
+@Composable
+fun rememberHiddenTypes(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): Map<String, String> {
+    val presetNames = rememberPresetNames(presets)
+    val names = rememberAssetNames(camp, presets)
+    return camp.assets
+        .mapNotNull { asset -> presetNames[asset.presetId]?.takeIf { it != names[asset.id] }?.let { asset.id to it } }
+        .toMap()
+}
+
 /** True when [asset] still carries its preset's built-in name, which placing a tent stores as its label. */
 fun hasDefaultLabel(asset: PlacedAsset): Boolean = asset.label.isBlank() || isBuiltInName(asset.presetId, asset.label.trim())
 
