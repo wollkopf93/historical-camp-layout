@@ -8,6 +8,7 @@ that part its version number.
 
 ### Deutsch
 
+- Neu: Geräte und Gruppen. Melde dich mit Google an, und deine Lager bleiben auf Handy und Computer gleich. Lade per Link andere in eine Gruppe ein und plant gemeinsam, auch gleichzeitig. Ohne Anmeldung bleibt alles wie bisher auf deinem Gerät.
 - Heißt ein Zelt nach seinen Leuten, siehst du trotzdem, was es ist: Unter „Julians Zelt“ steht zum Beispiel „Sachsenzelt 2×4 mit Vordach“, auf dem Plan, sobald dort Platz ist.
 - Die Leute stehen jetzt nach Zelten sortiert, auch bei 20 Leuten übersichtlich. Tippe jemanden an und dann ein Zelt, schon ist die Person umgezogen. Wer noch fehlt, kommt über „Leute dazuholen“ mit, ganze Familien mit einem Tipp.
 - Neu: eure Zelte. Trag ein, wem welches Zelt gehört, auch mehreren zusammen. Kommt jemand mit, ist das eigene Zelt gleich eingeplant. Stellst du zuerst das Zelt auf, fragt die App nach den Eigentümern.
@@ -18,6 +19,7 @@ that part its version number.
 
 ### English
 
+- New: devices and groups. Sign in with Google, and your camps stay the same on your phone and computer. Invite others to a group with a link and plan together, also at the same time. Without signing in, everything stays on your device as before.
 - A tent called after its people still says what it is: under "Julian's tent" it says, for example, "Saxon tent 2×4 with porch", on the plan as soon as there is room.
 - People are now listed by tent, clear even with 20 of them. Tap a person, then a tent, and they have moved. Whoever is missing joins through "Bring people in", whole families with one tap.
 - New: your tents. Say whose each tent is, also several people's together. When somebody comes, their own tent is planned right away. If you pitch the tent first, the app asks about its owners.

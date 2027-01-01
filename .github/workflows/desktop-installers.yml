@@ -5,6 +5,9 @@ name: Desktop installers
 
 on:
   workflow_call:
+    secrets:
+      GOOGLE_DESKTOP_SECRET:
+        required: true
   workflow_dispatch:
   push:
     branches: ["**"]
@@ -41,6 +44,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Build the DMG
+        env:
+          GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then export APP_VERSION="${GITHUB_REF_NAME#v}"; fi
           ./gradlew :composeApp:packageDmg
@@ -89,6 +94,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Build the DEB
+        env:
+          GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then export APP_VERSION="${GITHUB_REF_NAME#v}"; fi
           ./gradlew :composeApp:packageDeb

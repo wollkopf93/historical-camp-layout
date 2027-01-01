@@ -22,6 +22,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Without it nobody could sign in with Google in the installers.
+      - name: Check that the secret for signing in is there
+        env:
+          GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
+        run: test -n "$GOOGLE_DESKTOP_SECRET" || { echo "::error::The secret GOOGLE_DESKTOP_SECRET is missing"; exit 1; }
       - name: Run the tests
         run: ./gradlew :composeApp:jvmTest
       - name: Build and publish
@@ -30,6 +35,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.jks
@@ -58,6 +64,8 @@ jobs:
 
   desktop-installers:
     uses: ./.github/workflows/desktop-installers.yml
+    secrets:
+      GOOGLE_DESKTOP_SECRET: ${{ secrets.GOOGLE_DESKTOP_SECRET }}
     permissions:
       contents: read
 
