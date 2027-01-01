@@ -86,18 +86,23 @@ object CampPeople {
     /** What applications say: the number the user typed, else everybody on the list. */
     fun headCount(camp: PlannerProject): Int? = camp.people ?: coming(camp).size.takeIf { it > 0 }
 
+    fun children(camp: PlannerProject): Int = coming(camp).count { it.child }
+
     /** The list of a camp with all of the [crew] on it; those it does not know yet are not coming. */
     fun listed(
         camp: PlannerProject,
         crew: List<CrewMember>,
     ): List<Camper> {
         val known = camp.campers.associateBy { it.id }
-        val members = crew.map { known[it.id] ?: Camper(it.id, it.name, nights = emptySet()) }
+        val members = crew.map { known[it.id] ?: atHome(it) }
         val ids = crew.map { it.id }.toSet()
         return members + camp.campers.filter { it.id !in ids }
     }
 
-    fun everybody(crew: List<CrewMember>): List<Camper> = crew.map { Camper(it.id, it.name) }
+    fun everybody(crew: List<CrewMember>): List<Camper> = crew.map { Camper(it.id, it.name, child = it.child) }
+
+    /** Listed, but not coming. */
+    fun atHome(member: CrewMember): Camper = Camper(member.id, member.name, nights = emptySet(), child = member.child)
 
     /** Next time everybody of the group is in again, in the same tents; guests are not. */
     fun nextTime(
@@ -214,11 +219,41 @@ object CampPeople {
         presets: List<TentPreset>,
     ): Map<String, String> =
         tents(camp, presets)
+            .filter { (_, asset, _) -> asset.own?.owners.isNullOrEmpty() }
             .filter { (_, asset, preset) -> hasDefaultLabel(asset) || asset.label.trim() == preset.name }
             .mapNotNull { (_, asset, _) ->
                 sleepers(camp, asset.id).firstOrNull { it.name.isNotBlank() }?.let { asset.id to it.name.trim() }
             }.toMap()
+
+    /** Tent id to the names of its owners, unless it has a name of its own. They stay while others sleep in it. */
+    fun ownerNames(
+        camp: PlannerProject,
+        presets: List<TentPreset>,
+    ): Map<String, List<String>> {
+        val types = presets.associate { it.id to it.name }
+        return camp.assets
+            .filter { hasDefaultLabel(it) || it.label.trim() == types[it.presetId] }
+            .mapNotNull { asset ->
+                asset.own
+                    ?.ownerNames
+                    ?.ifEmpty { null }
+                    ?.let { asset.id to it }
+            }.toMap()
+    }
 }
 
+/** True when sharing the camp could give away who is there or whose tents these are. */
+val PlannerProject.namesPeople: Boolean get() = campers.isNotEmpty() || assets.any { it.own != null }
+
 /** A file for others: only the plan, nobody's name. */
-fun PlannerProject.withoutPeople(): PlannerProject = if (campers.isEmpty()) this else copy(campers = emptyList(), withoutNames = true)
+fun PlannerProject.withoutPeople(): PlannerProject =
+    if (!namesPeople) {
+        this
+    } else {
+        copy(
+            campers = emptyList(),
+            withoutNames = true,
+            // "Familie Weber" is a name too; "Küche", which belongs to everybody, is not.
+            assets = assets.map { it.copy(own = null, label = if (it.own?.owners.isNullOrEmpty()) it.label else "") },
+        )
+    }

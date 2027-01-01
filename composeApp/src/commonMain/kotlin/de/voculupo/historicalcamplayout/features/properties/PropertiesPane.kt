@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
+import de.voculupo.historicalcamplayout.rememberAssetNames
 import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import de.voculupo.historicalcamplayout.rememberTentNames
 import lagerplaner.composeapp.generated.resources.Res
@@ -111,6 +113,7 @@ import lagerplaner.composeapp.generated.resources.ropes_section
 import lagerplaner.composeapp.generated.resources.rotation_deg
 import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.tent_name
+import lagerplaner.composeapp.generated.resources.tent_name_from_owners
 import lagerplaner.composeapp.generated.resources.tent_name_from_people
 import lagerplaner.composeapp.generated.resources.tent_name_own
 import lagerplaner.composeapp.generated.resources.tent_name_placeholder
@@ -197,6 +200,8 @@ private fun ColumnScope.SelectedAssetEditor(
     var showRopes by remember(asset.id) { mutableStateOf(false) }
     val isTent = preset != null && !GeometryEngine.isSunSailPreset(preset)
     val fromPeople = rememberTentNames(state.project, state.presets)[asset.id]
+    // What was changed about one of the group's tents goes for the next camp too, once its page is left.
+    DisposableEffect(asset.id) { onDispose { viewModel.campers.keepLooks(asset.id) } }
     // A blank label stays blank, so the field can be cleared to type a new name.
     OutlinedTextField(
         value =
@@ -211,8 +216,14 @@ private fun ColumnScope.SelectedAssetEditor(
         label = { Text(stringResource(Res.string.tent_name)) },
         placeholder = { Text(fromPeople ?: stringResource(Res.string.tent_name_placeholder)) },
         supportingText =
-            if (isTent && CampPeople.sleepers(state.project, asset.id).isNotEmpty()) {
-                { Text(stringResource(if (fromPeople == null) Res.string.tent_name_own else Res.string.tent_name_from_people)) }
+            if (isTent && (CampPeople.sleepers(state.project, asset.id).isNotEmpty() || asset.own?.owners?.isNotEmpty() == true)) {
+                val source =
+                    when {
+                        fromPeople == null -> Res.string.tent_name_own
+                        asset.own?.owners.isNullOrEmpty() -> Res.string.tent_name_from_people
+                        else -> Res.string.tent_name_from_owners
+                    }
+                { Text(stringResource(source)) }
             } else {
                 null
             },
@@ -230,7 +241,9 @@ private fun ColumnScope.SelectedAssetEditor(
     }
     // Whoever plans without people has no use for it.
     val hasPeople = state.crew.isNotEmpty() || state.project.campers.isNotEmpty()
-    if (isTent && preset != null && hasPeople) TentPeople(asset, preset, state.project, viewModel.campers)
+    if (isTent && hasPeople) {
+        TentPeople(asset, preset, state.project, state.crew, rememberAssetNames(state.project, state.presets), viewModel.campers)
+    }
     NumberSlider(
         label = stringResource(Res.string.rotation_deg, asset.rotationDeg.roundToInt()).substringBefore(':'),
         value = asset.rotationDeg,

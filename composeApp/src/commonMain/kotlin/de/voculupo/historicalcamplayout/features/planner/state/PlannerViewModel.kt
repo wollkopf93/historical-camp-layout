@@ -13,6 +13,7 @@ import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OnboardingHint
+import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlanChecker
@@ -88,6 +89,7 @@ class PlannerViewModel(
                 darkTheme = settings.darkTheme,
                 contact = settings.contact,
                 crew = settings.crew,
+                ownTents = settings.tents,
             )
         }
         session.resetHistory(project)
@@ -357,14 +359,16 @@ class PlannerViewModel(
             } else {
                 PlannerDomainOps.withLooksOf(replaced, result.assets, inUse = CampPeople.tentsInUse(project))
             }
-        return project.copy(
-            parcel = request.parcel,
-            // Placed tents stay loose so each can be moved on its own.
-            assets = result.kept + placed.map { it.copy(groupId = null) },
-            blockZones = userZones + result.zones,
-            autoSetup = request,
-            spacing = request.spacing,
-        )
+        val drafted =
+            project.copy(
+                parcel = request.parcel,
+                // Placed tents stay loose so each can be moved on its own.
+                assets = result.kept + placed.map { it.copy(groupId = null) },
+                blockZones = userZones + result.zones,
+                autoSetup = request,
+                spacing = request.spacing,
+            )
+        return OwnTents.claimed(drafted, _uiState.value.ownTents, presetsById)
     }
 
     /** Applies an auto setup as one undo step. */
@@ -629,6 +633,8 @@ class PlannerViewModel(
                 val preset = presets[asset.presetId]
                 asset.copy(
                     id = newId(),
+                    // There is only one of each of the group's tents.
+                    own = null,
                     label = if (hasDefaultLabel(asset)) asset.label else "${asset.label} $copySuffix",
                     position = preset?.let { constrainAssetCenterToParcel(target, it, state.project.parcel, asset.rotationDeg) } ?: target,
                     groupId = copiedGroups[asset.groupId],

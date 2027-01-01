@@ -52,6 +52,8 @@ import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.OwnTent
+import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Screen
@@ -67,6 +69,7 @@ import de.voculupo.historicalcamplayout.features.properties.AutoSetupDialog
 import de.voculupo.historicalcamplayout.features.properties.PresetDialog
 import de.voculupo.historicalcamplayout.features.properties.SpacingDialog
 import de.voculupo.historicalcamplayout.getPlatform
+import de.voculupo.historicalcamplayout.namesPeople
 import de.voculupo.historicalcamplayout.platform.SystemBarIcons
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import de.voculupo.historicalcamplayout.rememberTentNames
@@ -119,6 +122,8 @@ internal class ShellActions(
     val onExportFile: () -> Unit = {},
     val onShareFile: () -> Unit = {},
     val onEditCrew: () -> Unit = {},
+    /** Pitches one of the group's tents; asks first when none of its owners comes. */
+    val onOwnTent: (OwnTent) -> Unit = {},
     /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
     val onPlanPress: () -> Unit = {},
 )
@@ -165,6 +170,8 @@ fun App(
     var showCrew by rememberSaveable { mutableStateOf(false) }
     // Waits for the answer whether the names of the people may go along.
     var handover by rememberSaveable { mutableStateOf<Handover?>(null) }
+    // Waits for the answer whether its owners come along.
+    var askedTentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
@@ -204,10 +211,16 @@ fun App(
         Handover.EXPORT_IMAGE -> viewModel.exportPng(planPng(withNames))
         Handover.SHARE_FILE -> viewModel.camps.shareFile(withNames)
         Handover.EXPORT_FILE -> viewModel.camps.exportFile(withNames)
+        Handover.SHARE_SETUP -> viewModel.camps.shareSetup(withNames)
+        Handover.EXPORT_SETUP -> viewModel.camps.exportSetup(withNames)
     }
 
     // A plan without people has no names to keep back.
-    fun start(what: Handover) = if (state.project.campers.isEmpty()) handOver(what, withNames = true) else handover = what
+    fun start(what: Handover) {
+        val setup = what == Handover.SHARE_SETUP || what == Handover.EXPORT_SETUP
+        val names = if (setup) viewModel.camps.setupNamesPeople else state.project.namesPeople
+        if (names) handover = what else handOver(what, withNames = true)
+    }
 
     val actions =
         ShellActions(
@@ -232,6 +245,12 @@ fun App(
             onSharePng = if (viewModel.canShare) ({ start(Handover.SHARE_IMAGE) }) else null,
             onShareFile = { start(Handover.SHARE_FILE) },
             onEditCrew = { showCrew = true },
+            onOwnTent = { tent ->
+                val isFree =
+                    tent.owners.isEmpty() || OwnTents.anyOwnerComes(state.project, tent) ||
+                        OwnTents.standing(state.project, tent.id) != null
+                if (isFree) viewModel.campers.putUp(tent.id) else askedTentId = tent.id
+            },
             onPlanPress = { rootFocusRequester.requestFocus() },
         )
 
@@ -288,6 +307,7 @@ fun App(
                                 },
                                 onOpenInfo = { showInfo = true },
                                 onEditCrew = { showCrew = true },
+                                onHandover = ::start,
                             )
                         }
                         entry<Screen.Plan> {
@@ -324,6 +344,7 @@ fun App(
                 onDismiss = { showAutoSetup = false },
                 rearrange = rearrange,
                 camps = state.camps,
+                startTents = if (rearrange) emptyList() else OwnTents.missing(state.project, state.ownTents).map { it.presetId },
             )
         }
         if (showSpacing) {
@@ -402,13 +423,8 @@ fun App(
                 onDismiss = { handover = null },
             )
         }
-        if (showCrew) {
-            SheetDialog(Res.string.people_crew, onDismiss = { showCrew = false }) {
-                // The open camp may be newer than its saved version.
-                val camps = state.camps.filter { it.id != state.project.id } + state.project
-                CrewPane(state.crew, camps, viewModel.campers, year = (state.project.startDate ?: shownToday).year)
-            }
-        }
+        if (showCrew) CrewSheet(state, viewModel, shownToday, onDismiss = { showCrew = false })
+        askedTentId?.let { OwnersQuestion(it, state, viewModel, onDone = { askedTentId = null }) }
         if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
         if (state.siteTooTight) {
             SiteTooTightDialog(
@@ -622,4 +638,38 @@ private fun DragLabel(drag: DraggedPreset) {
             color = MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+/** The group and its tents, over the plan or the overview. */
+@Composable
+private fun CrewSheet(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+) {
+    SheetDialog(Res.string.people_crew, onDismiss = onDismiss) {
+        // The open camp may be newer than its saved version.
+        val camps = state.camps.filter { it.id != state.project.id } + state.project
+        val year = (state.project.startDate ?: today).year
+        CrewPane(state.crew, state.ownTents, state.presets, camps, viewModel.campers, today, year = year)
+    }
+}
+
+@Composable
+private fun OwnersQuestion(
+    tentId: String,
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    onDone: () -> Unit,
+) {
+    val tent = state.ownTents.firstOrNull { it.id == tentId } ?: return
+    AskOwnersDialog(
+        tent,
+        onAnswer = { withOwners ->
+            onDone()
+            viewModel.campers.putUp(tentId, withOwners)
+        },
+        onDismiss = onDone,
+    )
 }

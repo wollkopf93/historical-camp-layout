@@ -4,9 +4,14 @@ import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.Camper
 import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.NightView
+import de.voculupo.historicalcamplayout.OwnTent
+import de.voculupo.historicalcamplayout.OwnTents
+import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
+import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlinx.coroutines.flow.update
 
 /** The fixed group, and who is at which camp, for which nights and in which tent. */
@@ -28,7 +33,7 @@ class Campers internal constructor(
     fun setNights(
         personId: String,
         nights: Set<Int>,
-    ) = session.mutateProject { withNights(personId, nights) }
+    ) = session.mutateProject { arriving(personId) { withNights(personId, nights) } }
 
     fun toggleNight(
         personId: String,
@@ -40,12 +45,23 @@ class Campers internal constructor(
                 ?.let { CampPeople.nightsOf(it, this) }
                 .orEmpty()
                 .toSet()
-        withNights(personId, if (night in now) now - night else now + night)
+        arriving(personId) { withNights(personId, if (night in now) now - night else now + night) }
     }
 
     /** Puts the whole group on the list, all nights. */
-    fun inviteCrew() =
-        session.mutateProject { copy(campers = crew.fold(this) { camp, member -> camp.withNights(member.id, null) }.campers) }
+    fun inviteCrew() = come(crew)
+
+    /** These come along for all nights, each with their own tent. */
+    fun come(people: List<CrewMember>) = session.mutateProject { people.fold(this) { camp, person -> camp.joinedBy(person) } }
+
+    /** Stays at home this time; [takingTents] with the tents that only came because of them. */
+    fun leave(
+        personId: String,
+        takingTents: Boolean = false,
+    ) = session.mutateProject {
+        val gone = if (takingTents) OwnTents.leftBy(this, personId).map { it.id }.toSet() else emptySet()
+        withNights(personId, emptySet()).copy(assets = assets.filterNot { it.id in gone })
+    }
 
     /** The same tent for all nights; null takes the person out of theirs. */
     fun setTent(
@@ -111,34 +127,38 @@ class Campers internal constructor(
     }
 
     /** Adds somebody who comes this once and returns their id. A guest of an earlier camp is the same person again. */
-    fun addGuest(name: String): String? {
+    fun addGuest(
+        name: String,
+        child: Boolean = false,
+    ): String? {
         val clean = name.cleanName() ?: return null
         val open = session.state.value.project
         open.campers.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { here ->
-            if (!here.comes) setNights(here.id, (0 until CampPeople.nightCount(open)).toSet())
+            if (!here.comes) come(listOf(CrewMember(here.id, here.name, here.child)))
             return here.id
         }
         val member = crew.firstOrNull { it.name.equals(clean, ignoreCase = true) }
         val before = knownGuests.firstOrNull { it.name.equals(clean, ignoreCase = true) }
-        val id = member?.id ?: before?.id ?: newId("p-")
-        session.mutateProject { copy(campers = campers + Camper(id, member?.name ?: before?.name ?: clean, guest = member == null)) }
-        return id
+        val person = member ?: before?.let { CrewMember(it.id, it.name, it.child) } ?: CrewMember(newId("p-"), clean, child)
+        come(listOf(person))
+        return person.id
     }
 
     /** Somebody new at the open camp, all nights; returns their id. */
     fun add(
         name: String,
         guest: Boolean,
+        child: Boolean = false,
     ): String? {
-        if (guest) return addGuest(name)
+        if (guest) return addGuest(name, child)
         val clean = name.cleanName() ?: return null
         val here =
             session.state.value.project.campers
                 .firstOrNull { it.name.equals(clean, ignoreCase = true) }
-        if (here == null) addMember(clean) else admit(here.id, here.name)
-        val id = crew.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.id ?: return null
-        session.mutateProject { withNights(id, null) }
-        return id
+        if (here == null) addMember(clean, child) else admit(here.id, here.name, here.child)
+        val member = crew.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: return null
+        come(listOf(member))
+        return member.id
     }
 
     /** Live while typing; [finishRename] then carries it to the group and the other camps. */
@@ -158,17 +178,16 @@ class Campers internal constructor(
         val clean = typed.cleanName() ?: before
         session.updateProjectLive { edit(personId) { copy(name = clean) } }
         session.commitHistory()
-        if (clean != before) renameEverywhere(personId, clean)
+        if (clean != before) changeEverywhere(personId) { copy(name = clean) }
     }
 
-    /** Takes the person into the fixed group, or out of it and keeps them as a guest here. */
+    /** Takes the person into the fixed group, or out of it; then they are a guest at every camp they are at. */
     fun setGuest(
         personId: String,
         guest: Boolean,
     ) {
         val camper = CampPeople.listed(session.state.value.project, crew).firstOrNull { it.id == personId } ?: return
-        session.mutateProject { edit(personId) { copy(guest = guest) } }
-        if (guest) changeCrew { filterNot { it.id == personId } } else admit(camper.id, camper.name)
+        if (guest) dismiss(personId) else admit(camper.id, camper.name, camper.child)
     }
 
     /** Takes a guest off the list of the open camp. */
@@ -178,12 +197,26 @@ class Campers internal constructor(
 
     // --- The fixed group
 
-    /** Returns false when the name is empty or taken. */
-    fun addMember(name: String): Boolean {
+    /** Returns false when the name is empty or taken. The person is also put on the lists of the camps in [campIds]. */
+    fun addMember(
+        name: String,
+        child: Boolean = false,
+        campIds: Set<String> = emptySet(),
+    ): Boolean {
         val clean = name.cleanName() ?: return false
         if (crew.any { it.name.equals(clean, ignoreCase = true) }) return false
         val guest = knownGuests.firstOrNull { it.name.equals(clean, ignoreCase = true) }
-        admit(guest?.id ?: newId("p-"), guest?.name ?: clean)
+        val member = CrewMember(guest?.id ?: newId("p-"), guest?.name ?: clean, guest?.child ?: child)
+        admit(member.id, member.name, member.child)
+        if (campIds.isNotEmpty()) {
+            inAllCamps {
+                if (id in campIds && campers.none { it.id == member.id }) {
+                    listing(member).withNights(member.id, null)
+                } else {
+                    this
+                }
+            }
+        }
         return true
     }
 
@@ -191,15 +224,22 @@ class Campers internal constructor(
     fun admit(
         personId: String,
         name: String,
+        child: Boolean = false,
     ) {
-        changeCrew { if (any { it.id == personId }) this else this + CrewMember(personId, name) }
+        changeCrew { if (any { it.id == personId }) this else this + CrewMember(personId, name, child) }
         inAllCamps { if (campers.any { it.id == personId }) edit(personId) { copy(guest = false) } else this }
     }
 
-    fun renameMember(
+    fun changeMember(
         personId: String,
         name: String,
-    ) = name.cleanName()?.let { renameEverywhere(personId, it) }
+        child: Boolean,
+    ) = name.cleanName()?.let { changeEverywhere(personId) { copy(name = it, child = child) } }
+
+    fun setChild(
+        personId: String,
+        child: Boolean,
+    ) = changeEverywhere(personId) { copy(child = child) }
 
     /** The person stays on the lists of the camps they are at, as a guest. */
     fun dismiss(personId: String) {
@@ -217,18 +257,169 @@ class Campers internal constructor(
         val guest = knownGuests.firstOrNull { it.id == personId }
         session.camps.edit(campId) {
             val known = guest == null || campers.any { it.id == personId }
-            val listed = if (known) this else copy(campers = campers + Camper(guest.id, guest.name, guest = true, nights = emptySet()))
-            listed.withNights(personId, nights)
+            val listed = if (known) this else listing(CrewMember(guest.id, guest.name, guest.child))
+            val changed = listed.withNights(personId, nights)
+            // The tent itself waits until the camp is open: nobody would see where it went.
+            if (nights.isEmpty()) changed else OwnTents.settle(changed, personId)
         }
     }
 
-    private fun renameEverywhere(
+    /** The name or age of a person, in the group, on the lists of all camps and for the tents that are theirs. */
+    private fun changeEverywhere(
         personId: String,
-        name: String,
+        change: CrewMember.() -> CrewMember,
     ) {
-        changeCrew { map { if (it.id == personId) it.copy(name = name) else it } }
-        inAllCamps { if (campers.any { it.id == personId }) edit(personId) { copy(name = name) } else this }
+        fun List<CrewMember>.changed() = map { if (it.id == personId) it.change() else it }
+        changeCrew { changed() }
+        changeTents { map { it.copy(owners = it.owners.changed()) } }
+        inAllCamps {
+            copy(
+                campers =
+                    campers.map { camper ->
+                        if (camper.id != personId) return@map camper
+                        val person = CrewMember(camper.id, camper.name, camper.child).change()
+                        camper.copy(name = person.name, child = person.child)
+                    },
+                assets = assets.map { it.copy(own = it.own?.copy(owners = it.own.owners.changed())) },
+            )
+        }
     }
+
+    // --- The tents of the group
+
+    /** Adds one of the group's tents or changes it, at all camps where it stands. [assetId] says which one on the open plan it is. */
+    fun saveTent(
+        tent: OwnTent,
+        assetId: String? = null,
+    ) {
+        val clean = tent.copy(name = tent.name.trim().take(MAX_NAME))
+        val typeName = typeName(clean.presetId)
+        val before =
+            session.state.value.ownTents
+                .firstOrNull { it.id == clean.id }
+        changeTents { if (any { it.id == clean.id }) map { if (it.id == clean.id) clean else it } else this + clean }
+        inAllCamps {
+            copy(
+                assets =
+                    assets.map {
+                        val isIt = it.own?.id == clean.id || (it.id == assetId && it.own == null && it.presetId == clean.presetId)
+                        when {
+                            it.id == assetId && isIt -> it.copy(own = clean, label = clean.name.ifBlank { typeName })
+                            isIt -> OwnTents.linked(it, clean, typeName)
+                            else -> it
+                        }
+                    },
+            )
+        }
+        // A new owner who has no tent yet sleeps in this one; who was taken out of it stays out.
+        val joined = clean.owners.filterNot { before?.belongsTo(it.id) == true }
+        session.mutateProject { joined.fold(this) { camp, owner -> OwnTents.settle(camp, owner.id) } }
+    }
+
+    fun newTent(presetId: String) = OwnTent(id = newId("own-"), presetId = presetId)
+
+    /** The tents on the plans stay, as any tent of their type. */
+    fun removeTent(id: String) {
+        changeTents { filterNot { it.id == id } }
+        inAllCamps { copy(assets = assets.map { if (it.own?.id == id) it.copy(own = null) else it }) }
+    }
+
+    /** What was changed on the plan about one of the group's tents, kept for the next camp. */
+    fun keepLooks(assetId: String) {
+        val asset =
+            session.state.value.project.assets
+                .firstOrNull { it.id == assetId } ?: return
+        val own = asset.own ?: return
+        val label = asset.label.trim()
+        val name = if (hasDefaultLabel(asset) || label == typeName(asset.presetId)) "" else label
+        val now = own.copy(name = name.take(MAX_NAME), color = asset.color, stripes = asset.stripes, sleeps = asset.sleeps)
+        if (now != own &&
+            session.state.value.ownTents
+                .any { it.id == own.id }
+        ) {
+            saveTent(now)
+        }
+    }
+
+    /** Puts a tent of the group on the open plan where there is room; returns its id there. [withOwners] brings them along. */
+    fun putUp(
+        tentId: String,
+        withOwners: Boolean = false,
+    ): String? {
+        val tent =
+            session.state.value.ownTents
+                .firstOrNull { it.id == tentId } ?: return null
+        session.mutateProject {
+            val placed = pitched(tent)
+            if (withOwners) {
+                tent.owners.fold(placed) { camp, owner -> camp.joinedBy(owner) }
+            } else {
+                tent.owners.fold(placed) { camp, owner -> OwnTents.settle(camp, owner.id) }
+            }
+        }
+        val id = OwnTents.standing(session.state.value.project, tentId)?.id
+        if (id != null) session.state.update { it.copy(selectedAssetIds = setOf(id), selectedZoneId = null, selectedRopeIndex = null) }
+        return id
+    }
+
+    /** Puts up all tents whose owners come and which are not on the plan yet. */
+    fun putUpMissing() =
+        session.mutateProject {
+            OwnTents.missing(this, session.state.value.ownTents).fold(this) { camp, tent ->
+                tent.owners.fold(camp.pitched(tent)) { settled, owner -> OwnTents.settle(settled, owner.id) }
+            }
+        }
+
+    private fun typeName(presetId: String) =
+        session.state.value.presets
+            .firstOrNull { it.id == presetId }
+            ?.name
+            .orEmpty()
+
+    private fun PlannerProject.pitched(tent: OwnTent): PlannerProject {
+        if (OwnTents.standing(this, tent.id) != null) return this
+        val presets = session.state.value.presets
+        val preset = presets.firstOrNull { it.id == tent.presetId } ?: return this
+        val asset =
+            PlacedAsset(
+                id = newId(),
+                presetId = preset.id,
+                label = tent.name.ifBlank { preset.name },
+                position = Vec2(0f, 0f),
+                safetyMarginMeters = preset.defaultSafetyMarginMeters,
+                heightRange = preset.defaultHeightRange,
+                ropes = PlannerDomainOps.defaultRopes(preset),
+                color = tent.color,
+                stripes = tent.stripes,
+                sleeps = tent.sleeps,
+                own = tent,
+            )
+        return copy(assets = assets + asset.copy(position = FreeSpot.find(this, asset, presets)))
+    }
+
+    /** [change] may bring [personId] along who was not coming before; then their tents come too. */
+    private fun PlannerProject.arriving(
+        personId: String,
+        change: PlannerProject.() -> PlannerProject,
+    ): PlannerProject {
+        fun PlannerProject.isThere() = campers.any { it.id == personId && it.comes }
+        val changed = change()
+        if (isThere() || !changed.isThere()) return changed
+        val tents =
+            session.state.value.ownTents
+                .filter { it.belongsTo(personId) }
+        return OwnTents.settle(tents.fold(changed) { camp, tent -> camp.pitched(tent) }, personId)
+    }
+
+    private fun PlannerProject.joinedBy(person: CrewMember) = arriving(person.id) { listing(person).withNights(person.id, null) }
+
+    /** With [person] on the list, not coming yet. */
+    private fun PlannerProject.listing(person: CrewMember) =
+        if (campers.any { it.id == person.id }) {
+            this
+        } else {
+            copy(campers = campers + CampPeople.atHome(person).copy(guest = crew.none { it.id == person.id }))
+        }
 
     private fun inAllCamps(change: PlannerProject.() -> PlannerProject) {
         // Not an undo step of its own: undo must not bring back an old name in one camp only.
@@ -243,6 +434,15 @@ class Campers internal constructor(
         storage.changeSettings { copy(crew = changed) }
     }
 
+    private fun changeTents(change: List<OwnTent>.() -> List<OwnTent>) {
+        val changed =
+            session.state.value.ownTents
+                .change()
+        if (changed == session.state.value.ownTents) return
+        session.state.update { it.copy(ownTents = changed) }
+        storage.changeSettings { copy(tents = changed) }
+    }
+
     /** Changes a person of this camp; somebody of the group who was not on its list yet comes onto it. */
     private fun PlannerProject.edit(
         personId: String,
@@ -250,7 +450,7 @@ class Campers internal constructor(
     ): PlannerProject {
         if (campers.any { it.id == personId }) return copy(campers = campers.map { if (it.id == personId) it.change() else it })
         val member = crew.firstOrNull { it.id == personId } ?: return this
-        return copy(campers = campers + Camper(member.id, member.name, nights = emptySet()).change())
+        return copy(campers = campers + CampPeople.atHome(member).change())
     }
 
     private fun PlannerProject.withNights(

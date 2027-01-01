@@ -6,6 +6,7 @@ import de.voculupo.historicalcamplayout.CampSetup
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.Notice
+import de.voculupo.historicalcamplayout.OwnTent
 import de.voculupo.historicalcamplayout.PendingImport
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -13,6 +14,7 @@ import de.voculupo.historicalcamplayout.ProjectStorage
 import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import de.voculupo.historicalcamplayout.fileName
+import de.voculupo.historicalcamplayout.namesPeople
 import de.voculupo.historicalcamplayout.readCampFile
 import de.voculupo.historicalcamplayout.toJson
 import de.voculupo.historicalcamplayout.withoutPeople
@@ -211,14 +213,23 @@ class CampLibrary internal constructor(
     val canShare: Boolean get() = storage.canShare
 
     /** Every camp and template and the user's tent types, in one file for another device. */
-    fun exportSetup() = storage.exportProjectFile(SETUP_FILE, setupFile(), ::exportFailed)
+    fun exportSetup(withNames: Boolean = true) = storage.exportProjectFile(SETUP_FILE, setupFile(withNames), ::exportFailed)
 
-    fun shareSetup() = storage.shareProjectFile(SETUP_FILE, setupFile(), ::exportFailed)
+    fun shareSetup(withNames: Boolean = true) = storage.shareProjectFile(SETUP_FILE, setupFile(withNames), ::exportFailed)
 
-    private fun setupFile(): String {
+    /** False when there are no names in it that could be kept back. */
+    val setupNamesPeople: Boolean get() =
+        uiState.value.let { it.crew.isNotEmpty() || it.ownTents.isNotEmpty() || (it.camps + it.project).any { camp -> camp.namesPeople } }
+
+    private fun setupFile(withNames: Boolean): String {
         saveOpen()
         val state = uiState.value
-        return CampSetup(state.camps, state.presets.filter { it.userModified }, state.crew).toJson()
+        val types = state.presets.filter { it.userModified }
+        return if (withNames) {
+            CampSetup(state.camps, types, state.crew, state.ownTents).toJson()
+        } else {
+            CampSetup(state.camps.map { it.withoutPeople() }, types).toJson()
+        }
     }
 
     private fun exportFailed() = uiState.tell(Notice.EXPORT_FAILED)
@@ -260,7 +271,7 @@ class CampLibrary internal constructor(
             uiState.update { it.copy(presets = result.presets.sortedBy { type -> type.name }) }
             saveInventory()
         }
-        takeCrew(file.crew)
+        takeCrew(file.crew, file.tents)
         // The open plan first, or saving it would undo its replacement.
         result.camps.firstOrNull { it.id == before.project.id }?.let { if (newTypes || it != before.project) show(it) }
         // A camp that was deleted here may come back from a file.
@@ -276,13 +287,17 @@ class CampLibrary internal constructor(
         if (result.missesTypes) uiState.tell(Notice.IMPORT_MISSING_TYPES)
     }
 
-    /** Adds who is not in the group here yet. */
-    private fun takeCrew(members: List<CrewMember>) {
-        val here = uiState.value.crew
-        val added = members.filter { member -> here.none { it.id == member.id } }
-        if (added.isEmpty()) return
-        uiState.update { it.copy(crew = here + added) }
-        storage.changeSettings { copy(crew = here + added) }
+    /** Adds the people and tents the group here does not have yet. */
+    private fun takeCrew(
+        members: List<CrewMember>,
+        tents: List<OwnTent>,
+    ) {
+        val state = uiState.value
+        val crew = state.crew + members.filter { member -> state.crew.none { it.id == member.id } }
+        val own = state.ownTents + tents.filter { tent -> state.ownTents.none { it.id == tent.id } }
+        if (crew == state.crew && own == state.ownTents) return
+        uiState.update { it.copy(crew = crew, ownTents = own) }
+        storage.changeSettings { copy(crew = crew, tents = own) }
     }
 
     private companion object {

@@ -9,10 +9,22 @@ that part its version number.
 ### Deutsch
 
 - Heißt ein Zelt nach seinen Leuten, siehst du trotzdem, was es ist: Unter „Julians Zelt“ steht zum Beispiel „Sachsenzelt 2×4 mit Vordach“, auf dem Plan, sobald dort Platz ist.
+- Die Leute stehen jetzt nach Zelten sortiert, auch bei 20 Leuten übersichtlich. Tippe jemanden an und dann ein Zelt, schon ist die Person umgezogen. Wer noch fehlt, kommt über „Leute dazuholen“ mit, ganze Familien mit einem Tipp.
+- Neu: eure Zelte. Trag ein, wem welches Zelt gehört, auch mehreren zusammen. Kommt jemand mit, ist das eigene Zelt gleich eingeplant. Stellst du zuerst das Zelt auf, fragt die App nach den Eigentümern.
+- Zelte verleihen: Kommen die Eigentümer nicht mit, kann das Zelt trotzdem dabei sein. Es behält seinen Namen, und andere schlafen darin.
+- Kinder und Erwachsene werden getrennt gezählt, auch in der Bewerbung.
+- Wen du neu in die Gruppe aufnimmst, kannst du gleich bei allen geplanten Lagern eintragen. Bevor jemand aus der Gruppe fällt, fragt die App nach.
+- „Alles teilen“ und „Alles exportieren“ fragen jetzt, ob die Namen mit in die Datei sollen.
 
 ### English
 
 - A tent called after its people still says what it is: under "Julian's tent" it says, for example, "Saxon tent 2×4 with porch", on the plan as soon as there is room.
+- People are now listed by tent, clear even with 20 of them. Tap a person, then a tent, and they have moved. Whoever is missing joins through "Bring people in", whole families with one tap.
+- New: your tents. Say whose each tent is, also several people's together. When somebody comes, their own tent is planned right away. If you pitch the tent first, the app asks about its owners.
+- Lending tents: if its owners are not coming, a tent can still be there. It keeps its name, and others sleep in it.
+- Children and adults are counted separately, in the application too.
+- Somebody new in the group can be put on the lists of all planned camps at once. Before somebody leaves the group, the app asks.
+- "Share all" and "Export all" now ask whether the names should go into the file.
 
 ## 1.0.10
 

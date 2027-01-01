@@ -91,7 +91,7 @@ internal fun YearTable(
                 .filter { it.id !in members && (it.comes || it.id in seen) }
                 .distinctBy { it.id }
                 .sortedBy { it.name.lowercase() }
-                .map { CrewMember(it.id, it.name) }
+                .map { CrewMember(it.id, it.name, it.child) }
         }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

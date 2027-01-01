@@ -131,6 +131,8 @@ data class PlacedAsset(
     val stripes: ClothColor? = null,
     /** How many can sleep in it; null takes what its size allows, see [CampPeople.placesIn]. */
     val sleeps: Int? = null,
+    /** Which of the group's tents this is, as it was last known; see [OwnTents]. Null for any tent of the type. */
+    val own: OwnTent? = null,
 )
 
 /** Cloth of a tent or sail. Saved by name. */
@@ -314,6 +316,7 @@ data class PlannerProject(
 data class CrewMember(
     val id: String,
     val name: String,
+    val child: Boolean = false,
 )
 
 /** Somebody at one camp; the [id] is the same at all camps the person is at. */
@@ -330,6 +333,7 @@ data class Camper(
     val moves: Map<Int, String?> = emptyMap(),
     /** Goes up with each tent given out: a tent is named after whoever got it first. */
     val tentSince: Int = 0,
+    val child: Boolean = false,
 ) {
     fun tentOn(night: Int): String? = if (night in moves) moves[night] else tentId
 
@@ -420,6 +424,8 @@ data class PlannerUiState(
     val contact: Contact = Contact(),
     /** The group that comes to every camp; see [AppSettings]. */
     val crew: List<CrewMember> = emptyList(),
+    /** The tents the group has; see [AppSettings]. */
+    val ownTents: List<OwnTent> = emptyList(),
     /** The plan shows who sleeps where. */
     val nightView: NightView? = null,
     val canUndo: Boolean = false,

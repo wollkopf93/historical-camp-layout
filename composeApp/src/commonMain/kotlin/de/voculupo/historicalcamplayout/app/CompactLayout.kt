@@ -326,6 +326,10 @@ internal fun CompactLayout(
                         tentsOpen = false
                     },
                     onPresetDragCancel = presetDrag::cancel,
+                    onOwnTent = {
+                        tentsOpen = false
+                        actions.onOwnTent(it)
+                    },
                 )
             }
         }
@@ -432,17 +436,13 @@ internal fun CompactLayout(
                         fillWidth = true,
                     )
                 } else if (shown == CompactSheet.People) {
-                    PeoplePane(
+                    PeopleSheetContent(
                         state,
-                        viewModel.campers,
+                        viewModel,
                         personId,
                         onPerson = { personId = it },
-                        onEditCrew = actions.onEditCrew,
-                        onShowOnPlan = { night ->
-                            sheet = null
-                            viewModel.setSelection(emptySet())
-                            viewModel.campers.showNights(NightView(night))
-                        },
+                        actions.onEditCrew,
+                        onSheet = { sheet = it },
                     )
                 } else {
                     MoreSheetContent(
@@ -696,4 +696,32 @@ private fun MoreSheetContent(
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
     }
+}
+
+/** The people in their sheet; a tent or the plan can take its place. */
+@Composable
+private fun PeopleSheetContent(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    personId: String?,
+    onPerson: (String?) -> Unit,
+    onEditCrew: () -> Unit,
+    onSheet: (CompactSheet?) -> Unit,
+) {
+    PeoplePane(
+        state,
+        viewModel.campers,
+        personId,
+        onPerson,
+        onEditCrew,
+        onOpenTent = {
+            viewModel.setSelection(setOf(it))
+            onSheet(CompactSheet.Properties)
+        },
+        onShowOnPlan = {
+            onSheet(null)
+            viewModel.setSelection(emptySet())
+            viewModel.campers.showNights(NightView())
+        },
+    )
 }
