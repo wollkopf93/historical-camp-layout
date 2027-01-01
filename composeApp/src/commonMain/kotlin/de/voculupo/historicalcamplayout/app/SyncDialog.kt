@@ -105,6 +105,7 @@ internal fun SyncDialog(
                 TextButton(onClick = viewModel::cancel) { Text(stringResource(Res.string.cancel)) }
             }
         }
+        if (!state.accountKnown) return@SheetDialog Hint(Res.string.sync_connecting)
         val account = state.account
         if (account == null) {
             Text(stringResource(Res.string.sync_intro), style = MaterialTheme.typography.bodyMedium)
@@ -281,7 +282,7 @@ internal fun OpenedInvitationDialog(
 ) {
     val code by viewModel.opened.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    if (code == null) return
+    if (code == null || !state.accountKnown) return
     AlertDialog(
         onDismissRequest = viewModel::dismissOpened,
         title = { Text(stringResource(Res.string.sync_join_title)) },

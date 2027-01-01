@@ -589,7 +589,10 @@ class CampSyncTest {
         test { anna, ben ->
             anna.sync.unshare("c")
             settle()
+            ben.session.camps.open(ben.open.id)
+            assertFalse(ben.session.state.value.showCamps)
             ben.sync.endDeleted(ben.open.id, keep = false)
+            assertTrue(ben.session.state.value.showCamps)
             anna.sync.shareWithNew("c", "Bogenschützen")
             settle()
             val team =

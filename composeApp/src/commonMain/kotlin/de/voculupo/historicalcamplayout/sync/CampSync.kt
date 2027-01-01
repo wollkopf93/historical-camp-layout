@@ -40,6 +40,8 @@ import kotlin.time.Clock
 /** What the overview and the groups dialog show about syncing. */
 data class SyncState(
     val account: CloudAccount? = null,
+    /** False for a moment after the start, when nobody can tell yet whether the user is signed in. */
+    val accountKnown: Boolean = false,
     /** Null until the server has answered. */
     val groups: List<CloudGroup>? = null,
     /** The shared camps by the id they have here. */
@@ -109,7 +111,7 @@ internal class CampSync(
     suspend fun run() {
         publishRoles()
         combine(cloud.account, _state.map { it.syncOwn }, ::Pair).distinctUntilChanged().collectLatest { (account, _) ->
-            _state.update { it.copy(account = account, groups = null, deletedElsewhere = emptyMap()) }
+            _state.update { it.copy(account = account, accountKnown = true, groups = null, deletedElsewhere = emptyMap()) }
             if (account == null) return@collectLatest
             try {
                 coroutineScope {
@@ -429,7 +431,11 @@ internal class CampSync(
         if (keep) storage.changeSettings { copy(onlyHere = onlyHere + campId) }
         _state.value.shared[campId]?.let(::unlink)
         _state.update { it.copy(deletedElsewhere = it.deletedElsewhere - campId) }
-        if (!keep) session.camps.delete(campId)
+        if (keep) return
+        val wasOpen = planner.value.project.id == campId
+        session.camps.delete(campId)
+        // Rather than an empty plan that nobody asked for.
+        if (wasOpen) session.camps.showOverview()
     }
 
     /** A camp somebody else shared gets its own id here, so it can't collide with one the user has already. */

@@ -16,12 +16,14 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.CampCloud
 import de.voculupo.historicalcamplayout.sync.CloudAccount
 import de.voculupo.historicalcamplayout.sync.FakeCloud
 import de.voculupo.historicalcamplayout.sync.FakeServer
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.OpenedInvitation
 import de.voculupo.historicalcamplayout.sync.inviteLink
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +42,7 @@ class SyncUiTest {
     private fun app(
         width: Int,
         offered: Boolean = true,
+        cloud: CampCloud = this.cloud,
         block: suspend ComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(width = width, height = 900) {
         val planner = PlannerViewModel(storage)
@@ -138,6 +141,26 @@ class SyncUiTest {
                     .map { it.role },
             )
         }
+
+    /** The account arrives a moment after the start; until then the button could say the wrong thing. */
+    @Test
+    fun anOpenedLinkWaitsForTheAccount() {
+        val accounts = MutableSharedFlow<CloudAccount?>(replay = 1)
+        val slow =
+            object : CampCloud by cloud {
+                override val account = accounts
+            }
+        app(width = 400, cloud = slow) {
+            OpenedInvitation.open("https://example.org/join.html#ABC")
+            waitForIdle()
+            onNodeWithText("Du bist in eine Gruppe eingeladen").assertDoesNotExist()
+            accounts.emit(CloudAccount("anna", "Anna"))
+            waitForText("Du bist in eine Gruppe eingeladen")
+            onNodeWithText("Beitreten").assertExists()
+            onNodeWithText("Anmelden und beitreten").assertDoesNotExist()
+            OpenedInvitation.done()
+        }
+    }
 
     @Test
     fun whereSyncIsNotOfferedNothingShows() =
