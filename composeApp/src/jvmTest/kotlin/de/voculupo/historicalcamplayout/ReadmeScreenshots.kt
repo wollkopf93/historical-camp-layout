@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.app.CampsScreen
 import de.voculupo.historicalcamplayout.app.CompactLayout
@@ -34,6 +35,7 @@ import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.camps_calendar
+import lagerplaner.composeapp.generated.resources.people
 import org.jetbrains.compose.resources.getString
 import org.junit.Assume.assumeTrue
 import java.io.File
@@ -161,6 +163,55 @@ class ReadmeScreenshots {
     @Test
     fun androidAutoSetup() = shootPhone("android-auto-setup", autoSetup = true)
 
+    /** The whole app, signed in to a group. */
+    private fun shootApp(
+        name: String,
+        camps: List<PlannerProject>,
+        action: DesktopComposeUiTest.(PlannerViewModel, settle: () -> Unit) -> Unit,
+    ) {
+        assumeTrue("SCREENSHOT_DIR not set", outDir != null)
+        outDir!!.mkdirs()
+        val systemLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            runDesktopComposeUiTest(width = 1080, height = 2404) {
+                val vm = PlannerViewModel(InMemoryStorage().apply { this.camps.putAll(camps.associateBy { it.id }) })
+                vm.setDarkTheme(true)
+                val cloud = sampleGroup(GROUP, HOUSEHOLDS)
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(PHONE_DENSITY)) {
+                        App(viewModel = vm, sync = { viewModel { it.syncWith(cloud) } }, today = LocalDate(2027, 4, 22), isAndroid = true)
+                    }
+                }
+                val settle = {
+                    waitForIdle()
+                    mainClock.advanceTimeBy(1000)
+                    waitForIdle()
+                }
+                settle()
+                action(vm, settle)
+                settle()
+                save(name)
+            }
+        } finally {
+            Locale.setDefault(systemLocale)
+        }
+    }
+
+    @Test
+    fun androidPeople() =
+        shootApp("android-people", listOf(sampleSeason().first().withHouseholds(HOUSEHOLDS))) { _, _ ->
+            onNodeWithText(runBlocking { getString(Res.string.people) }).performClick()
+        }
+
+    @Test
+    fun androidGroup() =
+        shootApp("android-group", sampleSeason()) { vm, settle ->
+            vm.camps.showOverview()
+            settle()
+            openSharedGroup(vm, GROUP, settle)
+        }
+
     /** The camp overview over a made-up season, seen from a fixed day so the countdown never changes. */
     private fun shootCamps(
         name: String,
@@ -241,6 +292,8 @@ class ReadmeScreenshots {
         // Pixels per meter that fit the whole sample parcel into the desktop canvas.
         const val ZOOM = 30f
         const val PHONE_ZOOM = 32f
+        const val GROUP = "Oak Grove Camp"
+        val HOUSEHOLDS = listOf("Julian,Mara,Finn*", "Rowan,Hazel", "Falk,Edith,Ida*", "Sven,Olive", "Greta", "Arne")
         const val PHONE_DENSITY = 2.625f
         const val PREVIEW_WAIT_MS = 3000L
 

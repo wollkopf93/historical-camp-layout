@@ -3,7 +3,8 @@
 Plan your reenactment or medieval market camp before you get there. Lay out Saxon tents, round tents,
 wedge tents and sun sails on a to-scale plot, see right away where guy ropes cross or an entry is blocked,
 or let the **auto setup** draft the whole camp for you. The **camp overview** keeps your whole season in one place,
-as a list and a calendar. Runs on **Android** and **desktop** (Windows, macOS, Linux).
+as a list and a calendar. Sign in if you like, to keep your camps the same on all your devices and **plan together with your
+group**. Runs on **Android** and **desktop** (Windows, macOS, Linux).
 
 🌐 **Website:** [wollkopf93.github.io/historical-camp-layout](https://wollkopf93.github.io/historical-camp-layout/) (English / Deutsch)
 · ⬇️ **Download:** [latest release](https://github.com/wollkopf93/historical-camp-layout/releases/latest)
@@ -25,7 +26,8 @@ as a list and a calendar. Runs on **Android** and **desktop** (Windows, macOS, L
 Every camp of the season, as a list and a calendar, with place, dates and notes. The next camp is counted down.
 
 Enter who comes along: your regular group and guests, for all nights or just one, each in a tent. The calendar shows who is at
-which camp, and on the desktop a table has the whole year. Names stay out of shared plans unless you include them.
+which camp, and on the desktop a table has the whole year. Names stay out of exported files unless you include them.
+Say whose each tent is, and it is planned as soon as one of its owners comes. Children and adults are counted separately.
 
 ![Desktop: overview of all camps as a list and a calendar](docs/screenshots/desktop-camps.png)
 
@@ -34,6 +36,22 @@ which camp, and on the desktop a table has the whole year. Names stay out of sha
 - For the application to a market: an A4 sheet as PDF with people, tents, fire pits, width and depth including guy ropes,
   your contact details and a sketch to scale. The sketch alone is there as PNG, the details as text to copy.
 - Export all camps, templates and your own tent types as one file, for example to Google Drive, and import it on another device. Importing adds what is missing, asks before replacing a camp that differs, and never deletes anything.
+
+### Devices and groups
+
+Optional: without signing in, the app works as it always did and your camps stay on your device.
+
+<p align="center">
+  <img src="docs/screenshots/android-group.png" width="270" alt="Android: a group with its members and shared camps">
+</p>
+
+- Sign in with Google on your phone and your computer, and your camps stay the same on both.
+- Make a group and invite others with a link. You choose which camps to share; everybody in the group sees only those.
+- Plan at the same time: what the others change shows up on your plan after a few seconds.
+- Leads decide who may plan and who only looks on, and can take people out of the group.
+- Without a connection you keep planning; the changes are sent later. Everybody keeps a copy on their own device.
+- Camps are stored with Google Firebase in Frankfurt. The [privacy policy](https://wollkopf93.github.io/historical-camp-layout/privacy.html) says what that means for you and how to delete
+  your account.
 
 ### Auto setup
 
@@ -75,7 +93,7 @@ and the lowest-priority tents are left out, and it tells you which ones.
 
 ### Sharing and more
 
-- Export the layout as PNG, or as a project file to open on another device. On Android, send either straight to another app.
+- Export the layout as PNG, or as a project file to open on another device without an account. On Android, send either straight to another app.
 - "About Lagerplaner" at the end of the camp overview: version, feedback, privacy and the licenses of everything the app uses.
 - A short intro on first start, a start card for an empty plan, and a legend for the red and orange marks.
 - English and German, light and dark theme, keyboard shortcuts on desktop.
@@ -140,6 +158,8 @@ On Windows use `.\gradlew.bat` instead of `./gradlew`.
 - [androidApp](./androidApp/src/main): the thin Android shell (`MainActivity`, manifest, icons). AGP 9 no longer
   allows the Android application plugin in a Kotlin Multiplatform module, so `composeApp` is a library and
   `androidApp` packages it.
+
+- [firebase](./firebase): what syncing needs on the server, and how to try it out locally.
 
 Tests: `./gradlew :composeApp:jvmTest`.
 

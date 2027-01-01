@@ -17,10 +17,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.canvas.LocalScenerySeed
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.startSiteShape
+import de.voculupo.historicalcamplayout.sync.CampCloud
+import de.voculupo.historicalcamplayout.sync.CloudAccount
+import de.voculupo.historicalcamplayout.sync.FakeCloud
+import de.voculupo.historicalcamplayout.sync.FakeServer
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
@@ -30,6 +35,7 @@ import lagerplaner.composeapp.generated.resources.application_pdf_share
 import lagerplaner.composeapp.generated.resources.auto_setup_short
 import lagerplaner.composeapp.generated.resources.more
 import lagerplaner.composeapp.generated.resources.next_with_tents
+import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.show_suggestions
 import lagerplaner.composeapp.generated.resources.suggestions
 import org.jetbrains.compose.resources.StringResource
@@ -65,6 +71,8 @@ class StoreScreenshots {
         /** Name and place of the other camps, by date. */
         val season: List<Pair<String, String>>,
         val summerPlace: String,
+        /** One household for each tent, children with a star. */
+        val people: List<String>,
     )
 
     private val german =
@@ -80,6 +88,7 @@ class StoreScreenshots {
                 "Herbstmarkt" to "Festwiese",
             ),
             "Wiese am Bach",
+            listOf("Julian,Mara,Finn*", "Runa,Hannes", "Falk,Edda,Ida*", "Svea,Ole", "Gerda", "Arne"),
         )
 
     private val english =
@@ -95,6 +104,7 @@ class StoreScreenshots {
                 "Autumn fair" to "Meadow",
             ),
             "By the brook",
+            listOf("Julian,Mara,Finn*", "Rowan,Hazel", "Falk,Edith,Ida*", "Sven,Olive", "Greta", "Arne"),
         )
 
     private fun plan(
@@ -116,6 +126,8 @@ class StoreScreenshots {
             }.uiState.value.project
             .copy(id = words.summerCamp, name = words.summerCamp, place = words.summerPlace, people = 14)
             .copy(startDate = LocalDate(2027, 7, 23), endDate = LocalDate(2027, 8, 1))
+
+    private fun planWithPeople(words: Words) = plan(words).withHouseholds(words.people)
 
     private fun season(words: Words): List<PlannerProject> {
         val plan = plan(words)
@@ -158,6 +170,7 @@ class StoreScreenshots {
     private fun shoot(
         name: String,
         camps: (Words) -> List<PlannerProject> = { listOf(plan(it)) },
+        cloud: (Words) -> CampCloud = { FakeCloud(FakeServer(), CloudAccount("me", "Me"), signedIn = false) },
         action: DesktopComposeUiTest.(PlannerViewModel) -> Unit = {},
     ) {
         assumeTrue("SCREENSHOT_DIR not set", outDir != null)
@@ -174,9 +187,10 @@ class StoreScreenshots {
             runDesktopComposeUiTest(width = 774, height = 1376, effectContext = NoAnimations) {
                 val vm = PlannerViewModel(storage)
                 vm.setDarkTheme(true)
+                val server = cloud(words)
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f), LocalScenerySeed provides "store") {
-                        App(viewModel = vm, today = LocalDate(2027, 4, 22), isAndroid = true)
+                        App(viewModel = vm, sync = { viewModel { it.syncWith(server) } }, today = LocalDate(2027, 4, 22), isAndroid = true)
                     }
                 }
                 settle()
@@ -214,6 +228,20 @@ class StoreScreenshots {
 
     @Test
     fun camps() = shoot("camps", ::season) { it.camps.showOverview() }
+
+    @Test
+    fun people() =
+        shoot("people", { listOf(planWithPeople(it)) }) {
+            press(onNodeWithText(text(Res.string.people)))
+        }
+
+    @Test
+    fun group() =
+        shoot("group", ::season, { sampleGroup(it.group, it.people) }) {
+            it.camps.showOverview()
+            settle()
+            openSharedGroup(it, (if (Locale.getDefault() == Locale.GERMANY) german else english).group) { settle() }
+        }
 
     @Test
     fun check() =

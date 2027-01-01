@@ -36,8 +36,18 @@ ALL YOUR CAMPS
 • The next camp is counted down
 • Start a new camp from an earlier plan, or keep typical setups as templates
 
+WHO COMES ALONG
+• Enter your regular group and guests, for all nights or just some, each in a tent
+• Say whose each tent is; when one of its owners comes, it is planned right away
+• The calendar shows who is at which camp
+
+PLAN TOGETHER
+• Sign in with Google if you like: your camps stay the same on your phone and computer
+• Invite others to a group with a link and plan together, also at the same time
+• You choose which camps to share and who may plan
+• Keep planning without a connection; syncing happens later
+
 SHARE IT
-• Sign in with Google if you like: keep camps the same on all your devices and plan together with your group
 • Export as PNG, or as a project file to open on another device
 • English and German, light and dark theme
 

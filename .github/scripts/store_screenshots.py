@@ -33,11 +33,19 @@ SLIDES = [
         "de": ("Sieh vorher,\nwo es eng wird", "Rot: Zelte stehen sich im Weg.\nOrange: Eingang oder Laufweg zu eng."),
         "en": ("See early where\nit gets tight", "Red: tents are in each other's way.\nOrange: entry or walkway too narrow."),
     }),
-    ("application", GOLD, {
+    ("people", GOLD, {
+        "de": ("Wer kommt mit,\nwer schläft wo?", "Leute, Gäste und Kinder auf Zelte\nverteilen, für jede Nacht"),
+        "en": ("Who comes along,\nand who sleeps where?", "Put people, guests and children\nin tents, night by night"),
+    }),
+    ("group", CREAM, {
+        "de": ("Plant zusammen\nin eurer Gruppe", "Per Link einladen und gemeinsam planen,\nauf Handy und Computer"),
+        "en": ("Plan together\nwith your group", "Invite with a link and plan together,\non phone and computer"),
+    }),
+    ("application", GREEN, {
         "de": ("Alles für die\nBewerbung beim Markt", "Bewerbungsblatt als PDF mit Zelten,\nPlatzbedarf, Kontakt und Skizze"),
         "en": ("All you need to\napply for a market", "Application sheet as PDF with tents,\nspace needed, contact and sketch"),
     }),
-    ("camps", CREAM, {
+    ("camps", GOLD, {
         "de": ("Alle Lager der\nSaison im Blick", "Als Liste und Kalender, mit Ort,\nDatum, Notizen und eigenem Plan"),
         "en": ("Your whole season\nat a glance", "As list and calendar, with place,\ndates, notes and a plan for each"),
     }),
