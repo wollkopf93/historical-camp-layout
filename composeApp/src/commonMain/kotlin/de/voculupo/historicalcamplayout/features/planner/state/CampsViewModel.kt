@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout.features.planner.state
 
 import androidx.lifecycle.ViewModel
 import de.voculupo.historicalcamplayout.CrewMember
+import de.voculupo.historicalcamplayout.OwnTent
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
@@ -14,6 +15,7 @@ data class CampsUiState(
     /** For the small pictures of the plans. */
     val presets: List<TentPreset> = emptyList(),
     val crew: List<CrewMember> = emptyList(),
+    val ownTents: List<OwnTent> = emptyList(),
 )
 
 /** The camp overview: the list, the calendar and what their menus do. */
@@ -55,9 +57,5 @@ class CampsViewModel(
 
     val canShare: Boolean get() = library.canShare
 
-    fun exportSetup() = library.exportSetup()
-
-    fun shareSetup() = library.shareSetup()
-
-    private fun PlannerUiState.toCampsState() = CampsUiState(camps, presets, crew)
+    private fun PlannerUiState.toCampsState() = CampsUiState(camps, presets, crew, ownTents)
 }

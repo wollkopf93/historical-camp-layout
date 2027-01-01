@@ -46,6 +46,70 @@ abstract class PeopleVisualRegression : VisualRegression() {
             planned("Erntefest", LocalDate(2027, 9, 10), LocalDate(2027, 9, 12)),
         ) { settings = AppSettings(crew = group) }
 
+    private val owners =
+        listOf(
+            "Julian,Mara,Finn*,Ida*",
+            "Edda,Tilo,Jonte*",
+            "Runa,Hannes",
+            "Falk",
+            "Svea,Ole,Mika*",
+            "Gerda",
+            "Bero,Wiebke",
+            "Arne",
+            "Sigrun",
+            "Knut",
+        )
+
+    /** Twenty people in ten tents, four of them children. */
+    protected fun bigCamp() =
+        saved(
+            planned("Hansetage", LocalDate(2027, 5, 27), LocalDate(2027, 5, 30), CampStatus.SETTLED).let { camp ->
+                val people =
+                    owners.map { names ->
+                        names.split(",").map {
+                            CrewMember(
+                                it.trim('*').lowercase(),
+                                it.trim('*'),
+                                child =
+                                    '*' in it,
+                            )
+                        }
+                    }
+                val types = listOf("saxon_4x6", "saxon_3x5", "round_5", "a_tent_3x4_frame")
+                val tents =
+                    people.mapIndexed { i, family ->
+                        val name = mapOf(0 to "Familie Weber", 4 to "Familie Lorenz")[i].orEmpty()
+                        OwnTent("own-$i", types[i % types.size], name, family)
+                    }
+                camp.copy(
+                    parcel = Parcel(40f, 40f),
+                    blockZones = emptyList(),
+                    assets =
+                        tents.mapIndexed { i, tent ->
+                            val at = Vec2(6f + i % 4 * 9f, 6f + i / 4 * 10f)
+                            PlacedAsset("t$i", tent.presetId, tent.name, at, own = tent)
+                        },
+                    campers =
+                        people
+                            .flatMapIndexed {
+                                i,
+                                family,
+                                ->
+                                family.map { Camper(it.id, it.name, tentId = "t$i", tentSince = 1, child = it.child) }
+                            }.map {
+                                if (it.name == "Hannes") it.copy(nights = setOf(1, 2)) else it
+                            } + Camper("jella", "Jella", guest = true, nights = setOf(2)),
+                )
+            },
+        ) {
+            val tents =
+                camps.values
+                    .single()
+                    .assets
+                    .mapNotNull { it.own }
+            settings = AppSettings(crew = tents.flatMap { it.owners }, tents = tents)
+        }
+
     protected fun DesktopComposeUiTest.openPeople() = press("Leute")
 
     protected fun PlannerViewModel.selectTent(name: String) =
@@ -61,6 +125,10 @@ abstract class PeopleVisualRegression : VisualRegression() {
 /** Phones: the list, a person, a tent and the plan of a night. */
 @OptIn(ExperimentalTestApi::class)
 class PeoplePhoneVisualRegressionTest : PeopleVisualRegression() {
+    /** What the tent is stays in view beside the name of its people. */
+    @Test
+    fun phoneTentSelected() = phone("tent-people-selected", withPeople()) { it.selectTent("Julian") }
+
     @Test
     fun phonePeople() = phone("people", withPeople()) { openPeople() }
 
@@ -68,17 +136,65 @@ class PeoplePhoneVisualRegressionTest : PeopleVisualRegression() {
     fun phonePeopleEmpty() = phone("people-empty") { openPeople() }
 
     @Test
+    fun phoneFetch() =
+        phone("people-fetch", withPeople()) {
+            openPeople()
+            press("Leute dazuholen")
+        }
+
+    @Test
     fun phoneNewGuest() =
         phone("people-new-guest", withPeople()) {
             openPeople()
-            press("Gast hinzufügen")
+            press("Leute dazuholen")
+            press("Jemand Neues")
+        }
+
+    @Test
+    fun phoneManyPeople() = phone("people-many", bigCamp()) { openPeople() }
+
+    /** The tents light up as places to move to. */
+    @Test
+    fun phoneMoving() =
+        phone("people-moving", bigCamp()) {
+            openPeople()
+            press("Runa & Hannes")
+            press("Hannes")
+        }
+
+    @Test
+    fun phoneLeaving() =
+        phone("people-leaving", bigCamp()) {
+            openPeople()
+            press("Gerdas Zelt")
+            press("Gerda")
+            press("Kommt nicht mit")
+        }
+
+    @Test
+    fun phoneOwnTent() =
+        phone("own-tent", bigCamp()) {
+            openPeople()
+            press("Familie Weber")
+            press("Zelt öffnen")
+        }
+
+    @Test
+    fun phoneOwnersOfATent() =
+        phone("own-tent-owners", bigCamp()) {
+            openPeople()
+            press("Familie Weber")
+            press("Zelt öffnen")
+            onNodeWithText("Gehört").performScrollTo().performClick()
         }
 
     @Test
     fun phonePerson() =
         phone("person", withPeople()) {
             openPeople()
+            press("Julians Zelt")
             press("Mara")
+            press("Mehr zur Person")
         }
 
     /** Another tent for the second night. */
@@ -86,7 +202,9 @@ class PeoplePhoneVisualRegressionTest : PeopleVisualRegression() {
     fun phonePersonPerNight() =
         phone("person-per-night", withPeople()) {
             openPeople()
+            press("Hannes’ Zelt")
             press("Runa")
+            press("Mehr zur Person")
         }
 
     @Test
@@ -147,19 +265,25 @@ class PeopleCalendarVisualRegressionTest : PeopleVisualRegression() {
 @OptIn(ExperimentalTestApi::class)
 class PeopleDesktopVisualRegressionTest : PeopleVisualRegression() {
     @Test
+    fun desktopNames() = desktop("people-names", withPeople()) { press("Namen") }
+
+    @Test
     fun desktopPeople() = desktop("people", withPeople()) { openPeople() }
 
     @Test
-    fun desktopNightPlan() =
-        desktop("night-plan", withPeople()) {
-            it.campers.showNights(NightView(1))
-            it.selectTent("Julian")
+    fun desktopManyPeople() = desktop("people-many", bigCamp()) { openPeople() }
+
+    /** The group's tents below its people. */
+    @Test
+    fun desktopOurTents() =
+        desktop("our-tents", bigCamp()) {
+            openPeople()
+            onNodeWithText("Gruppe bearbeiten").performScrollTo().performClick()
+            settle()
+            onNodeWithText("Neues Zelt").performScrollTo()
         }
 
+    /** The group's tents that are not pitched come first in the list of tents. */
     @Test
-    fun desktopCrew() =
-        desktop("crew", year()) {
-            press("Wer ist dabei")
-            press("Gruppe bearbeiten")
-        }
+    fun desktopTentList() = desktop("own-tent-list", bigCamp()) { it.campers.leave("gerda", takingTents = true) }
 }

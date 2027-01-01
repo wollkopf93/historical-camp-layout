@@ -27,6 +27,8 @@ data class AppSettings(
     val syncOwnCamps: Boolean = false,
     /** Camps whose copy the user kept here when another device deleted them; the own devices leave them out. */
     val onlyHere: Set<String> = emptySet(),
+    /** The tents the group has, and whose they are. */
+    val tents: List<OwnTent> = emptyList(),
 )
 
 /** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */
@@ -147,6 +149,7 @@ data class CampSetup(
     /** The user's own and edited tent types. */
     val customPresets: List<TentPreset> = emptyList(),
     val crew: List<CrewMember> = emptyList(),
+    val tents: List<OwnTent> = emptyList(),
     @Transient val isSetup: Boolean = true,
 )
 

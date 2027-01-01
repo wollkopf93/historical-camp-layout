@@ -127,7 +127,7 @@ internal object PlannerDomainOps {
         fun id(old: String) = renamed[old] ?: old
         val setup = project.autoSetup
         return project.copy(
-            assets = project.assets.map { it.copy(presetId = id(it.presetId)) },
+            assets = project.assets.map { it.copy(presetId = id(it.presetId), own = it.own?.copy(presetId = id(it.own.presetId))) },
             autoSetup = setup?.copy(tentPresetIds = setup.tentPresetIds.map(::id), sailPresetIds = setup.sailPresetIds.map(::id)),
             customPresets = emptyList(),
         ) to added
@@ -279,8 +279,9 @@ internal object PlannerDomainOps {
         val looks =
             replaced
                 .filter {
-                    it.id in inUse || it.sleeps != null || !hasDefaultLabel(it) || it.color != ClothColor.LINEN || it.stripes != null
-                }.sortedBy { it.id !in inUse }
+                    it.id in inUse || it.own != null || it.sleeps != null || !hasDefaultLabel(it) || it.color != ClothColor.LINEN ||
+                        it.stripes != null
+                }.sortedBy { it.id !in inUse && it.own == null }
                 .groupBy { it.presetId }
                 .mapValues { it.value.toMutableList() }
         return drafted.map { asset ->
@@ -291,6 +292,7 @@ internal object PlannerDomainOps {
                 color = old.color,
                 stripes = old.stripes,
                 sleeps = old.sleeps,
+                own = old.own,
             )
         }
     }

@@ -164,6 +164,8 @@ internal fun CampsScreen(
     onEditCrew: () -> Unit = {},
     sync: SyncViewModel? = null,
     onOpenSync: () -> Unit = {},
+    /** Exports or shares everything, after asking about the names in it. */
+    onHandover: (Handover) -> Unit = {},
 ) {
     val newCamp = { onEditCamp("") }
     var phoneTab by rememberSaveable { mutableIntStateOf(0) }
@@ -193,9 +195,13 @@ internal fun CampsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = viewModel::importFile) { Text(stringResource(Res.string.import_file)) }
-                                TextButton(onClick = viewModel::exportSetup) { Text(stringResource(Res.string.setup_export)) }
+                                TextButton(
+                                    onClick = { onHandover(Handover.EXPORT_SETUP) },
+                                ) { Text(stringResource(Res.string.setup_export)) }
                                 if (viewModel.canShare) {
-                                    TextButton(onClick = viewModel::shareSetup) { Text(stringResource(Res.string.setup_share)) }
+                                    TextButton(
+                                        onClick = { onHandover(Handover.SHARE_SETUP) },
+                                    ) { Text(stringResource(Res.string.setup_share)) }
                                 }
                                 if (sync != null) TextButton(onClick = onOpenSync) { Text(stringResource(Res.string.sync_title)) }
                                 Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
@@ -221,6 +227,7 @@ internal fun CampsScreen(
                             onOpenSync,
                             phoneTab,
                             onTab = { phoneTab = it },
+                            onHandover = onHandover,
                         )
                         // The people have a button of their own.
                         if (phoneTab != CREW_TAB) {
@@ -332,6 +339,7 @@ private fun PhoneCamps(
     onOpenSync: () -> Unit,
     tab: Int,
     onTab: (Int) -> Unit,
+    onHandover: (Handover) -> Unit,
 ) {
     // Keeps the chosen month and the unfolded past while the other tab is shown.
     val tabs = rememberSaveableStateHolder()
@@ -348,11 +356,11 @@ private fun PhoneCamps(
             IconButton(onClick = viewModel::importFile) {
                 Icon(painterResource(Res.drawable.ic_download), stringResource(Res.string.import_file))
             }
-            IconButton(onClick = viewModel::exportSetup) {
+            IconButton(onClick = { onHandover(Handover.EXPORT_SETUP) }) {
                 Icon(painterResource(Res.drawable.ic_upload), stringResource(Res.string.setup_export))
             }
             if (viewModel.canShare) {
-                IconButton(onClick = viewModel::shareSetup) {
+                IconButton(onClick = { onHandover(Handover.SHARE_SETUP) }) {
                     Icon(painterResource(Res.drawable.ic_share), stringResource(Res.string.setup_share))
                 }
             }
@@ -372,7 +380,7 @@ private fun PhoneCamps(
                     when (shown) {
                         0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onOpenSync)
                         1 -> CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
-                        else -> CrewPane(state.crew, state.camps, viewModel.campers, year = today.year)
+                        else -> CrewPane(state.crew, state.ownTents, state.presets, state.camps, viewModel.campers, today)
                     }
                 }
             }

@@ -25,7 +25,7 @@ internal typealias Part = Map<String, String>
 internal typealias CampParts = Map<String, Part>
 
 internal const val CAMP_PART = "camp"
-private const val TENT = "tent:"
+internal const val TENT = "tent:"
 private const val ZONE = "zone:"
 internal const val PERSON = "person:"
 private const val TYPE = "type:"

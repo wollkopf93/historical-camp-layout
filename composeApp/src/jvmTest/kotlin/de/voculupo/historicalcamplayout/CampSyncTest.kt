@@ -47,7 +47,9 @@ class CampSyncTest {
             CampSession(storage).apply {
                 val camps = storage.loadProjects()
                 val types = defaultPresets() + storage.types
-                state.update { it.copy(camps = camps, presets = types, project = camps.firstOrNull() ?: PlannerProject(id = "blank$user")) }
+                val tents = storage.loadSettings()?.tents.orEmpty()
+                val first = camps.firstOrNull() ?: PlannerProject(id = "blank$user")
+                state.update { it.copy(camps = camps, presets = types, ownTents = tents, project = first) }
                 resetHistory(state.value.project)
             }
         val sync = CampSync(session, storage, cloud) { scope.testScheduler.currentTime }
@@ -309,6 +311,7 @@ class CampSyncTest {
                     InMemoryStorage().also {
                         it.types = listOf(own.copy(name = "Carls"))
                         it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
+                        it.saveSettings(AppSettings(tents = listOf(OwnTent("o", own.id))))
                     },
                 ).start()
             carl.cloud.join(anna.cloud.invite(anna.group.id))
@@ -320,6 +323,12 @@ class CampSyncTest {
             assertEquals(
                 kept.id,
                 carl.open.assets
+                    .single()
+                    .presetId,
+            )
+            assertEquals(
+                kept.id,
+                carl.session.state.value.ownTents
                     .single()
                     .presetId,
             )
@@ -582,6 +591,23 @@ class CampSyncTest {
             val again = device("ben", ben.storage).start()
             assertEquals(listOf("Hilde"), again.open.campers.map { it.name })
             ben.edit { copy(campers = campers.take(1).map { it.copy(name = "Hilde") }) }
+        }
+
+    @Test
+    fun theTentsOnTheServerDoNotSayWhoseTheyAre() =
+        test { anna, ben ->
+            val weber = OwnTent("o", tent("t1").presetId, "Familie Weber", listOf(CrewMember("p", "Erika", child = true)))
+
+            fun Device.first() = open.assets.first { it.id == "t1" }
+            ben.edit { copy(assets = assets.map { if (it.id == "t1") it.copy(own = weber, label = weber.name) else it }) }
+            settle()
+            assertEquals(weber, anna.first().own)
+            assertEquals("Familie Weber", anna.first().label)
+            listOf("Weber", "Erika").forEach { assertFalse(it in server.data.value.toString()) }
+            anna.edit { copy(assets = assets.map { it.copy(own = null, label = "") }) }
+            settle()
+            assertNull(ben.first().own)
+            assertEquals("", ben.first().label)
         }
 
     @Test

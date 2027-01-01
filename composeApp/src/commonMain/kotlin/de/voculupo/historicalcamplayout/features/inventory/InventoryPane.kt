@@ -54,14 +54,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.GeometryEngine
+import de.voculupo.historicalcamplayout.OwnTent
+import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.TentShapeType
 import de.voculupo.historicalcamplayout.app.AnimatedValue
+import de.voculupo.historicalcamplayout.app.ownerText
 import de.voculupo.historicalcamplayout.features.planner.canvas.PRESET_TILE_GRASS
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawTentArt
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.isMarketTent
+import de.voculupo.historicalcamplayout.ownTentName
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_to_plan
@@ -82,6 +86,8 @@ import lagerplaner.composeapp.generated.resources.new_tent_type
 import lagerplaner.composeapp.generated.resources.no_preset_found
 import lagerplaner.composeapp.generated.resources.recently_used
 import lagerplaner.composeapp.generated.resources.search_preset
+import lagerplaner.composeapp.generated.resources.tent_ours
+import lagerplaner.composeapp.generated.resources.tent_stands
 import lagerplaner.composeapp.generated.resources.tip_desktop
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -132,6 +138,7 @@ internal fun InventoryPane(
     onPresetAdd: ((String) -> Unit)? = null,
     showHeader: Boolean = true,
     bottomPadding: Dp = 12.dp,
+    onOwnTent: (OwnTent) -> Unit = {},
 ) {
     val useLongPressDrag = remember { getPlatform().name.startsWith("Android") }
     var presetFilter by remember { mutableStateOf("") }
@@ -222,6 +229,9 @@ internal fun InventoryPane(
                     }
                 }
             }
+            if (state.ownTents.isNotEmpty() && category == PresetCategory.ALL) {
+                OwnTentRows(state, presetNames, presetFilter, onOwnTent)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AssistChip(
                     onClick = onNewPreset,
@@ -266,6 +276,68 @@ internal fun InventoryPane(
                 }
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** The tents the group still has at home; a tap pitches one. A search also finds those that stand already, to select them. */
+@Composable
+private fun OwnTentRows(
+    state: PlannerUiState,
+    presetNames: Map<String, String>,
+    query: String,
+    onPick: (OwnTent) -> Unit,
+) {
+    val rows = state.ownTents.map { Triple(it, ownTentName(it, presetNames), ownerText(it, presetNames)) }
+    val shown =
+        if (query.isBlank()) {
+            rows.filter { (tent, _, _) -> OwnTents.standing(state.project, tent.id) == null }
+        } else {
+            rows.filter { (_, name, owners) -> query.trim().lowercase() in "$name $owners".lowercase() }
+        }
+    if (shown.isEmpty()) return
+    Column {
+        Text(
+            stringResource(Res.string.tent_ours),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        shown.forEach { (tent, name, owners) ->
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) { onPick(tent) }
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        owners,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (OwnTents.standing(state.project, tent.id) != null) {
+                    Text(
+                        stringResource(Res.string.tent_stands),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                } else {
+                    Icon(
+                        painterResource(Res.drawable.ic_add),
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }

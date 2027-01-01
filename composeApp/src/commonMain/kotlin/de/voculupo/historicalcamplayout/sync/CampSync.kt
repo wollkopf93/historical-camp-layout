@@ -514,11 +514,14 @@ internal class CampSync(
     ) {
         val before = planner.value
         val others = (before.camps.filter { it.id != before.project.id } + before.project).filter { it.id != camp.id }
-        val taken = takeTypes(before.presets, camp.customPresets, shared, others) { newId("custom_") }
+        val taken = takeTypes(before.presets, camp.customPresets, shared, others, before.ownTents) { newId("custom_") }
         if (taken.presets.toSet() == before.presets.toSet()) return
         planner.update { it.copy(presets = taken.presets) }
         session.camps.saveInventory()
         if (taken.moved.isEmpty()) return
+        val tents = before.ownTents.map { it.withTypeIds(taken.moved) }
+        planner.update { it.copy(ownTents = tents) }
+        storage.changeSettings { copy(tents = tents) }
         others.forEach { other ->
             val moved = other.withTypeIds(taken.moved)
             if (moved == other) return@forEach

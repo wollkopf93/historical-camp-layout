@@ -48,6 +48,8 @@ import de.voculupo.historicalcamplayout.presetDisplayName
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.application
 import lagerplaner.composeapp.generated.resources.application_applied
+import lagerplaner.composeapp.generated.resources.application_children
+import lagerplaner.composeapp.generated.resources.application_children_one
 import lagerplaner.composeapp.generated.resources.application_contact
 import lagerplaner.composeapp.generated.resources.application_contact_email
 import lagerplaner.composeapp.generated.resources.application_contact_name
@@ -60,7 +62,7 @@ import lagerplaner.composeapp.generated.resources.application_fires_line
 import lagerplaner.composeapp.generated.resources.application_pdf
 import lagerplaner.composeapp.generated.resources.application_pdf_share
 import lagerplaner.composeapp.generated.resources.application_people
-import lagerplaner.composeapp.generated.resources.application_people_line
+import lagerplaner.composeapp.generated.resources.application_people_text
 import lagerplaner.composeapp.generated.resources.application_png
 import lagerplaner.composeapp.generated.resources.application_sails
 import lagerplaner.composeapp.generated.resources.application_sheet
@@ -116,17 +118,27 @@ internal fun ApplicationDialog(
     var email by rememberSaveable { mutableStateOf(savedContact.email) }
     var phone by rememberSaveable { mutableStateOf(savedContact.phone) }
     val people = peopleText.toIntOrNull()?.takeIf { it > 0 }
+    // A number of their own says nothing about the children.
+    val children = if (people == CampPeople.coming(project).size) CampPeople.children(project) else 0
+    val peopleWords =
+        people?.let {
+            when (children) {
+                0 -> it.toString()
+                1 -> stringResource(Res.string.application_children_one, it)
+                else -> stringResource(Res.string.application_children, it, children)
+            }
+        }
     val contact = Contact(name.trim(), email.trim(), phone.trim())
     val summary =
         listOfNotNull(
-            people?.let { stringResource(Res.string.application_people_line, it) },
+            peopleWords?.let { stringResource(Res.string.application_people_text, it) },
             stringResource(Res.string.application_summary, needs.tents, needs.sails, size),
             if (needs.fires > 0) stringResource(Res.string.application_fires_line, needs.fires) else null,
         ).joinToString("\n")
     val clipboard = LocalClipboardManager.current
     var copied by remember(summary) { mutableStateOf(false) }
     val fonts = sheetFonts()
-    val texts = sheetTexts(project, presets, needs, people, contact)
+    val texts = sheetTexts(project, presets, needs, peopleWords, contact)
     val fileName = "${stringResource(Res.string.application_sheet)} ${project.fileName()}.pdf"
 
     // Nobody typed a number of their own: it keeps following the list.
@@ -174,6 +186,7 @@ internal fun ApplicationDialog(
                 ime = ImeAction.Done,
             )
         }
+        if (children > 0) Hint(stringResource(Res.string.application_people_text, peopleWords.orEmpty()))
         Hint(stringResource(Res.string.application_contact_text))
         if (needs.unmeasured > 0) {
             Text(
@@ -240,7 +253,7 @@ private fun sheetTexts(
     project: PlannerProject,
     presets: List<TentPreset>,
     needs: CampNeeds,
-    people: Int?,
+    people: String?,
     contact: Contact,
 ): SheetTexts {
     val dates = if (project.startDate == null) "" else campDates(project)
@@ -257,7 +270,7 @@ private fun sheetTexts(
         subtitle = listOf(dates, project.place).filter { it.isNotBlank() }.joinToString("  ·  "),
         facts =
             listOfNotNull(
-                people?.let { stringResource(Res.string.application_people) to it.toString() },
+                people?.let { stringResource(Res.string.application_people) to it },
                 stringResource(Res.string.application_tents) to needs.tents.toString(),
                 stringResource(Res.string.application_sails) to needs.sails.toString(),
                 stringResource(Res.string.application_fires) to needs.fires.toString(),

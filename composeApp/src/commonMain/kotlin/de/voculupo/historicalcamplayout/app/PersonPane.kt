@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.Camper
+import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.Campers
@@ -57,9 +56,12 @@ import de.voculupo.historicalcamplayout.nightBetween
 import de.voculupo.historicalcamplayout.nightDate
 import de.voculupo.historicalcamplayout.nightsText
 import de.voculupo.historicalcamplayout.rememberAssetNames
+import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_short
 import lagerplaner.composeapp.generated.resources.cancel
+import lagerplaner.composeapp.generated.resources.crew_dismiss
+import lagerplaner.composeapp.generated.resources.crew_dismiss_hint
 import lagerplaner.composeapp.generated.resources.done
 import lagerplaner.composeapp.generated.resources.people_add
 import lagerplaner.composeapp.generated.resources.people_coming
@@ -67,6 +69,8 @@ import lagerplaner.composeapp.generated.resources.people_crew
 import lagerplaner.composeapp.generated.resources.people_guest
 import lagerplaner.composeapp.generated.resources.people_no_tent
 import lagerplaner.composeapp.generated.resources.people_not_coming
+import lagerplaner.composeapp.generated.resources.person_adult
+import lagerplaner.composeapp.generated.resources.person_child
 import lagerplaner.composeapp.generated.resources.person_crew_text
 import lagerplaner.composeapp.generated.resources.person_guest_text
 import lagerplaner.composeapp.generated.resources.person_name
@@ -85,9 +89,12 @@ internal fun PersonPane(
     camper: Camper,
     state: PlannerUiState,
     campers: Campers,
+    /** Instead of taking the last night away: a tent may have to stay at home too. */
+    onLeave: (personId: String) -> Unit,
     onDone: () -> Unit,
 ) {
     val camp = state.project
+    var dismissing by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -99,7 +106,8 @@ internal fun PersonPane(
                 Res.string.people_crew,
                 Res.string.people_guest,
                 secondSelected = camper.guest,
-                onChange = { campers.setGuest(camper.id, it) },
+                // Out of the group is out of it everywhere, so that is asked first.
+                onChange = { guest -> if (guest && !camper.guest) dismissing = true else campers.setGuest(camper.id, guest) },
                 modifier = Modifier.fillMaxWidth().padding(4.dp),
             )
         }
@@ -109,23 +117,27 @@ internal fun PersonPane(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            AgeToggle(camper.child, onChange = { campers.setChild(camper.id, it) }, modifier = Modifier.padding(4.dp))
+        }
         if (CampPeople.hasNights(camp)) {
             SmallHeading(stringResource(Res.string.person_nights), nightsText(camp, nights))
-            NightCards(camper, camp) { campers.toggleNight(camper.id, it) }
+            NightCards(camper, camp) { if (nights == listOf(it)) onLeave(camper.id) else campers.toggleNight(camper.id, it) }
         } else {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 PillToggle(
                     Res.string.people_coming,
                     Res.string.people_not_coming,
                     secondSelected = !camper.comes,
-                    onChange = { campers.setNights(camper.id, if (it) emptySet() else setOf(0)) },
+                    onChange = { if (it) onLeave(camper.id) else campers.setNights(camper.id, setOf(0)) },
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
                 )
             }
         }
         if (camper.comes) TentChoice(camper, nights, state, campers)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (camper.guest) {
+            // Whoever a tent hangs on is asked about when they stop coming.
+            if (camper.guest && OwnTents.leftBy(camp, camper.id).isEmpty()) {
                 TextButton(
                     onClick = {
                         onDone()
@@ -138,6 +150,32 @@ internal fun PersonPane(
             Button(onClick = onDone) { Text(stringResource(Res.string.done)) }
         }
     }
+    if (dismissing) {
+        DismissDialog(
+            camper.name,
+            onConfirm = {
+                dismissing = false
+                campers.dismiss(camper.id)
+            },
+            onDismiss = { dismissing = false },
+        )
+    }
+}
+
+/** Takes somebody out of the fixed group, which reaches every camp they are at. */
+@Composable
+internal fun DismissDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DangerDialog(
+        title = stringResource(Res.string.crew_dismiss),
+        text = stringResource(Res.string.crew_dismiss_hint, name),
+        confirm = stringResource(Res.string.crew_dismiss),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /** Renames while typing; the group and the other camps follow once the field or the page is left. */
@@ -207,6 +245,7 @@ private fun ColumnScope.TentChoice(
 ) {
     val camp = state.project
     val names = rememberAssetNames(camp, state.presets)
+    val types = rememberHiddenTypes(camp, state.presets)
     var wantsPerNight by rememberSaveable(camper.id) { mutableStateOf(false) }
     var picked by rememberSaveable(camper.id) { mutableStateOf<Int?>(null) }
     val tentsByNight = nights.associateWith { camper.tentOn(it)?.takeIf(names::containsKey) }
@@ -254,13 +293,14 @@ private fun ColumnScope.TentChoice(
                 val free = places - CampPeople.peak(if (chosen == asset.id) camp else others, asset.id, relevant)
                 TentRow(
                     "$number  ${names.getValue(asset.id)}",
+                    types[asset.id],
                     if (free > 0) stringResource(Res.string.tent_free, free, places) else stringResource(Res.string.tent_full),
                     full = free < 0 || (free == 0 && chosen != asset.id),
                     selected = chosen == asset.id,
                 ) { pick(asset.id) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            TentRow(stringResource(Res.string.people_no_tent), "", full = false, selected = chosen == null) { pick(null) }
+            TentRow(stringResource(Res.string.people_no_tent), null, "", full = false, selected = chosen == null) { pick(null) }
         }
     }
 }
@@ -310,6 +350,7 @@ private fun NightTab(
 @Composable
 private fun TentRow(
     name: String,
+    type: String?,
     free: String,
     full: Boolean,
     selected: Boolean,
@@ -328,30 +369,33 @@ private fun TentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RadioButton(selected, onClick = null)
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (type != null) {
+                Text(
+                    type,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Text(free, style = MaterialTheme.typography.bodySmall, color = if (full) colors.primary else colors.onSurfaceVariant)
     }
 }
 
-/** Name and kind of somebody new; guests of earlier camps are one tap away. */
+/** Name, kind and age of somebody new. */
 @Composable
 internal fun AddPersonDialog(
-    state: PlannerUiState,
     asGuest: Boolean,
-    onConfirm: (name: String, guest: Boolean) -> Unit,
+    onConfirm: (name: String, guest: Boolean, child: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var guest by rememberSaveable { mutableStateOf(asGuest) }
+    var child by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val here = CampPeople.coming(state.project).map { it.id }.toSet()
-    val known = CampPeople.guests(state.camps, state.crew).map { (camper, _) -> camper }.filter { it.id !in here }
     LaunchedEffect(Unit) { focus.requestFocus() }
     TextInputDialog(
         onDismissRequest = onDismiss,
@@ -364,9 +408,10 @@ internal fun AddPersonDialog(
                     singleLine = true,
                     label = { Text(stringResource(Res.string.person_name)) },
                     keyboardOptions = NameKeyboard,
-                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onConfirm(name, guest) }),
+                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onConfirm(name, guest, child) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
+                AgeToggle(child, onChange = { child = it })
                 PillToggle(
                     Res.string.people_crew,
                     Res.string.people_guest,
@@ -379,18 +424,24 @@ internal fun AddPersonDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (guest && known.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        known.take(MAX_KNOWN).forEach { SuggestionChip(onClick = { onConfirm(it.name, true) }, label = { Text(it.name) }) }
-                    }
-                }
             }
         },
         confirmButton = {
-            Button(enabled = name.isNotBlank(), onClick = { onConfirm(name, guest) }) { Text(stringResource(Res.string.add_short)) }
+            Button(enabled = name.isNotBlank(), onClick = { onConfirm(name, guest, child) }) { Text(stringResource(Res.string.add_short)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
-private const val MAX_KNOWN = 12
+@Composable
+internal fun AgeToggle(
+    child: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) = PillToggle(
+    Res.string.person_adult,
+    Res.string.person_child,
+    secondSelected = child,
+    onChange = onChange,
+    modifier = modifier.fillMaxWidth(),
+)

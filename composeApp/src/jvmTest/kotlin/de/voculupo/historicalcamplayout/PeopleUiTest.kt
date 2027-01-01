@@ -3,6 +3,8 @@ package de.voculupo.historicalcamplayout
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,11 +68,15 @@ class PeopleUiTest {
     fun aNewGuestHasAllNightsAndThenGetsTwoTents() =
         app(411, camp("a")) { vm ->
             press("Leute")
-            press("Gast hinzufügen")
+            press("Leute dazuholen")
+            press("Jemand Neues")
             onNode(hasSetTextAction()).performTextInput("Ole")
             press("Hinzufügen")
             assertNull(vm.people.getValue("Ole").nights)
             assertTrue(vm.people.getValue("Ole").guest)
+            press("Fertig")
+            press("Ole")
+            press("Mehr zur Person")
             onNodeWithText("1  Ritterzelt rund 4 m").performScrollTo().performClick()
             waitForIdle()
             onNodeWithText("Je Nacht").performScrollTo().performClick()
@@ -88,6 +94,7 @@ class PeopleUiTest {
         app(411, camp("a")) { vm ->
             press("Leute")
             press("Jule")
+            press("Mehr zur Person")
             onNode(hasSetTextAction()).performTextReplacement("Julia")
             onNodeWithText("Fertig").performScrollTo().performClick()
             waitForIdle()
@@ -103,9 +110,67 @@ class PeopleUiTest {
     fun aNightIsTickedOnTheList() =
         app(411, camp("a")) { vm ->
             press("Leute")
-            onNodeWithContentDescription("Mara, Nacht Sa").performClick()
+            press("Jule")
+            onNodeWithContentDescription("Jule, Nacht Sa").performClick()
             waitForIdle()
-            assertEquals(setOf(1), vm.people.getValue("Mara").nights)
+            assertEquals(setOf(0), vm.people.getValue("Jule").nights)
+        }
+
+    @Test
+    fun somebodyIsTappedAndThenTheirTent() =
+        app(411, camp("a")) { vm ->
+            press("Leute")
+            press("Leute dazuholen")
+            press("Mara")
+            press("Fertig")
+            press("Mara")
+            press("Sachsenzelt 3×5 mit Vordach")
+            assertEquals("t2", vm.people.getValue("Mara").tentId)
+            press("Maras Zelt")
+        }
+
+    @Test
+    fun theLastOwnerIsAskedAboutTheTent() {
+        storage.settings = storage.settings!!.copy(tents = listOf(OwnTent("o", "round_4", owners = listOf(CrewMember("m", "Mara")))))
+        app(411, camp("a")) { vm ->
+            press("Leute")
+            press("Leute dazuholen")
+            press("Mara")
+            press("Fertig")
+            assertEquals(3, vm.uiState.value.project.assets.size)
+            press("Mara")
+            press("Kommt nicht mit")
+            press("Bleibt zu Hause")
+            assertEquals(2, vm.uiState.value.project.assets.size)
+            assertFalse(vm.people.getValue("Mara").comes)
+        }
+    }
+
+    @Test
+    fun aTentWhoseOwnerIsNotComingAsksForThem() {
+        storage.settings = storage.settings!!.copy(tents = listOf(OwnTent("o", "round_4", owners = listOf(CrewMember("m", "Mara")))))
+        app(411, camp("a")) { vm ->
+            press("Zelte")
+            press("Maras Zelt")
+            press("Kommt mit")
+            val asset =
+                vm.uiState.value.project.assets
+                    .first { it.own?.id == "o" }
+            assertEquals(asset.id, vm.people.getValue("Mara").tentId)
+        }
+    }
+
+    @Test
+    fun outOfTheGroupIsAskedFirst() =
+        app(411, camp("a")) { vm ->
+            press("Leute")
+            press("Jule")
+            press("Mehr zur Person")
+            press("Gast")
+            assertEquals(2, vm.uiState.value.crew.size)
+            onAllNodesWithText("Aus der Gruppe nehmen").onLast().performClick()
+            waitForIdle()
+            assertEquals(1, vm.uiState.value.crew.size)
         }
 
     @Test
