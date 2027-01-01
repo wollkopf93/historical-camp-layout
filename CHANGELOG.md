@@ -8,6 +8,12 @@ that part its version number.
 
 ### Deutsch
 
+### English
+
+## 1.1.0
+
+### Deutsch
+
 - Neu: Geräte und Gruppen. Melde dich mit Google an, und deine Lager, Lagerleute und Zelte bleiben auf Handy und Computer gleich. Lade per Link andere in eine Gruppe ein und plant gemeinsam, auch gleichzeitig. Ohne Anmeldung bleibt alles wie bisher auf deinem Gerät.
 - Heißt ein Zelt nach seinen Leuten, siehst du trotzdem, was es ist: Unter „Julians Zelt“ steht zum Beispiel „Sachsenzelt 2×4 mit Vordach“, auf dem Plan, sobald dort Platz ist.
 - Die Leute stehen jetzt nach Zelten sortiert, auch bei 20 Leuten übersichtlich. Tippe jemanden an und dann ein Zelt, schon ist die Person umgezogen. Wer noch fehlt, kommt über „Leute dazuholen“ mit, ganze Familien mit einem Tipp.
