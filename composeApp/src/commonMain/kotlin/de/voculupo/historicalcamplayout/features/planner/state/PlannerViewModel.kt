@@ -24,7 +24,6 @@ import de.voculupo.historicalcamplayout.SpacingRules
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.defaultPresets
-import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.clampAssetsToParcel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.constrainAssetCenterToParcel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.defaultRopes
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
@@ -317,7 +316,7 @@ class PlannerViewModel(
         if (widthMeters <= 0.5f || heightMeters <= 0.5f || widthMeters > Parcel.MAX_METERS || heightMeters > Parcel.MAX_METERS) return
         val presets = presetsById
         val before = _uiState.value
-        mutateProject { clampAssetsToParcel(copy(parcel = parcel.resized(widthMeters, heightMeters)), presets) }
+        mutateProject { SiteShrink.resized(this, widthMeters, heightMeters, presets) }
         val after = _uiState.value
         val pushed = after.project.assets != before.project.assets
         if (pushed && after.warnings.count { it.isError } > before.warnings.count { it.isError }) {

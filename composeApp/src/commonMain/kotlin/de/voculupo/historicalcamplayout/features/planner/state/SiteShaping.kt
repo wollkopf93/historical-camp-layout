@@ -17,7 +17,7 @@ internal fun PlannerViewModel.shapeSiteLive(corners: List<Vec2>) =
 /** Ends a corner drag as one undo step. The plan may get a new top left corner, see [withSettledSite]. */
 internal fun PlannerViewModel.finishSiteShape() {
     val presetsById = uiState.value.presets.associateBy { it.id }
-    session.mutateProject(foldLiveEdits = true) { PlannerDomainOps.clampAssetsToParcel(withSettledSite(), presetsById) }
+    session.mutateProject(foldLiveEdits = true) { SiteShrink.settled(withSettledSite(), presetsById) }
 }
 
 internal fun PlannerViewModel.makeSiteRectangle() = session.mutateProject { copy(parcel = parcel.copy(corners = emptyList())) }
