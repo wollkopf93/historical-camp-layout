@@ -38,14 +38,15 @@ test tracks included.
 
 | Data type | Collected | Required or optional | Purpose | Why |
 |---|---|---|---|---|
-| Personal info: Name | yes | optional | app functionality, account management | name from the Google account |
+| Personal info: Name | yes | optional | app functionality, account management | name from the Google account; names of the people in a camp |
 | Personal info: Email address | yes | optional | account management | from the Google account |
 | Personal info: User IDs | yes | optional | app functionality, account management | Firebase account id |
 | App activity: Other user-generated content | yes | optional | app functionality | plans, places, dates, notes, group names |
 
 Nothing is processed only ephemerally. All of it is optional because the app works without signing in.
 
-- The names of the people in a camp needn't be listed as they are encrypted from device to device; the account names of the members must.
+- The names of the people in a camp count as collected although they are encrypted: the key is on the server too, so Google's
+  exception for end-to-end encryption doesn't apply. Don't call them end-to-end encrypted anywhere.
 - Firebase also sees the IP address and the system version when signing in. Firebase says it uses them for security and never links
   the version to a user; check its [list](https://firebase.google.com/docs/android/play-data-disclosure) again before sending the form.
 
