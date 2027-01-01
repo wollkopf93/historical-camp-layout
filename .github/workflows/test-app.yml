@@ -1,0 +1,50 @@
+# Builds "Lagerplaner Test" for macOS, with syncing switched on (see firebase/README.md). Nothing is published on a release.
+name: Test version
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/test-app.yml
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the DMG
+        env:
+          LAGERPLANER_TEST: "1"
+        run: |
+          ./gradlew :composeApp:packageDmg
+          mkdir installers
+          cp composeApp/build/compose/binaries/main/dmg/*.dmg "installers/Lagerplaner-Test-macos-${{ matrix.arch }}.dmg"
+      - name: Install and start the app
+        env:
+          APP_NAME: Lagerplaner Test
+        run: |
+          bash .github/scripts/check_macos_installer.sh installers/*.dmg ${{ matrix.arch }} check
+          # The camps of the installed app stay untouched.
+          ls -la "$HOME/Lagerplaner Test"
+          test ! -e "$HOME/Lagerplaner"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lagerplaner-test-macos-${{ matrix.arch }}
+          path: installers/*
+          if-no-files-found: error

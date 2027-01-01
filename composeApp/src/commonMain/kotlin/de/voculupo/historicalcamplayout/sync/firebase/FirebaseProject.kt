@@ -8,7 +8,8 @@ internal data class FirebaseProject(
     val desktopAppId: String,
     val webClientId: String,
     val desktopClientId: String,
-    val desktopClientSecret: String,
+    /** Null in the test version, which asks for it. */
+    val desktopClientSecret: String?,
 )
 
 /** Null until syncing is released. The app then offers no sync and never connects to Firebase. */

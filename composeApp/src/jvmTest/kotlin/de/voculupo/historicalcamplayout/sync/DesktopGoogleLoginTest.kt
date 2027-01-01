@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout.sync
 
 import com.sun.net.httpserver.HttpServer
 import de.voculupo.historicalcamplayout.sync.firebase.DesktopGoogleLogin
+import de.voculupo.historicalcamplayout.sync.firebase.clientSecretIn
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
 import java.net.URI
@@ -45,7 +46,7 @@ class DesktopGoogleLoginTest {
         runBlocking {
             DesktopGoogleLogin(
                 "client",
-                "secret",
+                { "secret" },
                 tokenService = "http://127.0.0.1:${google.address.port}/token",
                 goodbye = { "Fertig" },
                 openBrowser = { page ->
@@ -79,5 +80,13 @@ class DesktopGoogleLoginTest {
     @Test
     fun aRefusedCodeIsAProblem() {
         assertFailsWith<CloudException> { login { back, state -> visit("$back/?state=$state&code=old") } }
+    }
+
+    @Test
+    fun theTestVersionTakesTheSecretFromTheRightFileOnly() {
+        val file = """{"installed":{"client_id":"a","client_secret":"s","redirect_uris":["http://localhost"]}}"""
+        assertEquals("s", clientSecretIn(file, "a"))
+        assertFailsWith<IllegalArgumentException> { clientSecretIn(file, "b") }
+        assertFailsWith<NoSuchElementException> { clientSecretIn("{}", "a") }
     }
 }

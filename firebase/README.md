@@ -32,6 +32,13 @@ In this folder, start the emulator:
 Then start the desktop app with `LAGERPLANER_SYNC=emulator:Anna`. It signs in as Anna without Google. For a second device,
 start it again with another home folder (`-Duser.home=…`) and the same name, or another name for somebody else.
 
+## Test version
+
+`.github/workflows/test-app.yml` builds "Lagerplaner Test" for macOS. It uses the real Firebase project, keeps its camps in
+`Lagerplaner Test` in the user's home folder, and looks for no updates, so the installed app and its camps stay as they are.
+Signing in asks for the file `client_secret_….json` that Google offers when a desktop client is made. That file belongs
+neither in this repository nor in a build.
+
 ## Tests
 
 `CampSyncTest` runs with all other tests, on a server in memory. `FirebaseCloudTest` checks the real libraries and the rules

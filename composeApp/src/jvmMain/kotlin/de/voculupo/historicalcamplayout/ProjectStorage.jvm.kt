@@ -23,8 +23,11 @@ private const val HINTS_FILE = "historical_camp_hints.json"
 private const val SETTINGS_FILE = "historical_camp_settings.json"
 private const val PNG_FILE = "historical_camp_project_export.png"
 
+/** Built with LAGERPLANER_TEST=1: has its own camps next to the installed app, and syncs with the real server. */
+internal val isTestVersion get() = System.getProperty("lagerplaner.test") == "true"
+
 /** Where the camps are stored, and what [AppLock] guards. */
-internal val campFolder = File(System.getProperty("user.home"), "Lagerplaner")
+internal val campFolder = File(System.getProperty("user.home"), if (isTestVersion) "Lagerplaner Test" else "Lagerplaner")
 
 internal class JvmProjectStorage(
     private val baseDir: File = campFolder,

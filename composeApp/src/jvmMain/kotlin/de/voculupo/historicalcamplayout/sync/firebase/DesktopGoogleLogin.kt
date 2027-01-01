@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.minutes
 internal class DesktopGoogleLogin(
     private val clientId: String,
     /** Google wants it from desktop apps too, although it can't be secret in them; PKCE is what protects the user. */
-    private val clientSecret: String,
+    private val clientSecret: () -> String?,
     private val signInPage: String = "https://accounts.google.com/o/oauth2/v2/auth",
     private val tokenService: String = "https://oauth2.googleapis.com/token",
     /** Shown in the browser at the end. */
@@ -38,6 +38,16 @@ internal class DesktopGoogleLogin(
 ) : GoogleLogin {
     override suspend fun idToken(): String? =
         withContext(Dispatchers.IO) {
+            val secret =
+                try {
+                    clientSecret() ?: return@withContext null
+                } catch (e: IOException) {
+                    throw CloudException(CloudProblem.OTHER, e)
+                } catch (e: IllegalArgumentException) {
+                    throw CloudException(CloudProblem.OTHER, e)
+                } catch (e: NoSuchElementException) {
+                    throw CloudException(CloudProblem.OTHER, e)
+                }
             val verifier = randomText(48)
             val state = randomText(16)
             val answer = CompletableDeferred<String?>()
@@ -71,7 +81,7 @@ internal class DesktopGoogleLogin(
                 val exchange =
                     mapOf(
                         "client_id" to clientId,
-                        "client_secret" to clientSecret,
+                        "client_secret" to secret,
                         "grant_type" to "authorization_code",
                         "code" to code,
                         "redirect_uri" to back,

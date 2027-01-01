@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # Copies the app out of the .dmg, checks its processor type and signature, starts it and waits for its window.
 # Usage: check_macos_installer.sh <file.dmg> <arm64|x64> <output folder>
+# APP_NAME names an app other than Lagerplaner.
 set -euo pipefail
 
 dmg=$1
 arch=$2
 out=$3
+name=${APP_NAME:-Lagerplaner}
 mkdir -p "$out"
 
 mount=$(mktemp -d)
 hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
-cp -R "$mount/Lagerplaner.app" /Applications/
+cp -R "$mount/$name.app" /Applications/
 hdiutil detach "$mount"
 
-app=/Applications/Lagerplaner.app
-binary=$app/Contents/MacOS/Lagerplaner
+app=/Applications/$name.app
+binary=$app/Contents/MacOS/$name
 lipo -archs "$binary" | grep -qx "${arch/x64/x86_64}"
 
 # Apple silicon refuses to run code without at least an ad-hoc signature.
