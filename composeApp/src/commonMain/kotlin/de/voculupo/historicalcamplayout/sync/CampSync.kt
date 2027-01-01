@@ -9,6 +9,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
 import de.voculupo.historicalcamplayout.features.planner.state.changeSettings
 import de.voculupo.historicalcamplayout.features.planner.state.tell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -44,7 +46,7 @@ data class SyncState(
     val shared: Map<String, SyncedCamp> = emptyMap(),
     /** All camps are kept the same on the user's own devices. */
     val syncOwn: Boolean = false,
-    /** The names of the camps, by their id, that another device of the user deleted. They stay until the user has decided. */
+    /** The names of the camps, by their id, that somebody in the group or another device of the user took away. They stay until the user has decided. */
     val deletedElsewhere: Map<String, String> = emptyMap(),
 ) {
     /** The groups with others. */
@@ -168,6 +170,23 @@ internal class CampSync(
         move(campId, groupId, role)
     }
 
+    /** Shares the camp with a group that doesn't exist yet. */
+    suspend fun shareWithNew(
+        campId: String,
+        name: String,
+    ) {
+        val id = cloud.createGroup(name)
+        withTimeoutOrNull(SEND_MS) { state.first { state -> state.groups.orEmpty().any { it.id == id } } }
+            ?: throw CloudException(CloudProblem.OFFLINE)
+        share(campId, id)
+    }
+
+    /** Deletes the camp here and takes it away from the group, where everybody is asked whether to keep a copy. */
+    suspend fun deleteShared(campId: String) {
+        unshare(campId)
+        session.camps.delete(campId)
+    }
+
     /** Adds the camp to a group and takes it out of the one it was in. */
     private suspend fun move(
         campId: String,
@@ -230,7 +249,7 @@ internal class CampSync(
         }
     }
 
-    /** Takes the camp away from the group; everybody keeps a copy of their own. */
+    /** Takes the camp away from the group; the others are asked whether to keep a copy. */
     suspend fun unshare(campId: String) {
         val camp = _state.value.shared[campId] ?: return
         val remote = CloudCamp(camp.groupId, camp.cloudId)
@@ -243,6 +262,23 @@ internal class CampSync(
             throw e
         }
         unlink(camp)
+    }
+
+    /** Without [sendAll], which would find the camp deleted and end up here again. */
+    private suspend fun removeOwn(camp: SyncedCamp) {
+        val remote = CloudCamp(camp.groupId, camp.cloudId)
+        if (!leaving.add(remote)) return
+        try {
+            do {
+                val problem = (runCatchingCloud { cloud.removeCamp(remote) }.exceptionOrNull() as? CloudException)?.problem
+                if (problem == CloudProblem.OFFLINE) delay(RETRY_MS)
+            } while (problem == CloudProblem.OFFLINE)
+            unlink(camp)
+        } catch (e: CancellationException) {
+            // Signed out before it was done; the next start tries again.
+            leaving -= remote
+            throw e
+        }
     }
 
     /** The user's copies of the group's camps stay. */
@@ -346,11 +382,9 @@ internal class CampSync(
                 // The list may be from before this device added it.
                 remote in adding -> Unit
 
-                _state.value.groups
-                    .orEmpty()
-                    .any { it.id == groupId && it.personal } -> running?.launch { goneFromOwn(camp) }
+                remote in leaving || camp.rev == SyncedCamp.NEW -> unlink(camp)
 
-                else -> unlink(camp, tell = remote !in leaving && camp.rev != SyncedCamp.NEW)
+                else -> running?.launch { gone(camp) }
             }
         }
         camps.forEach { remote ->
@@ -374,8 +408,8 @@ internal class CampSync(
         }
     }
 
-    /** Deleted on another device, or on its way to a group: the group's list may come a little later. */
-    private suspend fun goneFromOwn(camp: SyncedCamp) {
+    /** Deleted elsewhere, or on its way to another group, whose list may come a little later. */
+    private suspend fun gone(camp: SyncedCamp) {
         delay(MOVE_MS)
         val still = _state.value.shared[camp.campId]?.takeIf { it.groupId == camp.groupId } ?: return
         if (lists[camp.groupId].orEmpty().any { it.id == camp.cloudId }) return
@@ -582,6 +616,8 @@ internal class CampSync(
             listed = remote.rev
             here.value = remote.here
             val camp = camp ?: return
+            // Nobody has changed it since this device shared it.
+            if (camp.rev == SyncedCamp.NEW && remote.rev == 0L) return link(camp.copy(rev = 0))
             if (isOpen || camp.rev == remote.rev) return
             fetches.trySend(Unit)
         }
@@ -748,13 +784,11 @@ internal class CampSync(
 
         /** The user deleted the camp here; that goes for their other devices, but not for other people. */
         private fun deleted(camp: SyncedCamp) {
-            if (camp.groupId ==
+            val own =
                 _state.value.groups
                     ?.firstOrNull { it.personal }
                     ?.id
-            ) {
-                running?.launch { runCatchingCloud { unshare(campId) } }
-            }
+            if (camp.groupId == own) running?.launch { removeOwn(camp) }
         }
 
         private suspend fun onPushed(event: Event.Pushed) {

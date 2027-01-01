@@ -90,6 +90,14 @@ class SyncViewModel internal constructor(
             _request.update { it.copy(invitation = groupId to inviteLink(code, cloud.isTest)) }
         }
 
+    fun endInvitations(groupId: String) =
+        ask {
+            cloud.endInvitations(groupId)
+            dismissInvitation()
+        }
+
+    fun dismissInvitation() = _request.update { it.copy(invitation = null) }
+
     fun setRole(
         group: CloudGroup,
         memberId: String,
@@ -109,6 +117,13 @@ class SyncViewModel internal constructor(
         campId: String,
         groupId: String,
     ) = ask { sync.share(campId, groupId) }
+
+    fun shareWithNew(
+        campId: String,
+        name: String,
+    ) = ask { sync.shareWithNew(campId, name.trim()) }
+
+    fun deleteShared(campId: String) = ask { sync.deleteShared(campId) }
 
     fun unshare(campId: String) = ask { sync.unshare(campId) }
 

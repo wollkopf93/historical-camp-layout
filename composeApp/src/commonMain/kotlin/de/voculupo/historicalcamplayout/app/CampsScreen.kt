@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -68,9 +68,9 @@ import de.voculupo.historicalcamplayout.features.planner.canvas.polygonPath
 import de.voculupo.historicalcamplayout.features.planner.canvas.sailOutlines
 import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
 import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
-import de.voculupo.historicalcamplayout.sync.CloudGroup
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import lagerplaner.composeapp.generated.resources.Res
@@ -96,7 +96,9 @@ import lagerplaner.composeapp.generated.resources.camps_calendar
 import lagerplaner.composeapp.generated.resources.camps_empty
 import lagerplaner.composeapp.generated.resources.camps_empty_title
 import lagerplaner.composeapp.generated.resources.camps_list
+import lagerplaner.composeapp.generated.resources.camps_own_devices
 import lagerplaner.composeapp.generated.resources.camps_past
+import lagerplaner.composeapp.generated.resources.camps_this_device
 import lagerplaner.composeapp.generated.resources.camps_title
 import lagerplaner.composeapp.generated.resources.camps_undated
 import lagerplaner.composeapp.generated.resources.copy_suffix
@@ -132,9 +134,11 @@ import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.setup_export
 import lagerplaner.composeapp.generated.resources.setup_share
+import lagerplaner.composeapp.generated.resources.sync_delete_text
 import lagerplaner.composeapp.generated.resources.sync_share
 import lagerplaner.composeapp.generated.resources.sync_title
 import lagerplaner.composeapp.generated.resources.sync_unshare
+import lagerplaner.composeapp.generated.resources.template
 import lagerplaner.composeapp.generated.resources.template_open
 import lagerplaner.composeapp.generated.resources.template_save
 import lagerplaner.composeapp.generated.resources.templates
@@ -198,7 +202,7 @@ internal fun CampsScreen(
                             }
                             Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                                 Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync)
+                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onOpenSync)
                                 }
                                 Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                                     YearOrMonths(state, viewModel, today, onEditCrew)
@@ -366,7 +370,7 @@ private fun PhoneCamps(
             AnimatedContent(tab, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
                 tabs.SaveableStateProvider(shown) {
                     when (shown) {
-                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync)
+                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onOpenSync)
                         1 -> CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
                         else -> CrewPane(state.crew, state.camps, viewModel.campers, year = today.year)
                     }
@@ -385,10 +389,21 @@ private fun CampList(
     onNewWithPlan: (id: String) -> Unit,
     onOpenInfo: () -> Unit,
     sync: SyncViewModel?,
+    onOpenSync: () -> Unit,
 ) {
     val syncState = sync?.state?.collectAsStateWithLifecycle()?.value
     var sharingId by rememberSaveable { mutableStateOf<String?>(null) }
     val overview = remember(state.camps, today) { CampSchedule.overview(state.camps, today) }
+    val teams =
+        remember(overview, syncState) {
+            val coming = overview.years.flatMap { it.second } + overview.undated
+            syncState
+                ?.teams
+                .orEmpty()
+                .map { team -> team to coming.filter { syncState?.teamOf(it.id)?.id == team.id } }
+                .filter { it.second.isNotEmpty() }
+        }
+    val inTeams = teams.flatMap { it.second }.map { it.id }.toSet()
     var showPast by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlannerProject?>(null) }
     var templateFromId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -409,49 +424,78 @@ private fun CampList(
                 }
             },
             onDelete = { deleting = camp },
-            team = syncState?.teamOf(camp.id),
-            onShare = if (syncState?.groupsFor(camp.id).isNullOrEmpty()) null else ({ sharingId = camp.id }),
-            onUnshare = if (syncState?.shared?.get(camp.id)?.role == GroupRole.LEAD) ({ sync.unshare(camp.id) }) else null,
+            canDelete = syncState?.teamOf(camp.id) == null || syncState.shared[camp.id]?.role == GroupRole.LEAD,
+            onShare =
+                when {
+                    syncState == null || syncState.teamOf(camp.id) != null -> null
+                    syncState.groups == null -> onOpenSync
+                    else -> ({ sharingId = camp.id })
+                },
+            onUnshare =
+                if (syncState?.teamOf(camp.id) != null &&
+                    syncState.shared[camp.id]?.role == GroupRole.LEAD
+                ) {
+                    ({ sync.unshare(camp.id) })
+                } else {
+                    null
+                },
         )
     }
-    val group: @Composable (List<PlannerProject>, Boolean) -> Unit = { camps, withYear ->
+    val group: @Composable (List<PlannerProject>, Boolean, Boolean) -> Unit = { camps, withYear, ofTeam ->
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
             AnimatedRows(camps, key = { it.id }) { i, camp ->
                 Column {
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     // A template is there to start camps from; its own plan is edited through the menu, not by accident.
                     val open = { if (camp.template && camp.assets.isNotEmpty()) onNewWithPlan(camp.id) else viewModel.open(camp.id) }
-                    CampRow(camp, state.presets, withYear, syncState?.teamOf(camp.id)?.name, onOpen = open, menu = { menu(camp) })
+                    val team = syncState?.teamOf(camp.id)?.name.takeIf { !ofTeam }
+                    val looksOn = ofTeam && syncState?.shared?.get(camp.id)?.role == GroupRole.VIEWER
+                    CampRow(camp, state.presets, withYear, team, looksOn, onOpen = open, menu = { menu(camp) })
                 }
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnimatedValue(overview.next) { NextCampCard(it, state.presets, today, onOpen = { viewModel.open(it.id) }, menu = { menu(it) }) }
-        AnimatedValue(overview.years.ifEmpty { null }) { years ->
+        AnimatedValue(overview.next) {
+            NextCampCard(it, state.presets, today, syncState?.teamOf(it.id)?.name, onOpen = { viewModel.open(it.id) }, menu = { menu(it) })
+        }
+        teams.forEach { (team, camps) ->
+            GroupHeading(team.name, camps.size)
+            group(camps, true, true)
+        }
+        val own = overview.years.map { (year, camps) -> year to camps.filter { it.id !in inTeams } }.filter { it.second.isNotEmpty() }
+        val undated = overview.undated.filter { it.id !in inTeams }
+        if (teams.isNotEmpty() && own.size + undated.size > 0) {
+            Text(
+                stringResource(if (syncState?.syncOwn == true) Res.string.camps_own_devices else Res.string.camps_this_device),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = 8.dp, top = 16.dp),
+            )
+        }
+        AnimatedValue(own.ifEmpty { null }) { years ->
             AnimatedRows(years, key = { (year, _) -> year }) { i, (year, camps) ->
                 Column(modifier = Modifier.padding(top = if (i > 0) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupHeading(year.toString(), camps.size)
-                    group(camps, false)
+                    group(camps, false, false)
                 }
             }
         }
-        AnimatedValue(overview.undated.ifEmpty { null }) { camps ->
+        AnimatedValue(undated.ifEmpty { null }) { camps ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupHeading(stringResource(Res.string.camps_undated), camps.size)
-                group(camps, false)
+                group(camps, false, false)
             }
         }
         AnimatedValue(overview.templates.ifEmpty { null }) { templates ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupHeading(stringResource(Res.string.templates), templates.size)
-                group(templates, false)
+                group(templates, false, false)
             }
         }
         AnimatedValue(overview.past.ifEmpty { null }) { past ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupHeading(stringResource(Res.string.camps_past), past.size, open = showPast) { showPast = !showPast }
-                AnimatedVisibility(showPast, enter = Motion.unfold, exit = Motion.fold) { group(past, true) }
+                AnimatedVisibility(showPast, enter = Motion.unfold, exit = Motion.fold) { group(past, true, false) }
             }
         }
         InfoButton(onOpenInfo)
@@ -488,17 +532,22 @@ private fun CampList(
                 sharingId = null
                 sync?.share(camp.id, it)
             },
+            onNew = {
+                sharingId = null
+                sync?.shareWithNew(camp.id, it)
+            },
             onDismiss = { sharingId = null },
         )
     }
     deleting?.let { camp ->
+        val shared = syncState?.teamOf(camp.id) != null
         DangerDialog(
             title = stringResource(Res.string.camp_delete_title, camp.name),
-            text = stringResource(Res.string.camp_delete_text),
+            text = stringResource(if (shared) Res.string.sync_delete_text else Res.string.camp_delete_text),
             confirm = stringResource(Res.string.delete),
             onConfirm = {
                 deleting = null
-                viewModel.delete(camp.id)
+                if (shared) sync.deleteShared(camp.id) else viewModel.delete(camp.id)
             },
             onDismiss = { deleting = null },
         )
@@ -541,6 +590,7 @@ private fun NextCampCard(
     camp: PlannerProject,
     presets: List<TentPreset>,
     today: LocalDate,
+    group: String?,
     onOpen: () -> Unit,
     menu: @Composable () -> Unit,
 ) {
@@ -566,7 +616,7 @@ private fun NextCampCard(
                 Text(camp.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(campDates(camp), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    campFacts(camp, presets),
+                    listOfNotNull(group, campFacts(camp, presets)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -584,6 +634,7 @@ private fun CampRow(
     presets: List<TentPreset>,
     withYear: Boolean,
     group: String?,
+    looksOn: Boolean,
     onOpen: () -> Unit,
     menu: @Composable () -> Unit,
 ) {
@@ -607,6 +658,7 @@ private fun CampRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (looksOn) Text(stringResource(GroupRole.VIEWER.label), style = MaterialTheme.typography.labelMedium)
         if (camp.isDraft) {
             val color = camp.status.color
             Text(
@@ -645,7 +697,7 @@ private fun CampMenu(
     onSaveTemplate: () -> Unit,
     onStatus: (CampStatus) -> Unit,
     onDelete: () -> Unit,
-    team: CloudGroup?,
+    canDelete: Boolean,
     onShare: (() -> Unit)?,
     onUnshare: (() -> Unit)?,
 ) {
@@ -678,12 +730,9 @@ private fun CampMenu(
                     camp.status.next.forEach { (status, icon, label) -> MenuRow(icon, label, run { onStatus(status) }) }
                 }
                 if (onShare != null) MenuRow(Res.drawable.ic_people, Res.string.sync_share, run(onShare))
-                if (team == null) {
-                    MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
-                } else if (onUnshare != null) {
-                    // A camp of the group is not one person's to delete.
-                    MenuRow(Res.drawable.ic_people, Res.string.sync_unshare, run(onUnshare))
-                }
+                if (onUnshare != null) MenuRow(Res.drawable.ic_people, Res.string.sync_unshare, run(onUnshare))
+                // A camp of the group is only the lead's to delete.
+                if (canDelete) MenuRow(Res.drawable.ic_delete, Res.string.delete, run(onDelete), tint = MaterialTheme.colorScheme.error)
             }
         }
     }

@@ -30,6 +30,7 @@ internal class FakeServer {
     /** The sizes of all pushes. */
     val pushes = mutableListOf<Int>()
     var fetches = 0
+    var removals = 0
 
     fun camp(camp: CloudCamp) = data.value.camps[camp.key]
 }
@@ -79,10 +80,11 @@ internal class FakeCloud(
 
     override fun groups() = live { data -> data.groups.filter { it.roleOf(user.id) != null } }
 
-    override suspend fun createGroup(name: String) {
+    override suspend fun createGroup(name: String): String {
         connected()
         val group = CloudGroup("g${server.ids++}", name, listOf(GroupMember(user.id, user.name, GroupRole.LEAD)))
         server.data.update { it.copy(groups = it.groups + group) }
+        return group.id
     }
 
     override suspend fun createOwnGroup() {
@@ -147,6 +149,11 @@ internal class FakeCloud(
         return code
     }
 
+    override suspend fun endInvitations(groupId: String) {
+        require(groupId) { it == GroupRole.LEAD }
+        server.data.update { data -> data.copy(invites = data.invites.filterValues { it != groupId }) }
+    }
+
     override suspend fun join(code: String) {
         connected()
         val groupId = server.data.value.invites[code] ?: throw CloudException(CloudProblem.BAD_INVITE)
@@ -169,6 +176,7 @@ internal class FakeCloud(
     }
 
     override suspend fun removeCamp(camp: CloudCamp) {
+        server.removals++
         require(camp.groupId) { it == GroupRole.LEAD }
         server.data.update { it.copy(camps = it.camps - camp.key) }
     }

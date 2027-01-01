@@ -270,7 +270,8 @@ class CampSyncTest {
             anna.sync.unshare("c")
             settle()
             assertEquals(listOf(2, 2), listOf(anna, ben).map { it.open.assets.size })
-            assertEquals(listOf(null, Notice.NO_LONGER_SHARED), listOf(anna, ben).map { it.notice })
+            assertEquals(mapOf(ben.open.id to "Markt"), ben.sync.state.value.deletedElsewhere)
+            ben.sync.endDeleted(ben.open.id, keep = true)
             assertEquals(1, anna.session.state.value.camps.size)
             // It can be shared again, and is then a new camp for Ben.
             anna.sync.share("c", anna.group.id)
@@ -581,5 +582,56 @@ class CampSyncTest {
             val again = device("ben", ben.storage).start()
             assertEquals(listOf("Hilde"), again.open.campers.map { it.name })
             ben.edit { copy(campers = campers.take(1).map { it.copy(name = "Hilde") }) }
+        }
+
+    @Test
+    fun aCampForANewGroupIsDeletedForAllAndAskedAbout() =
+        test { anna, ben ->
+            anna.sync.unshare("c")
+            settle()
+            ben.sync.endDeleted(ben.open.id, keep = false)
+            anna.sync.shareWithNew("c", "Bogenschützen")
+            settle()
+            val team =
+                anna.sync.state.value
+                    .teamOf("c")
+            assertEquals("Bogenschützen", team?.name)
+            ben.cloud.join(anna.cloud.invite(team!!.id))
+            settle()
+            assertEquals(
+                2,
+                ben.camps
+                    .first { it.name == "Markt" }
+                    .assets.size,
+            )
+            anna.sync.deleteShared("c")
+            settle()
+            assertFalse(anna.camps.any { it.name == "Markt" })
+            val asked =
+                ben.sync.state.value.deletedElsewhere.keys
+                    .single()
+            ben.sync.endDeleted(asked, keep = false)
+            assertFalse(ben.camps.any { it.name == "Markt" })
+        }
+
+    /** With a slow or missing connection, the camp was removed again and again at the same time. */
+    @Test
+    fun deletingOfflineWaitsForTheConnection() =
+        ownDevices { pc, phone ->
+            pc.cloud.online.value = false
+            pc.session.camps.delete("c")
+            settleLong()
+            assertEquals(1, server.data.value.camps.size)
+            pc.stop()
+            val again = device("anna", pc.storage).start()
+            settleLong()
+            assertTrue(
+                server.data.value.camps
+                    .isEmpty(),
+            )
+            // Once for each start, and not over and over.
+            assertEquals(2, server.removals)
+            assertTrue(again.storage.loadSyncedCamps().isEmpty())
+            assertEquals(1, phone.sync.state.value.deletedElsewhere.size)
         }
 }

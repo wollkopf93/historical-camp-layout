@@ -15,7 +15,7 @@ data class SyncedCamp(
 ) {
     companion object {
         /** Shared from here and not yet seen in the group's list. */
-        const val NEW = 0L
+        const val NEW = -2L
 
         /** [base] may be older than what the group has. */
         const val OUTDATED = -1L

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -65,23 +66,24 @@ class SyncUiTest {
             onNodeWithText("Gruppe anlegen").performScrollTo().performClick()
             onNode(hasSetTextAction()).performTextInput("Sippe")
             onAllNodesWithText("Gruppe anlegen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+            waitForText("Leute: 1, Lager: 0")
+            onNodeWithText("Sippe").performScrollTo().performClick()
             waitForText("Anna (du)")
-            onNodeWithText("Einladen").performScrollTo().performClick()
+            onNodeWithText("Jemanden einladen").performScrollTo().performClick()
             waitForText("join.html#")
             onNodeWithText("Link kopieren").assertExists()
-            onNodeWithContentDescription("Schließen").performClick()
+            repeat(3) { onAllNodesWithContentDescription("Schließen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick() }
 
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
             onNodeWithText("In Gruppe teilen").performClick()
-            onNodeWithText("Sippe").performClick()
+            onNodeWithText("Teilen").performClick()
             waitUntil(timeoutMillis = 10_000) {
                 server.data.value.camps
                     .isNotEmpty()
             }
             waitForText("Sippe")
-            // A camp of the group is taken out of it before it can be deleted.
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
-            onNode(hasText("Löschen")).assertDoesNotExist()
+            onNode(hasText("Löschen")).assertExists()
             onNodeWithText("Nicht mehr teilen").performClick()
             waitUntil(timeoutMillis = 10_000) {
                 server.data.value.camps
@@ -117,14 +119,16 @@ class SyncUiTest {
                 server.data.value.groups
                     .single()
             OpenedInvitation.open(inviteLink(ben.invite(group.id), isTest = true))
-            waitForText("Du hast eine Einladung geöffnet")
+            waitForText("Du bist in eine Gruppe eingeladen")
             assertEquals(
                 1,
                 server.data.value.groups
                     .single()
                     .members.size,
             )
-            onNodeWithText("Mit Google anmelden").performClick()
+            onNodeWithText("Anmelden und beitreten").performClick()
+            waitForText("Leute: 2, Lager: 0")
+            onNodeWithText("Sippe").performScrollTo().performClick()
             waitForText("Anna (du)")
             assertEquals(
                 listOf(GroupRole.LEAD, GroupRole.VIEWER),

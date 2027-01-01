@@ -39,7 +39,7 @@ class FirebaseCloudTest {
     @Before
     fun onlyWithAnEmulator() = assumeTrue(System.getenv("FIRESTORE_EMULATOR_HOST") != null)
 
-    private companion object {
+    internal companion object {
         val ready by lazy { prepareFirebase(Files.createTempDirectory("firebase").toFile()) }
     }
 
@@ -239,9 +239,11 @@ class FirebaseCloudTest {
     )
 
     @Test
-    fun aNewInvitationEndsTheOldOne() =
+    fun anInvitationWorksUntilItIsWithdrawn() =
         group { anna, _, _, camp ->
             val old = anna.cloud.invite(camp.groupId)
+            assertEquals(old, anna.cloud.invite(camp.groupId))
+            anna.cloud.endInvitations(camp.groupId)
             val new = anna.cloud.invite(camp.groupId)
             val dora = user("dora")
             listOf(old, "ABCD", "ABCDEFGHJKMN").forEach {

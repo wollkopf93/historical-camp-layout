@@ -424,7 +424,7 @@ fun App(
             }
         }
         if (syncViewModel != null) {
-            if (showSync) SyncDialog(syncViewModel, onDismiss = { showSync = false })
+            if (showSync) SyncDialog(syncViewModel, state.camps, onDismiss = { showSync = false })
             // While signing in, the sync dialog shows the progress and the way to cancel.
             val request by syncViewModel.request.collectAsStateWithLifecycle()
             if (!request.running) OpenedInvitationDialog(syncViewModel, onJoin = { showSync = true })
