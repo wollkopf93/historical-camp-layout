@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -84,15 +86,21 @@ internal class FirebaseCloud(
                 .take(MAX_NAME),
         )
 
+    /** Null when the app started with somebody signed in. */
+    private var signedIn: TimeSource.Monotonic.ValueTimeMark? = null
+
     private val me get() = auth.currentUser?.toAccount() ?: throw CloudException(CloudProblem.DENIED)
 
     override suspend fun signIn(): Boolean {
         val token = login.idToken() ?: return false
         request { auth.signInWithCredential(GoogleAuthProvider.credential(token, null)) }
+        signedIn = TimeSource.Monotonic.markNow()
         return true
     }
 
     override suspend fun signOut() = request { auth.signOut() }
+
+    override fun canDeleteAccount() = signedIn?.let { it.elapsedNow() < FRESH } == true
 
     override suspend fun deleteAccount() = request { auth.currentUser?.delete() ?: Unit }
 
@@ -105,7 +113,6 @@ internal class FirebaseCloud(
         val leads: List<String>,
         val planners: List<String>,
         val names: Map<String, String>,
-        val keyId: String? = null,
     )
 
     @Serializable
@@ -143,7 +150,7 @@ internal class FirebaseCloud(
                                 }
                             GroupMember(it, names[it].orEmpty(), role)
                         }
-                    CloudGroup(doc.id, name, members, personal = doc.id == id, keyId)
+                    CloudGroup(doc.id, name, members, personal = doc.id == id)
                 }
             }
     }
@@ -180,21 +187,23 @@ internal class FirebaseCloud(
         )
     }
 
-    override suspend fun setKey(
+    @Serializable
+    private data class KeyDoc(
+        val key: String,
+    )
+
+    private fun nameKey(groupId: String) = group(groupId).collection("keys").document("names")
+
+    override suspend fun nameKey(
         groupId: String,
-        keyId: String,
-        instead: String?,
-    ) {
-        val doc = group(groupId)
-        val done =
-            request {
-                db.runTransaction {
-                    val same = get(doc).data(GroupDoc.serializer()).keyId == instead
-                    if (same) updateFields(doc) { "keyId" to keyId }
-                    same
-                }
+        new: String,
+    ): String {
+        val doc = nameKey(groupId)
+        return request {
+            db.runTransaction {
+                get(doc).takeIf { it.exists }?.data(KeyDoc.serializer())?.key ?: new.also { set(doc, KeyDoc.serializer(), KeyDoc(it)) }
             }
-        if (!done) throw CloudException(CloudProblem.OUTDATED)
+        }
     }
 
     override suspend fun setRole(
@@ -241,6 +250,7 @@ internal class FirebaseCloud(
                 .get(Source.SERVER)
                 .documents
                 .forEach { it.reference.delete() }
+            nameKey(groupId).delete()
             group(groupId).delete()
         }
 
@@ -440,6 +450,9 @@ internal class FirebaseCloud(
 
     private companion object {
         const val MAX_NAME = 80
+
+        /** Firebase deletes an account for 5 minutes after signing in. */
+        val FRESH = 4.minutes
 
         const val CODE_LENGTH = 12
 

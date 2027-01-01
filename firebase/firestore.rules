@@ -1,7 +1,7 @@
 rules_version = '2';
 
-// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith,
-//                                 keyId: which key the names of people are sealed with, never the key itself
+// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
+// groups/{group}/keys/names       key: what the names of people in the camps are sealed with
 // groups/{group}/camps/{camp}     rev, here (the devices that have it open, with the time),
 //                                 parts: each tent, zone, person, tent type and the camp itself, every field as JSON text
 // invites/{code}                  group, expires
@@ -18,8 +18,7 @@ service cloud.firestore {
     }
 
     function isGroup(d) {
-      return d.keys().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'joinedWith', 'keyId'])
-        && (d.get('keyId', null) == null || d.keyId is string && d.keyId.size() <= 32)
+      return d.keys().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'joinedWith'])
         && d.name is string && d.name.size() <= 80
         && d.memberIds is list && d.memberIds.size() > 0 && d.memberIds.size() <= 50
         && d.leads is list && d.leads.size() > 0 && d.memberIds.hasAll(d.leads)
@@ -34,7 +33,7 @@ service cloud.firestore {
         && resource.data.memberIds.hasAll(request.resource.data.memberIds)
         && request.resource.data.names.diff(resource.data.names).addedKeys().size() == 0
         && request.resource.data.names.diff(resource.data.names).changedKeys().size() == 0
-        && changed().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'keyId']);
+        && changed().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names']);
     }
     function leaves() {
       return me() in resource.data.memberIds
@@ -63,6 +62,14 @@ service cloud.firestore {
         && (g == me() || g.size() == 20);
       allow update: if request.auth != null && isGroup(request.resource.data) && (leadChanges() || leaves() || joins(g));
       allow delete: if request.auth != null && me() in resource.data.leads;
+
+      // Changing it would make all names unreadable.
+      match /keys/names {
+        allow get: if isMember(g);
+        allow create: if request.auth != null && mayPlan(g)
+          && request.resource.data.keys().hasOnly(['key']) && request.resource.data.key is string && request.resource.data.key.size() <= 64;
+        allow delete: if isLead(g);
+      }
 
       match /camps/{c} {
         allow read: if isMember(g);

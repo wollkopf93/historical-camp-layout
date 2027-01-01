@@ -40,7 +40,13 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            // An app of its own next to the released one; it syncs with the Firebase project for tests.
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appLabel"] = "Lagerplaner Test"
+        }
         getByName("release") {
+            manifestPlaceholders["appLabel"] = "@string/app_name"
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Without a keystore (local builds) the release APK stays unsigned.

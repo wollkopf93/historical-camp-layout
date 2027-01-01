@@ -12,13 +12,12 @@ implementation of that interface.
 
 ## Names of people
 
-`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`. Each group, and everybody's
-own devices, has its own key. The server only knows which key it is (`keyId`). People pass the key on themselves: it is the
-second half of an invitation, after the colon, and a code in the app for their next device. A device without it shows `•••`,
-sends no names and can't add a camp with people. When all devices with the key are lost, so are the names.
+`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`, so nobody who looks at
+the camps in the Firebase console reads them by accident. Each group, and everybody's own devices, has its own key, in
+`groups/{group}/keys/names`. Devices get it by themselves, and the access rules give it only to members. Whoever runs the
+project can still decrypt the names with that key. So they are not hidden from the admin, and no text may say so.
 
-A group keeps its key when somebody is taken out; the access rules then give them nothing any more. Not encrypted are tent names,
-notes, the rest of the plan, and the account names of the members.
+Not encrypted are tent names, notes, the rest of the plan, and the account names of the members.
 
 ## Few accesses
 
@@ -41,12 +40,19 @@ In this folder, start the emulator:
 Then start the desktop app with `LAGERPLANER_SYNC=emulator:Anna`. It signs in as Anna without Google. For a second device,
 start it again with another home folder (`-Duser.home=…`) and the same name, or another name for somebody else.
 
-## Test version
+## Debug and release
 
-`.github/workflows/test-app.yml` builds "Lagerplaner Test" for macOS. It uses the real Firebase project, keeps its camps in
-`Lagerplaner Test` in the user's home folder, and looks for no updates, so the installed app and its camps stay as they are.
-Signing in asks for the file `client_secret_….json` that Google offers when a desktop client is made. That file belongs
-neither in this repository nor in a build.
+| | Debug | Release |
+|---|---|---|
+| How | `:composeApp:run`, `:androidApp:assembleDebug` | installers, `:androidApp:assembleRelease` |
+| Firebase project | `TEST_PROJECT` | `RELEASED_PROJECT`, null until syncing is released |
+| Android package | `de.voculupo.historicalcamplayout.test` | `de.voculupo.historicalcamplayout` |
+| Camps on the desktop | `Lagerplaner Test` in the home folder | `Lagerplaner` |
+
+Both can be installed side by side and never see each other's camps. Signing in from a debug build on the desktop needs the file
+`client_secret_….json` that Google offers when a desktop client is made: put it in `Lagerplaner Test`, or the app asks for it.
+It does not belong in this repository. Installers get the secret of the released
+project from the environment variable `GOOGLE_DESKTOP_SECRET`; the release workflows have to pass it once syncing is released. On Android, Google must know the SHA-1 of the debug key.
 
 ## Tests
 

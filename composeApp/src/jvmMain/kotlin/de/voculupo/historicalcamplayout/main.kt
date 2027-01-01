@@ -34,9 +34,6 @@ import java.awt.Desktop
 import java.net.URI
 import javax.swing.JOptionPane
 
-/** The releases would replace the test version by another app. */
-private fun updatableApp() = InstalledApp.current()?.takeUnless { isTestVersion }
-
 fun main() {
     if (!AppLock.claim(campFolder)) {
         val message = runBlocking { getString(Res.string.already_running) }
@@ -54,7 +51,7 @@ fun main() {
         val scope = rememberCoroutineScope()
         val updater =
             remember {
-                InstalledApp.current()?.takeUnless { isTestVersion }?.let { app ->
+                InstalledApp.current()?.let { app ->
                     koin.get<Updater> { parametersOf(app, scope) }
                 }
             }
@@ -72,7 +69,7 @@ fun main() {
                     warnedUnsaved = true
                 }
             },
-            title = if (isTestVersion) "Lagerplaner Test" else "Lagerplaner",
+            title = if (isDebug) "Lagerplaner Test" else "Lagerplaner",
             state =
                 rememberWindowState(
                     width = 1920.dp,

@@ -261,13 +261,17 @@ class FirebaseCloudTest {
         group { anna, ben, carl, camp ->
             ben.cloud.removeMember(ben.group(), ben.id())
             denied { ben.cloud.fetch(camp) }
-            denied { carl.cloud.setKey(camp.groupId, "k", null) }
-            anna.cloud.setKey(camp.groupId, "k", null)
-            assertEquals(CloudProblem.OUTDATED, assertFailsWith<CloudException> { anna.cloud.setKey(camp.groupId, "l", null) }.problem)
-            assertEquals("k", carl.group().keyId)
+            denied { carl.cloud.nameKey(camp.groupId, "x") }
+            assertEquals("k", anna.cloud.nameKey(camp.groupId, "k"))
+            assertEquals("k", carl.cloud.nameKey(camp.groupId, "x"))
+            denied { ben.cloud.nameKey(camp.groupId, "x") }
+            assertFailsWith<Exception> {
+                anna.db.document("groups/${camp.groupId}/keys/names").updateFields { "key" to "x" }
+            }
             val open = anna.cloud.invite(camp.groupId)
             anna.cloud.removeMember(anna.group(), carl.id())
             assertEquals(CloudProblem.BAD_INVITE, assertFailsWith<CloudException> { carl.cloud.join(open) }.problem)
+            denied { carl.cloud.nameKey(camp.groupId, "x") }
             carl.cloud.groups().await { it.isEmpty() }
             denied { carl.cloud.watch(camp).await { true } }
             anna.cloud.removeCamp(camp)

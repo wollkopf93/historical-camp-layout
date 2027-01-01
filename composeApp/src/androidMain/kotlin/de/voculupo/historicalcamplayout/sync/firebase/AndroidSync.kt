@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout.sync.firebase
 
 import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
@@ -21,7 +22,8 @@ object AndroidSync {
     /** Null while syncing isn't offered. */
     @Composable
     fun viewModel(planner: PlannerViewModel): SyncViewModel? {
-        val project = RELEASED_PROJECT ?: return null
+        val isDebug = LocalContext.current.packageName.endsWith(".test")
+        val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
         return viewModel { planner.syncWith(cloud(project)) }
     }
 

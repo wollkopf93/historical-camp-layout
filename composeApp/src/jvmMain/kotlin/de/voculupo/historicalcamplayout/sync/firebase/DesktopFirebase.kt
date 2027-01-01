@@ -2,7 +2,7 @@ package de.voculupo.historicalcamplayout.sync.firebase
 
 import android.app.Application
 import com.google.firebase.FirebasePlatform
-import de.voculupo.historicalcamplayout.isTestVersion
+import de.voculupo.historicalcamplayout.isDebug
 import de.voculupo.historicalcamplayout.sync.CampCloud
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.FirebaseApp
@@ -85,12 +85,12 @@ internal fun desktopCloud(folder: File): CampCloud? {
         val name = tester.substringAfter(':', "Anna")
         return FirebaseCloud(firebaseApp(EMULATOR_OPTIONS), { emulatorToken(name) }, emulator = "127.0.0.1")
     }
-    val project = (if (isTestVersion) TEST_PROJECT else RELEASED_PROJECT) ?: return null
+    val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
     prepareFirebase(folder)
     val login =
         DesktopGoogleLogin(
             project.desktopClientId,
-            { project.desktopClientSecret ?: askForClientSecret(project.desktopClientId) },
+            { if (isDebug) debugClientSecret(project.desktopClientId) else System.getProperty("lagerplaner.googleSecret").orEmpty() },
             goodbye = { getString(Res.string.sync_browser_done) },
             openBrowser = { Desktop.getDesktop().browse(it) },
         )

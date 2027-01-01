@@ -109,7 +109,7 @@ class CampSyncTest {
         val ben = device("ben").start()
         anna.cloud.createGroup("Sippe")
         settle()
-        ben.sync.join(anna.sync.invite(anna.group.id))
+        ben.cloud.join(anna.cloud.invite(anna.group.id))
         settle()
         if (role != GroupRole.VIEWER) anna.cloud.setRole(anna.group, "ben", role)
         anna.sync.share("c", anna.group.id)
@@ -252,10 +252,10 @@ class CampSyncTest {
     @Test
     fun whoeverIsRemovedKeepsACopy() =
         test { anna, ben ->
-            val open = anna.sync.invite(anna.group.id)
+            val open = anna.cloud.invite(anna.group.id)
             anna.cloud.removeMember(anna.group, "ben")
             settle()
-            assertEquals(CloudProblem.BAD_INVITE, assertFailsWith<CloudException> { ben.sync.join(open) }.problem)
+            assertEquals(CloudProblem.BAD_INVITE, assertFailsWith<CloudException> { ben.cloud.join(open) }.problem)
             assertEquals(Notice.NO_LONGER_SHARED, ben.notice)
             assertEquals(2, ben.open.assets.size)
             ben.move("t1", 8f)
@@ -310,7 +310,7 @@ class CampSyncTest {
                         it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
                     },
                 ).start()
-            carl.sync.join(anna.sync.invite(anna.group.id))
+            carl.cloud.join(anna.cloud.invite(anna.group.id))
             settle()
             assertEquals(7f, carl.type().widthMeters)
             val kept =
@@ -332,6 +332,10 @@ class CampSyncTest {
             ben.sync.deleteAccount()
             settle()
             assertEquals(1, anna.group.members.size)
+            anna.cloud.freshSignIn = false
+            assertEquals(CloudProblem.SIGN_IN_AGAIN, assertFailsWith<CloudException> { anna.sync.deleteAccount() }.problem)
+            assertEquals(1, server.data.value.camps.size)
+            anna.cloud.freshSignIn = true
             anna.sync.deleteAccount()
             assertTrue(
                 server.data.value.groups
@@ -343,7 +347,6 @@ class CampSyncTest {
     /** Two devices of Anna that keep all camps the same, without any group. */
     private fun ownDevices(
         onPhone: PlannerProject? = null,
-        unlocked: Boolean = true,
         block: suspend TestScope.(Device, Device) -> Unit,
     ) = runTest {
         val pc = device("anna", InMemoryStorage().also { it.saveProject(camp) }).start()
@@ -352,16 +355,8 @@ class CampSyncTest {
         settle()
         phone.sync.syncOwnCamps(true)
         settle()
-        if (unlocked) phone.unlockWith(pc)
-        settle()
         block(pc, phone)
     }
-
-    private fun Device.unlockWith(other: Device) =
-        other.sync.state.value.own!!
-            .let { sync.unlock(it, other.sync.keyText(it.id)!!) }
-
-    private fun onServer() = server.data.value.toString()
 
     private val Device.camps get() = session.state.value.camps
 
@@ -527,67 +522,21 @@ class CampSyncTest {
         }
 
     @Test
-    fun theServerNeverSeesAName() =
+    fun theCampsOnTheServerShowNoNames() =
         test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, ben ->
             ben.edit { copy(campers = campers.map { it.copy(name = "Frieda") } + Camper("q", "Gustav")) }
             settle()
             assertEquals(listOf("Frieda", "Gustav"), anna.open.campers.map { it.name })
-            listOf("Erika", "Frieda", "Gustav", anna.sync.keyText(anna.group.id)!!).forEach { assertFalse(it in onServer()) }
-            assertTrue("Markt" in onServer())
-        }
-
-    @Test
-    fun aDeviceWithoutTheKeyShowsThePlanAndHarmsNoName() =
-        ownDevices(unlocked = false) { pc, phone ->
-            pc.edit { copy(campers = listOf(Camper("p", "Erika"))) }
+            val onServer = server.data.value.toString()
+            (listOf("Erika", "Frieda", "Gustav") + server.keys.values).forEach { assertFalse(it in onServer) }
+            assertTrue("Markt" in onServer)
+            // Another start of the app gets the same key.
+            ben.session.camps.saveOpen()
+            ben.stop()
+            anna.edit { copy(campers = campers.take(1).map { it.copy(name = "Hilde") }) }
             settleLong()
-            val id = phone.camps.single().id
-            phone.session.camps.open(id)
-            settle()
-            assertEquals(listOf("•••"), phone.open.campers.map { it.name })
-            phone.move("t1", 8f)
-            phone.edit { copy(campers = campers.map { it.copy(tentId = "t1") } + Camper("q", "Gustav")) }
-            settle()
-            assertEquals(8f, pc.x("t1"))
-            assertEquals(listOf("Erika" to "t1"), pc.open.campers.map { it.name to it.tentId })
-            assertFalse("Gustav" in onServer())
-            // Shared from here, the names would be lost for everybody.
-            pc.cloud.createGroup("Sippe")
-            settle()
-            val team =
-                phone.sync.state.value.teams
-                    .single()
-            assertEquals(CloudProblem.LOCKED, assertFailsWith<CloudException> { phone.sync.share(id, team.id) }.problem)
-            assertFailsWith<CloudException> { phone.sync.unlock(phone.sync.state.value.own!!, "falsch") }
-            phone.unlockWith(pc)
-            settle()
-            listOf(pc, phone).forEach { device -> assertEquals(listOf("Erika", "Gustav"), device.open.campers.map { it.name }) }
-        }
-
-    @Test
-    fun withoutAnyDeviceLeftThePlansStayAndNewNamesWork() =
-        ownDevices(unlocked = false) { pc, phone ->
-            pc.edit { copy(campers = listOf(Camper("p", "Erika"))) }
-            settleLong()
-            pc.stop()
-            phone.session.camps.open(phone.camps.single().id)
-            settle()
-            phone.sync.newKey(phone.sync.state.value.own!!)
-            settle()
-            assertEquals(2 to listOf("•••"), phone.open.assets.size to phone.open.campers.map { it.name })
-            phone.edit { copy(campers = campers.map { it.copy(name = "Frieda") }) }
-            settleLong()
-            val third = device("anna").start()
-            third.sync.syncOwnCamps(true)
-            settle()
-            third.unlockWith(phone)
-            settle()
-            assertEquals(
-                listOf("Frieda"),
-                third.camps
-                    .single()
-                    .campers
-                    .map { it.name },
-            )
+            val again = device("ben", ben.storage).start()
+            assertEquals(listOf("Hilde"), again.open.campers.map { it.name })
+            ben.edit { copy(campers = campers.take(1).map { it.copy(name = "Hilde") }) }
         }
 }
