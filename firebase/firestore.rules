@@ -2,7 +2,7 @@ rules_version = '2';
 
 // groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
 // groups/{group}/camps/{camp}     rev
-// groups/{group}/camps/{camp}/parts/{part}   one tent, zone, tent type or the camp itself, every field as JSON text
+// groups/{group}/camps/{camp}/parts/{part}   one tent, zone, person, tent type or the camp itself, every field as JSON text
 // invites/{code}                  group, expires
 // The group for somebody's own devices has their account id as its id.
 service cloud.firestore {

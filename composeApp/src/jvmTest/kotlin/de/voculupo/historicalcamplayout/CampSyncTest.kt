@@ -129,21 +129,13 @@ class CampSyncTest {
     }
 
     @Test
-    fun aSharedCampArrivesWithoutTheNames() =
+    fun aSharedCampArrivesWithItsPeople() =
         test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, ben ->
             assertEquals(camp.assets, ben.open.assets)
-            assertTrue(ben.open.campers.isEmpty())
-            assertEquals(
-                "Erika",
-                anna.open.campers
-                    .single()
-                    .name,
-            )
-            assertFalse(
-                server.data.value
-                    .toString()
-                    .contains("Erika"),
-            )
+            assertEquals(listOf("Erika"), ben.open.campers.map { it.name })
+            ben.edit { copy(campers = campers.map { it.copy(tentId = "t1") }) }
+            settle()
+            assertEquals(listOf("t1"), anna.open.campers.map { it.tentId })
         }
 
     @Test
@@ -236,7 +228,7 @@ class CampSyncTest {
             assertEquals(3f, ben.x("t1"))
             assertEquals(Notice.VIEW_ONLY, ben.notice)
             ben.edit { copy(campers = listOf(Camper("p", "Ich"))) }
-            assertEquals(1, ben.open.campers.size)
+            assertTrue(ben.open.campers.isEmpty())
             anna.cloud.setRole(anna.group, "ben", GroupRole.PLANNER)
             settle()
             ben.move("t1", 8f)

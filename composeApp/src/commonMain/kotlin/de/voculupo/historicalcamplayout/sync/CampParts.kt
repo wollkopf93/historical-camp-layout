@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout.sync
 
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.Camper
 import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
@@ -17,15 +18,16 @@ import kotlinx.serialization.json.jsonObject
 internal typealias Part = Map<String, String>
 
 /**
- * A shared camp, cut into parts that change on their own: the camp itself, every tent, every zone and every tent type
- * of the user's own. Two people who change different tents, or different fields of one tent, don't get in each other's
- * way. The names of the people ([PlannerProject.campers]) are not in here: they stay on the device.
+ * A shared camp, cut into parts that change on their own: the camp itself, every tent, every zone, everybody who
+ * comes along and every tent type of the user's own. Two people who change different tents, or different fields of one
+ * tent, don't get in each other's way.
  */
 internal typealias CampParts = Map<String, Part>
 
 internal const val CAMP_PART = "camp"
 private const val TENT = "tent:"
 private const val ZONE = "zone:"
+private const val PERSON = "person:"
 private const val TYPE = "type:"
 
 /** Where a tent, zone or type stands in its list; the numbers on the plan follow from it. */
@@ -50,9 +52,11 @@ private val json =
 internal fun PlannerProject.toParts(presets: List<TentPreset>): CampParts {
     val types = PlannerDomainOps.withCustomPresets(this, presets).customPresets
     return buildMap {
-        put(CAMP_PART, fieldsOf(PlannerProject.serializer(), copy(assets = emptyList(), blockZones = emptyList())) - NOT_IN_CAMP_PART)
+        val camp = copy(assets = emptyList(), blockZones = emptyList(), campers = emptyList())
+        put(CAMP_PART, fieldsOf(PlannerProject.serializer(), camp) - NOT_IN_CAMP_PART)
         putNumbered(TENT, assets, PlacedAsset.serializer()) { it.id }
         putNumbered(ZONE, blockZones, BlockZone.serializer()) { it.id }
+        putNumbered(PERSON, campers, Camper.serializer()) { it.id }
         putNumbered(TYPE, types, TentPreset.serializer()) { it.id }
     }
 }
@@ -87,6 +91,7 @@ internal fun CampParts.toProject(local: PlannerProject): PlannerProject {
         parcel = camp.parcel.withinLimits(),
         assets = items(TENT, PlacedAsset.serializer()),
         blockZones = items(ZONE, BlockZone.serializer()),
+        campers = items(PERSON, Camper.serializer()),
         customPresets = items(TYPE, TentPreset.serializer()).mapNotNull(PlannerDomainOps::importedPreset),
     )
 }
@@ -236,9 +241,8 @@ internal fun List<PartChange>.onTopOf(remote: CampParts): Rebased {
     return Rebased(changes, lost)
 }
 
-/** The same as far as the group sees it: names, zoom and tent types aside. */
+/** The same as far as the group sees it: zoom and tent types aside. */
 internal fun sameForGroup(
     a: PlannerProject,
     b: PlannerProject,
-): Boolean =
-    a == b.copy(campers = a.campers, pixelsPerMeter = a.pixelsPerMeter, customPresets = a.customPresets, withoutNames = a.withoutNames)
+): Boolean = a == b.copy(pixelsPerMeter = a.pixelsPerMeter, customPresets = a.customPresets, withoutNames = a.withoutNames)

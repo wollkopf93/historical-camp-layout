@@ -7,7 +7,8 @@ What the app needs on Firebase to keep camps the same on several devices. Syncin
 - `firebase.json`: the local emulator. It needs Java and [firebase-tools](https://firebase.google.com/docs/cli) 14 or later.
 
 Only the package `sync.firebase` knows about Firebase; everything else uses `CampCloud`. Another server needs another
-implementation of that interface. The names of the people at a camp are never sent.
+implementation of that interface. The names of the people at a camp are sent along, so a shared camp
+holds personal data of others.
 
 ## Trying it out
 

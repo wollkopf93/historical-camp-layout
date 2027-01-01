@@ -611,11 +611,11 @@
     <string name="sync_part_removed">Somebody in the group removed what you were changing. It is gone here as well now.</string>
     <string name="sync_no_longer_shared">A camp is no longer shared with you. Your copy stays here and is yours alone.</string>
     <string name="sync_title">Devices and groups</string>
-    <string name="sync_intro">With a Google account your camps stay the same on all your devices, and you can share them with a group. The plans are then stored with Google Firebase, your sign-in data also in the USA. Without an account everything stays on this device. You can also take your camps along as a file with "Export all".</string>
+    <string name="sync_intro">With a Google account your camps stay the same on all your devices, and you can share them with a group. The plans and the names of the people are then stored with Google Firebase, your sign-in data also in the USA. Without an account everything stays on this device. You can also take your camps along as a file with "Export all".</string>
     <string name="sync_sign_in">Sign in with Google</string>
     <string name="sync_connecting">Connecting …</string>
     <string name="sync_own">My camps on all devices</string>
-    <string name="sync_own_hint">Turn this on on every device. The names of people stay on the device you entered them on.</string>
+    <string name="sync_own_hint">Turn this on on every device. Plans and people then stay the same everywhere.</string>
     <string name="sync_groups">Groups</string>
     <string name="sync_groups_hint">In a group you all see the same camps. The lead decides who may plan.</string>
     <string name="sync_group_create">Create group</string>
@@ -638,7 +638,7 @@
     <string name="sync_account_delete">Delete account</string>
     <string name="sync_account_delete_text">You leave all groups, and your data is deleted from the server. The camps on this device stay.</string>
     <string name="sync_share">Share with group</string>
-    <string name="sync_share_text">Everybody in the group then sees "%1$s" with its plan and notes. The names of people are not shared.</string>
+    <string name="sync_share_text">Everybody in the group then sees "%1$s" with its plan, notes and the names of the people. Ask them first whether that is all right with them.</string>
     <string name="sync_unshare">Stop sharing</string>
     <string name="sync_problem_offline">This needs an internet connection.</string>
     <string name="sync_problem_denied">You don't have permission for this in the group.</string>

@@ -9,7 +9,6 @@ import de.voculupo.historicalcamplayout.defaultPresets
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CampPartsTest {
@@ -48,9 +47,18 @@ class CampPartsTest {
     fun theCampComesBackAsItWas() = assertEquals(camp.copy(customPresets = listOf(own)), base.toProject(camp))
 
     @Test
-    fun namesAndZoomStayOnTheDevice() {
-        assertFalse(base.toString().contains("Erika"))
-        assertTrue(changesSince(base, camp.copy(campers = emptyList(), pixelsPerMeter = 9f), presets).isEmpty())
+    fun theZoomStaysOnTheDevice() = assertTrue(changesSince(base, camp.copy(pixelsPerMeter = 9f), presets).isEmpty())
+
+    @Test
+    fun peopleChangeOneByOne() {
+        val erika = camp.campers.single()
+        val merged =
+            merge(
+                camp.copy(campers = listOf(erika.copy(nights = setOf(0), moves = mapOf(0 to null)))),
+                camp.copy(campers = listOf(erika.copy(tentId = "t1"), Camper("q", "Max", guest = true))),
+            )
+        val both = erika.copy(nights = setOf(0), moves = mapOf(0 to null), tentId = "t1")
+        assertEquals(listOf(both, Camper("q", "Max", guest = true)), merged.campers)
     }
 
     @Test
