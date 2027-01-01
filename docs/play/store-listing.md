@@ -53,8 +53,8 @@ Nothing is processed only ephemerally. All of it is optional because the app wor
 
 ## Other declarations
 
-- Ads: **No** · Target audience: **13+** (no child-directed content). Decide before the release whether signing in should be for 16
-  and older.
+- Ads: **No** · Target audience: **18 and older**, as entered in the Play Console. Lowering it means answering that
+  declaration again.
 - App access: **all features available without special access**, but say that "Devices and groups" needs any Google account.
 - Category: **Tools** (or Lifestyle) · Contact email: your own (required, shown publicly)
 - Content rating questionnaire: answer it again. Groups let users exchange content (camp names, notes) with people they invited;
