@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,6 +122,7 @@ import lagerplaner.composeapp.generated.resources.share_file
 import lagerplaner.composeapp.generated.resources.share_png
 import lagerplaner.composeapp.generated.resources.sheet_tip
 import lagerplaner.composeapp.generated.resources.spacing_title
+import lagerplaner.composeapp.generated.resources.sync_share
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.zoom_reset
 import org.jetbrains.compose.resources.StringResource
@@ -219,6 +222,7 @@ internal fun CompactLayout(
             exit = Motion.cardOut,
             modifier = Modifier.align(Alignment.Center),
         ) {
+            if (state.viewOnly) return@AnimatedVisibility EmptyViewCard(Modifier.padding(horizontal = 16.dp))
             StartCard(
                 state,
                 viewModel,
@@ -249,7 +253,7 @@ internal fun CompactLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CampRow(state, viewModel, actions.onEditCamp)
+            CampRow(state, viewModel, actions)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 MapTools(state, viewModel)
                 StatusPill(
@@ -358,6 +362,7 @@ internal fun CompactLayout(
             }
             AnimatedValue(state.takeIf { hasSelection && free }, enter = Motion.fromBottom, exit = Motion.toBottom) { shown ->
                 val zone = shown.selectedZone
+                if (zone != null && shown.viewOnly) return@AnimatedValue
                 if (zone == null) {
                     SelectionCard(shown, viewModel, onEdit = { sheet = CompactSheet.Properties }, onDelete = deleteWithUndo)
                 } else {
@@ -371,6 +376,7 @@ internal fun CompactLayout(
                 tentsOpen = tentsOpen,
                 peopleOpen = sheet == CompactSheet.People,
                 moreOpen = sheet == CompactSheet.More,
+                viewOnly = state.viewOnly,
                 onPlan = {
                     sheet = null
                     tentsOpen = false
@@ -474,13 +480,13 @@ internal fun CompactLayout(
 private fun CampRow(
     state: PlannerUiState,
     viewModel: PlannerViewModel,
-    onEditCamp: () -> Unit,
+    actions: ShellActions,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         FloatingSurface(modifier = Modifier.weight(1f, fill = false)) {
             Row(modifier = Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 CampsButton(viewModel)
-                TextButton(onClick = onEditCamp) {
+                TextButton(onClick = actions.onEditCamp) {
                     Text(
                         state.project.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -491,7 +497,11 @@ private fun CampRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
+        FloatingSurface {
+            Row(modifier = Modifier.padding(horizontal = 4.dp)) {
+                if (state.viewOnly) ViewOnlyBadge(actions.onViewOnly) else UndoRedoButtons(state, viewModel)
+            }
+        }
     }
 }
 
@@ -501,6 +511,7 @@ private fun BottomNavigation(
     tentsOpen: Boolean,
     peopleOpen: Boolean,
     moreOpen: Boolean,
+    viewOnly: Boolean,
     onPlan: () -> Unit,
     onTents: () -> Unit,
     onPeople: () -> Unit,
@@ -515,9 +526,9 @@ private fun BottomNavigation(
     ) {
         NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp, modifier = Modifier.height(72.dp)) {
             NavItem(planActive, Res.drawable.ic_map, Res.string.nav_plan, onPlan)
-            NavItem(tentsOpen, Res.drawable.ic_tent, Res.string.inventory, onTents)
+            if (!viewOnly) NavItem(tentsOpen, Res.drawable.ic_tent, Res.string.inventory, onTents)
             NavItem(peopleOpen, Res.drawable.ic_people, Res.string.people, onPeople)
-            NavItem(false, Res.drawable.ic_auto_setup, Res.string.auto_setup_short, onAutoSetup)
+            if (!viewOnly) NavItem(false, Res.drawable.ic_auto_setup, Res.string.auto_setup_short, onAutoSetup)
             NavItem(moreOpen, Res.drawable.ic_more, Res.string.more, onMore)
         }
     }
@@ -673,26 +684,44 @@ private fun MoreSheetContent(
             action()
         }
     Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        ProjectFields(state, viewModel, onShapeSite = run { viewModel.startSiteShape() }, modifier = Modifier.padding(horizontal = 16.dp))
+        // The next step of a camp that is not settled yet comes first.
+        if (state.project.assets.isNotEmpty() && !state.project.template) {
+            FilledTonalButton(
+                onClick = run(actions.onOpenApplication),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(painterResource(Res.drawable.ic_application), null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(Res.string.application))
+            }
+        }
+        if (!state.viewOnly) {
+            ProjectFields(
+                state,
+                viewModel,
+                onShapeSite = run { viewModel.startSiteShape() },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         MenuHeading(Res.string.labels_title)
         LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth())
+        if (actions.onSharePng != null || actions.onShareCamp != null) MenuHeading(Res.string.section_share)
+        actions.onShareCamp?.let { MenuRow(Res.drawable.ic_people, Res.string.sync_share, run(it)) }
         actions.onSharePng?.let { onSharePng ->
-            MenuHeading(Res.string.section_share)
             MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
             MenuRow(Res.drawable.ic_share, Res.string.share_file, run(actions.onShareFile))
         }
         MenuHeading(Res.string.section_file)
-        if (state.project.assets.isNotEmpty()) {
-            MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
-        }
         MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(actions.onExportFile))
         MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
         MenuHeading(Res.string.section_plan)
-        MenuRow(Res.drawable.ic_tune, Res.string.spacing_title, run(actions.onOpenSpacing))
+        if (!state.viewOnly) MenuRow(Res.drawable.ic_tune, Res.string.spacing_title, run(actions.onOpenSpacing))
         MenuRow(Res.drawable.ic_fit, Res.string.zoom_reset, run(viewModel::fitPlan))
         MenuRow(Res.drawable.ic_dark_mode, Res.string.toggle_theme, run(actions.onToggleTheme))
-        MenuRow(Res.drawable.ic_restart, Res.string.reset_project, onReset, tint = MaterialTheme.colorScheme.error)
+        if (!state.viewOnly) {
+            MenuRow(Res.drawable.ic_restart, Res.string.reset_project, onReset, tint = MaterialTheme.colorScheme.error)
+        }
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
     }

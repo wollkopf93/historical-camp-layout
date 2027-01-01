@@ -174,22 +174,24 @@ class CampLibrary internal constructor(
         store(CampPlans.withPlanOf(PlannerProject(id = newId(), name = clean, template = true), camp))
     }
 
-    /** The copy is next year's camp: same plan and notes, no date yet. */
+    /** The copy is next year's camp: same plan and notes, no date yet. It opens, as the user wants to go on with it. */
     fun duplicate(
         id: String,
         copySuffix: String,
     ) {
         val camp = uiState.value.camps.firstOrNull { it.id == id } ?: return
+        val copyId = newId()
         store(
             camp
                 .copy(
-                    id = newId(),
+                    id = copyId,
                     name = "${camp.name} $copySuffix",
                     startDate = null,
                     endDate = null,
                     campers = CampPeople.nextTime(camp, uiState.value.crew),
                 ).withStatus(CampStatus.DRAFT),
         )
+        open(copyId)
     }
 
     fun delete(id: String) {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +78,8 @@ import lagerplaner.composeapp.generated.resources.application_tents
 import lagerplaner.composeapp.generated.resources.application_text
 import lagerplaner.composeapp.generated.resources.application_unmeasured
 import lagerplaner.composeapp.generated.resources.camp_mark_applied
+import lagerplaner.composeapp.generated.resources.camp_mark_declined
+import lagerplaner.composeapp.generated.resources.camp_settle
 import lagerplaner.composeapp.generated.resources.fraunces_semibold
 import lagerplaner.composeapp.generated.resources.inter_regular
 import lagerplaner.composeapp.generated.resources.inter_semibold
@@ -95,7 +99,8 @@ internal class ApplicationActions(
     val onSharePng: ((sketch: PlannerProject) -> Unit)? = null,
     /** Keeps what was typed; called whenever the user leaves the fields for good or uses what is in them. */
     val onKeep: (people: Int?, contact: Contact) -> Unit = { _, _ -> },
-    val onApply: () -> Unit = {},
+    /** Takes the camp with its new status; null when the user may not change it. */
+    val onStatus: ((PlannerProject) -> Unit)? = null,
 )
 
 /** What an organizer's form asks for: people, tents, width and depth with the ropes, a contact, and a sketch, all on one sheet. */
@@ -222,8 +227,23 @@ internal fun ApplicationDialog(
             },
             modifier = wide,
         ) { Text(stringResource(if (copied) Res.string.application_copied else Res.string.application_copy)) }
-        if (!project.template && project.status == CampStatus.DRAFT) {
-            TextButton(onClick = actions.onApply, modifier = wide) { Text(stringResource(Res.string.camp_mark_applied)) }
+        if (!project.template && actions.onStatus != null) ApplicationStatus(project, actions.onStatus)
+    }
+}
+
+/** Where the application stands, and the answer once it is there. */
+@Composable
+private fun ApplicationStatus(
+    project: PlannerProject,
+    onChange: (PlannerProject) -> Unit,
+) {
+    val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    var settling by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (project.status == CampStatus.DRAFT) {
+            TextButton(onClick = { onChange(project.withStatus(CampStatus.APPLIED)) }, modifier = wide) {
+                Text(stringResource(Res.string.camp_mark_applied))
+            }
         } else if (project.status == CampStatus.APPLIED) {
             Text(
                 stringResource(Res.string.application_applied),
@@ -231,7 +251,27 @@ internal fun ApplicationDialog(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { if (project.startDate == null) settling = true else onChange(project.withStatus(CampStatus.SETTLED)) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.camp_settle)) }
+                OutlinedButton(
+                    onClick = { onChange(project.withStatus(CampStatus.DECLINED)) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.camp_mark_declined)) }
+            }
         }
+    }
+    if (settling) {
+        SettleDialog(
+            project,
+            onSettle = {
+                settling = false
+                onChange(it)
+            },
+            onDismiss = { settling = false },
+        )
     }
 }
 

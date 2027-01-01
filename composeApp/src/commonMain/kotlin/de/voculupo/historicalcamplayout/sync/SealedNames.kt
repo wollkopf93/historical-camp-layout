@@ -19,9 +19,12 @@ private val NAMES_OF_PERSON = mapOf(NAME to "\"?\"")
 /** Whose tent it is, and "Familie Weber". */
 private val NAMES_OF_TENT = mapOf("own" to "null", "label" to "\"\"")
 
+private val NAMES_OF_OWN_TENT = mapOf("owners" to "[]", NAME to "\"\"")
+
 private fun namesIn(partId: String): Map<String, String> =
     when {
-        partId.startsWith(PERSON) -> NAMES_OF_PERSON
+        partId.startsWith(PERSON) || partId.startsWith(MEMBER) -> NAMES_OF_PERSON
+        partId.startsWith(OWN_TENT) -> NAMES_OF_OWN_TENT
         partId.startsWith(TENT) -> NAMES_OF_TENT
         else -> emptyMap()
     }

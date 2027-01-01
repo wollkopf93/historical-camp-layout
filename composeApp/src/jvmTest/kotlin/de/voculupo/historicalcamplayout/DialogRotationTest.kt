@@ -25,7 +25,7 @@ class DialogRotationTest {
         keepsInput("Mein Zelt") { PresetDialog(defaultPresets().first { it.id == "round_4" }, onConfirm = {}, onDismiss = {}) }
 
     @Test
-    fun spacingDialog_keepsTheInput() = keepsInput("4.25") { SpacingDialog(SpacingRules(), onConfirm = {}, onDismiss = {}) }
+    fun spacingDialog_keepsTheInput() = keepsInput("4,25") { SpacingDialog(SpacingRules(), onConfirm = {}, onDismiss = {}) }
 
     private fun keepsInput(
         typed: String,

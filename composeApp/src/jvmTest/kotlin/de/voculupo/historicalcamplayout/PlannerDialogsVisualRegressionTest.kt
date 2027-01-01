@@ -52,7 +52,7 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
     fun phoneReset() =
         phone("reset") {
             press("Mehr")
-            onNodeWithText("Projekt zurücksetzen").performScrollTo().performClick()
+            onNodeWithText("Plan leeren").performScrollTo().performClick()
         }
 
     @Test
@@ -70,6 +70,6 @@ class PlannerDialogsVisualRegressionTest : VisualRegression() {
     fun desktopNotice() =
         desktop("notice", saved(planned("Burgfest", null)) { importResult = Result.success(null) }) {
             press("Burgfest ▾")
-            press("Import Datei")
+            press("Datei öffnen")
         }
 }

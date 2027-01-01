@@ -1,5 +1,7 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.navigation3.runtime.NavKey
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import kotlinx.datetime.LocalDate
@@ -455,6 +457,9 @@ data class PlannerUiState(
     /** The site got smaller and pushed tents into each other: the app offers to arrange them anew. */
     val siteTooTight: Boolean = false,
 ) {
+    /** The open camp belongs to a group in which the user only watches. */
+    val viewOnly: Boolean get() = project.id in viewOnlyCampIds
+
     /** The camp overview instead of the plan. */
     val showCamps: Boolean get() = backStack.last() == Screen.Camps
 

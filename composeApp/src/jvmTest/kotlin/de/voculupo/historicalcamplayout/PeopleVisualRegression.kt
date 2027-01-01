@@ -226,7 +226,7 @@ class PeoplePhoneVisualRegressionTest : PeopleVisualRegression() {
     fun phoneShareNames() =
         phone("share-names", withPeople()) {
             press("Mehr")
-            onAllNodesWithText("Export Datei").onLast().performScrollTo().performClick()
+            onAllNodesWithText("Als Datei speichern").onLast().performScrollTo().performClick()
         }
 }
 
@@ -278,7 +278,7 @@ class PeopleDesktopVisualRegressionTest : PeopleVisualRegression() {
     fun desktopOurTents() =
         desktop("our-tents", bigCamp()) {
             openPeople()
-            onNodeWithText("Gruppe bearbeiten").performScrollTo().performClick()
+            onNodeWithText("Lagerleute bearbeiten").performScrollTo().performClick()
             settle()
             onNodeWithText("Neues Zelt").performScrollTo()
         }

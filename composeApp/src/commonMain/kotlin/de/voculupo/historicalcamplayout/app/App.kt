@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -50,13 +51,13 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import de.voculupo.historicalcamplayout.CampPlans
-import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.OwnTent
 import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.Screen
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.canvas.DraggedPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.PresetDrag
@@ -94,6 +95,8 @@ import lagerplaner.composeapp.generated.resources.import_keep_both
 import lagerplaner.composeapp.generated.resources.import_missing_types
 import lagerplaner.composeapp.generated.resources.import_replace
 import lagerplaner.composeapp.generated.resources.people_crew
+import lagerplaner.composeapp.generated.resources.plan_view_only
+import lagerplaner.composeapp.generated.resources.plan_view_only_text
 import lagerplaner.composeapp.generated.resources.save_failed
 import lagerplaner.composeapp.generated.resources.site_tight_keep
 import lagerplaner.composeapp.generated.resources.site_tight_rearrange
@@ -126,6 +129,10 @@ internal class ShellActions(
     val onExportFile: () -> Unit = {},
     val onShareFile: () -> Unit = {},
     val onEditCrew: () -> Unit = {},
+    /** Null while the camp can't go to a group: it is in one, not saved yet, or syncing isn't offered. */
+    val onShareCamp: (() -> Unit)? = null,
+    /** Says why nothing can be changed in a camp the user only watches. */
+    val onViewOnly: () -> Unit = {},
     /** Pitches one of the group's tents; asks first when none of its owners comes. */
     val onOwnTent: (OwnTent) -> Unit = {},
     /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
@@ -173,7 +180,8 @@ fun App(
     // The camp whose plan the new camp starts with.
     var planFromId by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlanPicker by rememberSaveable { mutableStateOf(false) }
-    var showApplication by rememberSaveable { mutableStateOf(false) }
+    // Its camp may take a moment to open from the overview.
+    var applicationCampId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCrew by rememberSaveable { mutableStateOf(false) }
     // Waits for the answer whether the names of the people may go along.
     var handover by rememberSaveable { mutableStateOf<Handover?>(null) }
@@ -181,6 +189,10 @@ fun App(
     var askedTentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showSync by rememberSaveable { mutableStateOf(false) }
+    // On its way to a group, which may take signing in first.
+    var sharingCampId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showViewOnly by rememberSaveable { mutableStateOf(false) }
+    val syncState = syncViewModel?.state?.collectAsStateWithLifecycle()?.value
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     // A sheet lies over the plan and dims it (phones).
@@ -249,14 +261,21 @@ fun App(
             onEditCamp = {
                 // The start card's name field ignores changes while it has the focus, so it must let go first.
                 rootFocusRequester.requestFocus()
-                editingCampId = state.project.id
+                if (state.viewOnly) showViewOnly = true else editingCampId = state.project.id
             },
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
-            onOpenApplication = { showApplication = true },
+            onOpenApplication = { applicationCampId = state.project.id },
             onOpenInfo = { showInfo = true },
             onSharePng = if (viewModel.canShare) ({ start(Handover.SHARE_IMAGE) }) else null,
             onShareFile = { start(Handover.SHARE_FILE) },
             onEditCrew = { showCrew = true },
+            onShareCamp =
+                if (syncState != null && syncState.teamOf(state.project.id) == null && state.camps.any { it.id == state.project.id }) {
+                    ({ sharingCampId = state.project.id })
+                } else {
+                    null
+                },
+            onViewOnly = { showViewOnly = true },
             onOwnTent = { tent ->
                 val isFree =
                     tent.owners.isEmpty() || OwnTents.anyOwnerComes(state.project, tent) ||
@@ -321,6 +340,11 @@ fun App(
                                 onEditCrew = { showCrew = true },
                                 sync = syncViewModel,
                                 onOpenSync = { showSync = true },
+                                onShareCamp = { sharingCampId = it },
+                                onApplication = {
+                                    campsViewModel.open(it)
+                                    applicationCampId = it
+                                },
                                 onHandover = ::start,
                             )
                         }
@@ -342,13 +366,7 @@ fun App(
         if (showAutoSetup) {
             AutoSetupDialog(
                 presets = state.presets,
-                project =
-                    if (rearrange) {
-                        val request = PlannerDomainOps.rearrangeRequest(state.project, state.presets.associateBy { it.id })
-                        state.project.copy(autoSetup = request)
-                    } else {
-                        state.project
-                    },
+                project = if (rearrange) state.rearranged() else state.project,
                 onConfirm = {
                     // The dialog stays open (and blocks edits) while the draft is made; closing it cancels.
                     val draft = withContext(Dispatchers.Default) { viewModel.autoSetupDraft(it, rearrange) }
@@ -397,7 +415,7 @@ fun App(
                 onDismiss = { showPlanPicker = false },
             )
         }
-        if (showApplication) {
+        if (applicationCampId == state.project.id) {
             val sketchPng = { sketch: PlannerProject -> renderCampPng(sketch, state.presets, presetNames, fontFamilyResolver, planFont) }
             ApplicationDialog(
                 project = state.project,
@@ -410,7 +428,7 @@ fun App(
                         onSharePdf = if (viewModel.canShare) viewModel.applicant::sharePdf else null,
                         onSharePng = if (viewModel.canShare) ({ viewModel.sharePng(sketchPng(it)) }) else null,
                         onKeep = viewModel.applicant::keep,
-                        onApply = { viewModel.camps.saveDetails(state.project.withStatus(CampStatus.APPLIED)) },
+                        onStatus = if (state.viewOnly) null else ({ viewModel.camps.saveDetails(it) }),
                     ),
                 render = { sketch, scale ->
                     renderCampPng(
@@ -424,7 +442,7 @@ fun App(
                         everyName = scale.everyName,
                     )
                 },
-                onDismiss = { showApplication = false },
+                onDismiss = { applicationCampId = null },
             )
         }
         handover?.let { what ->
@@ -437,7 +455,20 @@ fun App(
                 onDismiss = { handover = null },
             )
         }
-        if (syncViewModel != null) SyncDialogs(syncViewModel, state.camps, showSync, onShow = { showSync = it })
+        if (syncViewModel != null) {
+            SyncDialogs(
+                syncViewModel,
+                state.camps,
+                showSync,
+                onShow = { showSync = it },
+                sharingCampId,
+                onShareEnd = { sharingCampId = null },
+            )
+            EnterGroup(syncViewModel, viewModel, onEnter = { showSync = false })
+        }
+        if (showViewOnly) {
+            ViewOnlyDialog(syncState?.teamOf(state.project.id)?.name.orEmpty(), onDismiss = { showViewOnly = false })
+        }
         if (showCrew) CrewSheet(state, viewModel, shownToday, onDismiss = { showCrew = false })
         askedTentId?.let { OwnersQuestion(it, state, viewModel, onDone = { askedTentId = null }) }
         if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
@@ -455,13 +486,7 @@ fun App(
                 onDismiss = viewModel::dismissSiteTooTight,
             )
         }
-        state.notice?.let { notice ->
-            AlertDialog(
-                onDismissRequest = viewModel::dismissNotice,
-                confirmButton = { TextButton(onClick = viewModel::dismissNotice) { Text(stringResource(Res.string.close)) } },
-                text = { Text(stringResource(notice.text)) },
-            )
-        }
+        state.notice?.let { NoticeDialog(it, viewModel::dismissNotice) }
         state.pendingImport?.let { import ->
             ImportConflictDialog(
                 names = import.camps + import.typeIds.map { presetNames[it] ?: it },
@@ -470,30 +495,62 @@ fun App(
                 onDismiss = viewModel.camps::cancelImport,
             )
         }
-        if (showNewPreset) {
-            PresetDialog(
-                preset = null,
-                onConfirm = {
-                    showNewPreset = false
-                    viewModel.savePreset(it)
-                    // Lit in the list and among the recently used, so it is found at once.
-                    viewModel.selectPreset(it.id)
-                },
-                onDismiss = { showNewPreset = false },
-            )
-        }
-        state.presets.firstOrNull { it.id == editingPresetId }?.let { preset ->
-            PresetDialog(
-                preset = preset,
-                onConfirm = {
-                    editingPresetId = null
-                    viewModel.savePreset(it)
-                },
-                onDismiss = { editingPresetId = null },
-            )
-        }
+        PresetDialogs(
+            viewModel,
+            edited = state.presets.firstOrNull { it.id == editingPresetId },
+            onEditEnd = { editingPresetId = null },
+            isNew = showNewPreset,
+            onNewEnd = { showNewPreset = false },
+        )
     }
 }
+
+@Composable
+private fun NoticeDialog(
+    notice: Notice,
+    onDismiss: () -> Unit,
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
+    text = { Text(stringResource(notice.text)) },
+)
+
+/** For a tent type of the user's own, and for changing any. */
+@Composable
+private fun PresetDialogs(
+    viewModel: PlannerViewModel,
+    edited: TentPreset?,
+    onEditEnd: () -> Unit,
+    isNew: Boolean,
+    onNewEnd: () -> Unit,
+) {
+    if (isNew) {
+        PresetDialog(
+            preset = null,
+            onConfirm = {
+                onNewEnd()
+                viewModel.savePreset(it)
+                // Lit in the list and among the recently used, so it is found at once.
+                viewModel.selectPreset(it.id)
+            },
+            onDismiss = onNewEnd,
+        )
+    }
+    if (edited != null) {
+        PresetDialog(
+            preset = edited,
+            onConfirm = {
+                onEditEnd()
+                viewModel.savePreset(it)
+            },
+            onDismiss = onEditEnd,
+        )
+    }
+}
+
+/** The plan with a setup of just the tents that stand on it. */
+private fun PlannerUiState.rearranged(): PlannerProject =
+    project.copy(autoSetup = PlannerDomainOps.rearrangeRequest(project, presets.associateBy { it.id }))
 
 /** A smaller site pushed tents into each other: arrange them anew, take the size back, or leave it. */
 @Composable
@@ -636,6 +693,7 @@ private fun arrowStep(
     }
 }
 
+private const val PLAN_OPENS_MS = 600L
 private const val FINE_STEP_METERS = 0.1f
 
 /** The preset's name following the finger while it is dragged out of the inventory. */
@@ -665,16 +723,63 @@ private fun SyncDialogs(
     camps: List<PlannerProject>,
     shown: Boolean,
     onShow: (Boolean) -> Unit,
+    sharingCampId: String?,
+    onShareEnd: () -> Unit,
 ) {
-    if (shown) SyncDialog(syncViewModel, camps, onDismiss = { onShow(false) })
-    // While signing in, the sync dialog shows the progress and the way to cancel.
+    val state by syncViewModel.state.collectAsStateWithLifecycle()
     val request by syncViewModel.request.collectAsStateWithLifecycle()
-    if (!request.running) OpenedInvitationDialog(syncViewModel, onJoin = { onShow(true) })
+    if (shown) SyncDialog(syncViewModel, camps, onDismiss = { onShow(false) })
+    camps.firstOrNull { it.id == sharingCampId }?.let { ShareCampDialog(it, syncViewModel, onDismiss = onShareEnd) }
+    OpenedInvitationDialog(syncViewModel)
+    SyncNewsDialog(syncViewModel, camps)
+    request.invitation?.let { (groupId, link) ->
+        state.teams.firstOrNull { it.id == groupId }?.let { InvitationDialog(it, link, syncViewModel) }
+    }
     DeletedElsewhereDialog(syncViewModel)
     SyncProblemDialog(syncViewModel)
 }
 
-/** The group and its tents, over the plan or the overview. */
+/** Takes whoever joined a group to its camp, or to the overview when there are several. */
+@Composable
+private fun EnterGroup(
+    syncViewModel: SyncViewModel,
+    viewModel: PlannerViewModel,
+    onEnter: () -> Unit,
+) {
+    val request by syncViewModel.request.collectAsStateWithLifecycle()
+    val enter by rememberUpdatedState(onEnter)
+    val groupId = request.entering
+    LaunchedEffect(groupId) {
+        if (groupId == null) return@LaunchedEffect
+        enter()
+        viewModel.finishIntro()
+        val camps =
+            syncViewModel.state.value.shared.values
+                .filter { it.groupId == groupId }
+        if (camps.size == 1) {
+            viewModel.camps.open(camps.single().campId)
+            // Once the plan is there: the first look shows all of it.
+            delay(PLAN_OPENS_MS)
+            viewModel.fitPlan()
+        } else {
+            viewModel.camps.showOverview()
+        }
+        syncViewModel.entered()
+    }
+}
+
+@Composable
+private fun ViewOnlyDialog(
+    groupName: String,
+    onDismiss: () -> Unit,
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(Res.string.plan_view_only)) },
+    text = { Text(stringResource(Res.string.plan_view_only_text, groupName)) },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
+)
+
+/** The camp people and their tents, over the plan or the overview. */
 @Composable
 private fun CrewSheet(
     state: PlannerUiState,

@@ -25,7 +25,7 @@ group**. Runs on **Android** and **desktop** (Windows, macOS, Linux).
 
 Every camp of the season, as a list and a calendar, with place, dates and notes. The next camp is counted down.
 
-Enter who comes along: your regular group and guests, for all nights or just one, each in a tent. The calendar shows who is at
+Enter who comes along: your camp people and guests, for all nights or just one, each in a tent. The calendar shows who is at
 which camp, and on the desktop a table has the whole year. Names stay out of exported files unless you include them.
 Say whose each tent is, and it is planned as soon as one of its owners comes. Children and adults are counted separately.
 

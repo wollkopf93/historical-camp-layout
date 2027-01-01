@@ -27,6 +27,11 @@ An invitation is a link to `docs/join.html` with the code behind the `#`. Androi
 of its own, `wollkopf93.github.io`. Without it the page opens, and its button opens the app. The installed app for macOS
 knows the button as well. On Windows and Linux, and in debug builds on a computer, the link is pasted under "Join group".
 
+## The user's own devices
+
+Everybody has a group of their own for their devices, with their account id as its id. Besides the camps it holds one document
+named `crew`, which is no camp: the camp people, their tents and the tent types those need. `CrewSync` merges it, and the names in it are sealed like all others. Changes are collected for 5 seconds.
+
 ## Few accesses
 
 Firestore counts every document that is read or written, whatever its size. So a camp with all its tents is one document, and one

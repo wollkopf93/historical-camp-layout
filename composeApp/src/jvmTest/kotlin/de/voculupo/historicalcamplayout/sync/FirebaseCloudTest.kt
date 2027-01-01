@@ -1,11 +1,14 @@
 package de.voculupo.historicalcamplayout.sync
 
+import de.voculupo.historicalcamplayout.AppSettings
 import de.voculupo.historicalcamplayout.ClothColor
+import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.InMemoryStorage
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.defaultPresets
 import de.voculupo.historicalcamplayout.features.planner.state.CampSession
+import de.voculupo.historicalcamplayout.features.planner.state.Campers
 import de.voculupo.historicalcamplayout.sync.firebase.EMULATOR_OPTIONS
 import de.voculupo.historicalcamplayout.sync.firebase.FirebaseCloud
 import de.voculupo.historicalcamplayout.sync.firebase.emulatorToken
@@ -389,6 +392,31 @@ class FirebaseCloudTest {
                 assertEquals("\"Burgfest\"", anna.cloud.fetch(camp).getValue(CAMP_PART)["name"])
                 coroutineContext.cancelChildren()
             }
+        }
+
+    /** The camp people are no camp, but the rules let them through as one. */
+    @Test
+    fun thePeopleComeToTheOtherDevice() =
+        runBlocking<Unit> {
+            val anna = user("crew")
+            coroutineScope {
+                val (pc, phone) =
+                    listOf(listOf(CrewMember("p1", "Julian")), emptyList()).map { people ->
+                        val storage = InMemoryStorage().also { it.saveSettings(AppSettings(crew = people, syncOwnCamps = true)) }
+                        val session = CampSession(storage).also { it.state.value = it.state.value.copy(crew = people) }
+                        launch { CampSync(session, storage, anna.cloud).run() }
+                        session to storage
+                    }
+                phone.first.state.await { state -> state.crew.map { it.name } == listOf("Julian") }
+                Campers(phone.first, phone.second).addMember("Erika")
+                pc.first.state.await { state -> state.crew.map { it.name } == listOf("Julian", "Erika") }
+                assertTrue(
+                    pc.first.state.value.camps
+                        .isEmpty(),
+                )
+                coroutineContext.cancelChildren()
+            }
+            anna.cloud.deleteGroup(anna.id())
         }
 
     @Test

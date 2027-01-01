@@ -254,7 +254,7 @@ private fun ColumnScope.SelectedAssetEditor(
         onDone = viewModel::commitHistory,
     )
     Text(
-        stringResource(Res.string.height_range, asset.heightRange.minMeters.toString(), asset.heightRange.maxMeters.toString()),
+        stringResource(Res.string.height_range, formatMeters(asset.heightRange.minMeters), formatMeters(asset.heightRange.maxMeters)),
         style = MaterialTheme.typography.bodyMedium,
     )
     ClothColors(listOf(asset), viewModel, preset)

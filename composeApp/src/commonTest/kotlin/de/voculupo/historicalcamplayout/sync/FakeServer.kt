@@ -168,10 +168,18 @@ internal class FakeCloud(
         server.data.update { data -> data.copy(invites = data.invites.filterValues { it != groupId }) }
     }
 
-    override suspend fun join(code: String) {
+    override suspend fun join(code: String): String {
         connected()
         val groupId = server.data.value.invites[code] ?: throw CloudException(CloudProblem.BAD_INVITE)
-        changeMembers(groupId) { it + GroupMember(user.id, user.name, GroupRole.VIEWER) }
+        changeMembers(groupId) {
+            if (it.any { member -> member.id == user.id }) {
+                it
+            } else {
+                it +
+                    GroupMember(user.id, user.name, GroupRole.VIEWER)
+            }
+        }
+        return groupId
     }
 
     override fun camps(groupId: String) =

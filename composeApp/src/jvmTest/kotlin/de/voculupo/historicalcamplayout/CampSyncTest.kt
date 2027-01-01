@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout
 
 import de.voculupo.historicalcamplayout.features.planner.state.CampSession
+import de.voculupo.historicalcamplayout.features.planner.state.Campers
 import de.voculupo.historicalcamplayout.sync.CampSync
 import de.voculupo.historicalcamplayout.sync.CloudAccount
 import de.voculupo.historicalcamplayout.sync.CloudCamp
@@ -50,9 +51,9 @@ class CampSyncTest {
             CampSession(storage).apply {
                 val camps = storage.loadProjects()
                 val types = defaultPresets() + storage.types
-                val tents = storage.loadSettings()?.tents.orEmpty()
+                val settings = storage.loadSettings() ?: AppSettings()
                 val first = camps.firstOrNull() ?: PlannerProject(id = "blank$user")
-                state.update { it.copy(camps = camps, presets = types, ownTents = tents, project = first) }
+                state.update { it.copy(camps = camps, presets = types, crew = settings.crew, ownTents = settings.tents, project = first) }
                 resetHistory(state.value.project)
             }
         val sync = CampSync(session, storage, cloud) { scope.testScheduler.currentTime }
@@ -836,5 +837,171 @@ class CampSyncTest {
             settle()
             assertEquals("Ben", ben.open.place)
             assertEquals("Ben", anna.open.place)
+        }
+
+    // --- The camp people and their tents
+
+    private val julian = CrewMember("p1", "Julian")
+    private val erika = CrewMember("p2", "Erika", child = true)
+
+    private fun withCrew(
+        people: List<CrewMember>,
+        tents: List<OwnTent> = emptyList(),
+        types: List<TentPreset> = emptyList(),
+    ) = InMemoryStorage().also {
+        it.saveSettings(AppSettings(crew = people, tents = tents, syncOwnCamps = true))
+        it.types = types
+    }
+
+    private val Device.crew get() = session.state.value.crew
+    private val Device.tents get() = session.state.value.ownTents
+
+    private fun Device.campers() = Campers(session, storage)
+
+    @Test
+    fun peopleAndTentsComeToTheSecondDevice_andChangesGoBothWays() =
+        runTest {
+            val weber = OwnTent("own-1", own.id, name = "Familie Weber", owners = listOf(julian))
+            val pc = device("anna", withCrew(listOf(julian), listOf(weber), listOf(own))).start()
+            settle()
+            val phone = device("anna", withCrew(emptyList())).start()
+            settle()
+            assertEquals(listOf(julian) to listOf(weber), phone.crew to phone.tents)
+            assertEquals(
+                own,
+                phone.session.state.value.presets
+                    .first { it.id == own.id },
+            )
+            assertTrue(pc.session.state.value.camps.size == phone.session.state.value.camps.size)
+
+            phone.campers().addMember("Erika", child = true)
+            pc.campers().changeMember("p1", "Jule", child = false)
+            settle()
+            listOf(pc, phone).forEach { assertEquals(setOf("Jule", "Erika"), it.crew.map { person -> person.name }.toSet()) }
+            assertEquals(listOf("Jule"), phone.tents.single().ownerNames)
+
+            pc.campers().removeTent("own-1")
+            pc.campers().dismiss("p1")
+            settle()
+            assertEquals(listOf("Erika") to 0, phone.crew.map { it.name } to phone.tents.size)
+            assertEquals(phone.crew, phone.storage.loadSettings()?.crew)
+            assertFalse(pc.sync.state.value.crewUnsent)
+        }
+
+    @Test
+    fun theServerSeesNoNamesOfTheCrew() =
+        runTest {
+            device("anna", withCrew(listOf(julian), listOf(OwnTent("own-1", "x", name = "Familie Weber", owners = listOf(julian))))).start()
+            settle()
+            val content =
+                server.data.value.camps.values
+                    .single()
+                    .parts
+                    .toString()
+            assertTrue("member:p1" in content && "own:own-1" in content)
+            assertFalse("Julian" in content || "Weber" in content)
+        }
+
+    @Test
+    fun devicesThatBothKnowSomebodyListThemOnce() =
+        runTest {
+            val other = CrewMember("q1", "julian ")
+            val first = device("anna", withCrew(listOf(julian, erika))).start()
+            settle()
+            val storage = withCrew(listOf(other.copy(name = "julian"), CrewMember("q2", "Karl")))
+            storage.saveProject(camp.copy(campers = listOf(Camper("q1", "julian"))))
+            val second = device("anna", storage).start()
+            settle()
+            assertEquals(listOf("p1", "p2", "q2"), second.crew.map { it.id })
+            assertEquals(first.crew, second.crew)
+            assertEquals(listOf("p1"), second.open.campers.map { it.id })
+        }
+
+    @Test
+    fun whatIsChangedOfflineArrivesAfterARestart_andNothingComesBack() =
+        runTest {
+            val pc = device("anna", withCrew(listOf(julian, erika))).start()
+            settle()
+            val phone = device("anna", withCrew(emptyList())).start()
+            settle()
+            phone.stop()
+            phone.campers().dismiss("p2")
+            pc.campers().addMember("Karl")
+            settle()
+            val again = device("anna", phone.storage).start()
+            settle()
+            assertEquals(listOf("Julian", "Karl"), again.crew.map { it.name })
+            assertEquals(listOf("Julian", "Karl"), pc.crew.map { it.name })
+        }
+
+    @Test
+    fun withoutOwnDevicesThePeopleStayHere() =
+        runTest {
+            val pc = device("anna", withCrew(listOf(julian)).also { it.saveSettings(AppSettings(crew = listOf(julian))) }).start()
+            settle()
+            assertTrue(
+                pc.sync.state.value.accountKnown &&
+                    server.data.value.camps
+                        .isEmpty(),
+            )
+        }
+
+    // --- What the groups dialog tells
+
+    @Test
+    fun aLeadHearsOnceWhoJoined() =
+        runTest {
+            val anna = device("anna").start()
+            val id = anna.cloud.createGroup("Sippe")
+            settle()
+            val ben = device("ben").start()
+            ben.cloud.join(anna.cloud.invite(id))
+            settle()
+            assertEquals(
+                listOf("ben"),
+                anna.sync.state.value.newMembers[id]
+                    ?.map { it.id },
+            )
+            assertTrue(
+                ben.sync.state.value.newMembers
+                    .isEmpty(),
+            )
+            anna.stop()
+            val again = device("anna", anna.storage).start()
+            assertEquals(
+                listOf("ben"),
+                again.sync.state.value.newMembers[id]
+                    ?.map { it.id },
+            )
+            again.sync.greet(id, "ben")
+            assertTrue(
+                again.sync.state.value.newMembers
+                    .isEmpty(),
+            )
+            again.stop()
+            assertTrue(
+                device("anna", anna.storage)
+                    .start()
+                    .sync.state.value.newMembers
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun theStateSaysWhatIsStillToBeSent() =
+        test { anna, ben ->
+            anna.cloud.online.value = false
+            anna.move("t1", 5f)
+            settle()
+            assertEquals(setOf("c"), anna.sync.state.value.unsent)
+            assertEquals(CloudProblem.OFFLINE, assertFailsWith<CloudException> { anna.sync.syncNow() }.problem)
+            assertTrue(anna.sync.state.value.offline)
+            anna.cloud.online.value = true
+            settleLong()
+            assertTrue(
+                anna.sync.state.value.unsent
+                    .isEmpty() && !anna.sync.state.value.offline,
+            )
+            assertEquals(5f, ben.x("t1"))
         }
 }

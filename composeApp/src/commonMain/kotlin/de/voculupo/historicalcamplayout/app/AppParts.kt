@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,7 +32,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,13 +60,12 @@ import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
-import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
+import de.voculupo.historicalcamplayout.features.properties.formatMeters
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
-import de.voculupo.historicalcamplayout.presetDisplayName
 import de.voculupo.historicalcamplayout.rememberAssetNames
 import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import kotlinx.coroutines.flow.first
@@ -103,6 +102,7 @@ import lagerplaner.composeapp.generated.resources.measurement
 import lagerplaner.composeapp.generated.resources.multi_select_count
 import lagerplaner.composeapp.generated.resources.multi_select_hint
 import lagerplaner.composeapp.generated.resources.outline_rectangle
+import lagerplaner.composeapp.generated.resources.plan_view_only
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.reset
 import lagerplaner.composeapp.generated.resources.reset_confirm_text
@@ -253,6 +253,19 @@ private fun ToolHintCard(
     }
 }
 
+/** Over a plan that the user only watches, where undo and redo would be. */
+@Composable
+internal fun ViewOnlyBadge(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        Icon(painterResource(Res.drawable.ic_lock), null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(Res.string.plan_view_only), maxLines = 1)
+    }
+}
+
 /** Phones: the tools of the desktop's rail as one small bar; a second tap ends a tool. */
 @Composable
 internal fun MapTools(
@@ -260,24 +273,50 @@ internal fun MapTools(
     viewModel: PlannerViewModel,
     modifier: Modifier = Modifier,
 ) {
-    FloatingSurface(modifier = modifier) {
-        Row(modifier = Modifier.padding(horizontal = 4.dp)) {
+    FloatingSurface(modifier = modifier, shape = MaterialTheme.shapes.large) {
+        Row(modifier = Modifier.padding(4.dp)) {
             listOf(
                 Triple(PlannerToolMode.Measure, Res.drawable.ic_measure, Res.string.tool_measure),
                 Triple(PlannerToolMode.BlockZone, Res.drawable.ic_block, Res.string.tool_area),
                 Triple(PlannerToolMode.MultiSelect, Res.drawable.ic_select_multi, Res.string.tool_multi_select),
-            ).forEach { (tool, icon, label) ->
-                IconToggleButton(
+            ).filter { (tool) -> tool == PlannerToolMode.Measure || !state.viewOnly }.forEach { (tool, icon, label) ->
+                MapTool(
+                    icon,
+                    label,
                     checked = state.currentTool == tool,
-                    onCheckedChange = { on -> viewModel.setTool(if (on) tool else PlannerToolMode.Select) },
                     enabled = tool != PlannerToolMode.MultiSelect || state.project.assets.isNotEmpty(),
-                    colors =
-                        IconButtonDefaults.iconToggleButtonColors(
-                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                ) { Icon(painterResource(icon), stringResource(label)) }
+                    onChange = { on -> viewModel.setTool(if (on) tool else PlannerToolMode.Select) },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun MapTool(
+    icon: DrawableResource,
+    label: StringResource,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val content = if (checked) colors.onSecondaryContainer else colors.onSurface
+    Surface(
+        checked = checked,
+        onCheckedChange = onChange,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        color = animateColorAsState(colors.secondaryContainer.copy(alpha = if (checked) 1f else 0f)).value,
+        contentColor = if (enabled) content else content.copy(alpha = 0.38f),
+    ) {
+        Column(
+            modifier = Modifier.widthIn(min = 54.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(painterResource(icon), null, modifier = Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }
@@ -397,16 +436,10 @@ internal fun ProjectFields(
 ) {
     var nameInput by remember(state.project.name) { mutableStateOf(state.project.name) }
     var widthInput by remember(state.project.parcel.widthMeters) {
-        mutableStateOf(
-            state.project.parcel.widthMeters
-                .toString(),
-        )
+        mutableStateOf(formatMeters(state.project.parcel.widthMeters))
     }
     var heightInput by remember(state.project.parcel.heightMeters) {
-        mutableStateOf(
-            state.project.parcel.heightMeters
-                .toString(),
-        )
+        mutableStateOf(formatMeters(state.project.parcel.heightMeters))
     }
     val width = parseSiteSide(widthInput)
     val height = parseSiteSide(heightInput)
@@ -576,7 +609,7 @@ internal fun SelectionCard(
     val preset = state.presets.firstOrNull { it.id == first.presetId }
     FloatingSurface(modifier = modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(onClick = onEdit, color = Color.Transparent, shape = MaterialTheme.shapes.small) {
+            Surface(onClick = onEdit, enabled = !state.viewOnly, color = Color.Transparent, shape = MaterialTheme.shapes.small) {
                 Row(modifier = Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         val title =
@@ -599,10 +632,12 @@ internal fun SelectionCard(
                             )
                         }
                     }
-                    Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!state.viewOnly) {
+                        Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            SelectionActions(state, viewModel, onDelete = onDelete)
+            if (!state.viewOnly) SelectionActions(state, viewModel, onDelete = onDelete)
         }
     }
 }

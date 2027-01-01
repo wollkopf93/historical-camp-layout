@@ -9,18 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,10 +41,8 @@ import de.voculupo.historicalcamplayout.sync.CloudGroup
 import de.voculupo.historicalcamplayout.sync.GroupMember
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
-import kotlinx.coroutines.flow.first
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.application_copied
-import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.sync_group_camps
@@ -56,8 +51,6 @@ import lagerplaner.composeapp.generated.resources.sync_group_delete_title
 import lagerplaner.composeapp.generated.resources.sync_group_end_text
 import lagerplaner.composeapp.generated.resources.sync_group_end_title
 import lagerplaner.composeapp.generated.resources.sync_group_leave
-import lagerplaner.composeapp.generated.resources.sync_group_name
-import lagerplaner.composeapp.generated.resources.sync_group_new
 import lagerplaner.composeapp.generated.resources.sync_group_no_camps
 import lagerplaner.composeapp.generated.resources.sync_invite
 import lagerplaner.composeapp.generated.resources.sync_invite_copy
@@ -76,9 +69,6 @@ import lagerplaner.composeapp.generated.resources.sync_role_planner
 import lagerplaner.composeapp.generated.resources.sync_role_planner_hint
 import lagerplaner.composeapp.generated.resources.sync_role_viewer
 import lagerplaner.composeapp.generated.resources.sync_role_viewer_hint
-import lagerplaner.composeapp.generated.resources.sync_share_confirm
-import lagerplaner.composeapp.generated.resources.sync_share_text
-import lagerplaner.composeapp.generated.resources.sync_share_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -124,7 +114,6 @@ internal fun GroupDialog(
             )
         }
     }
-    request.invitation?.takeIf { it.first == group.id }?.let { (_, link) -> InvitationDialog(group, link, viewModel) }
     group.members.firstOrNull { it.id == memberId }?.let { member ->
         MemberDialog(group, member, isMe = member.id == me, viewModel, onDismiss = { memberId = null })
     }
@@ -270,7 +259,7 @@ private fun MemberDialog(
 }
 
 @Composable
-private fun PickRow(
+internal fun PickRow(
     picked: Boolean,
     title: String,
     hint: String? = null,
@@ -291,7 +280,7 @@ private fun PickRow(
 
 @Suppress("DEPRECATION") // The replacement clipboard has no common way to put plain text on it.
 @Composable
-private fun InvitationDialog(
+internal fun InvitationDialog(
     group: CloudGroup,
     link: String,
     viewModel: SyncViewModel,
@@ -322,48 +311,4 @@ private fun InvitationDialog(
             Text(stringResource(Res.string.sync_invite_end), color = MaterialTheme.colorScheme.error)
         }
     }
-}
-
-private const val NEW_GROUP = ""
-
-/** Which group gets the camp, and what goes along. A new group can be made right here. */
-@Composable
-internal fun ShareCampDialog(
-    campName: String,
-    groups: List<CloudGroup>,
-    onPick: (groupId: String) -> Unit,
-    onNew: (name: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var picked by rememberSaveable { mutableStateOf(groups.firstOrNull()?.id ?: NEW_GROUP) }
-    var name by rememberSaveable { mutableStateOf("") }
-    TextInputDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.sync_share_title, campName)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                groups.forEach { group -> PickRow(picked == group.id, group.name) { picked = group.id } }
-                if (groups.isNotEmpty()) {
-                    PickRow(picked == NEW_GROUP, stringResource(Res.string.sync_group_new)) { picked = NEW_GROUP }
-                }
-                if (picked == NEW_GROUP) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it.take(80) },
-                        singleLine = true,
-                        label = { Text(stringResource(Res.string.sync_group_name)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Text(stringResource(Res.string.sync_share_text, campName))
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = picked != NEW_GROUP || name.isNotBlank(),
-                onClick = { if (picked == NEW_GROUP) onNew(name) else onPick(picked) },
-            ) { Text(stringResource(Res.string.sync_share_confirm)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
 }

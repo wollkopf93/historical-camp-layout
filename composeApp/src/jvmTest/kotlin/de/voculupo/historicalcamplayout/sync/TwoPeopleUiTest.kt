@@ -3,7 +3,6 @@ package de.voculupo.historicalcamplayout.sync
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -68,8 +67,8 @@ class TwoPeopleUiTest {
         waitUntil(timeoutMillis = 20_000) { onAllNodesWithContentDescription("Mehr zu Burgfest").fetchSemanticsNodes().isNotEmpty() }
 
     private fun ComposeUiTest.openGroup() {
-        waitUntil(timeoutMillis = 20_000) { onAllNodesWithContentDescription("Geräte und Gruppen").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithContentDescription("Geräte und Gruppen").performClick()
+        waitForText("Gruppen")
+        onNodeWithText("Gruppen").performClick()
         waitForText("Leute: ")
         // The list behind the dialog has a heading with the same name.
         onAllNodesWithText("Sippe").let { it[it.fetchSemanticsNodes().size - 1] }.performScrollTo().performClick()
@@ -89,18 +88,12 @@ class TwoPeopleUiTest {
 
         anna.app {
             waitForMenu()
-            // Until the groups have arrived, sharing opens the dialog of the groups.
-            waitUntil(timeoutMillis = 20_000) {
-                onNodeWithContentDescription("Mehr zu Burgfest").performClick()
-                onNodeWithText("In Gruppe teilen").performClick()
-                waitForIdle()
-                val ready = onAllNodesWithText("Teilen").fetchSemanticsNodes().isNotEmpty()
-                if (!ready) onNodeWithContentDescription("Schließen").performClick()
-                ready
-            }
+            onNodeWithContentDescription("Mehr zu Burgfest").performClick()
+            onNodeWithText("In Gruppe teilen").performClick()
+            waitForText("Name der Gruppe")
             onNode(hasSetTextAction()).performTextInput("Sippe")
             onNodeWithText("Teilen").performClick()
-            waitUntil(timeoutMillis = 20_000) { anna.storage.loadSyncedCamps().isNotEmpty() }
+            waitForText("„Burgfest“ ist jetzt in „Sippe“")
         }
         val group =
             anna.storage
@@ -114,9 +107,9 @@ class TwoPeopleUiTest {
             OpenedInvitation.open(inviteLink(code, isTest = true))
             waitForText("Du bist in eine Gruppe eingeladen")
             onNodeWithText("Anmelden und beitreten").performClick()
-            waitForText("Leute: 2, Lager: 1")
-            onNodeWithText("Sippe").performScrollTo().performClick()
-            waitForText("Burgfest")
+            waitForText("Du bist in „Sippe“ dabei")
+            onNodeWithText("Alles klar").performClick()
+            onNodeWithText("Nur ansehen").assertExists()
             waitUntil(timeoutMillis = 20_000) {
                 ben.storage
                     .loadSyncedCamps()
@@ -126,9 +119,9 @@ class TwoPeopleUiTest {
         }
 
         anna.app {
+            waitForText("Ben$run ist jetzt in „Sippe“")
+            onNodeWithText("Darf mitplanen").performClick()
             openGroup()
-            onNodeWithText("Ben$run").performScrollTo().performClick()
-            onNode(hasText("Ändert alle Lager")).performClick()
             waitForText("Plant mit")
         }
         ben.app {

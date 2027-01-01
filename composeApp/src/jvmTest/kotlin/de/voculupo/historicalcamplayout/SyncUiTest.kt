@@ -18,11 +18,13 @@ import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.sync.CampCloud
 import de.voculupo.historicalcamplayout.sync.CloudAccount
+import de.voculupo.historicalcamplayout.sync.CloudCamp
 import de.voculupo.historicalcamplayout.sync.FakeCloud
 import de.voculupo.historicalcamplayout.sync.FakeServer
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.OpenedInvitation
 import de.voculupo.historicalcamplayout.sync.inviteLink
+import de.voculupo.historicalcamplayout.sync.toParts
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -65,6 +67,8 @@ class SyncUiTest {
         app(width = 1400) {
             onNodeWithText("Geräte und Gruppen").performClick()
             onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Deine Lager auf allen Geräten?")
+            onNodeWithText("Nur auf diesem Gerät").performClick()
             waitForText("Angemeldet als Anna")
             onNodeWithText("Gruppe anlegen").performScrollTo().performClick()
             onNode(hasSetTextAction()).performTextInput("Sippe")
@@ -84,7 +88,8 @@ class SyncUiTest {
                 server.data.value.camps
                     .isNotEmpty()
             }
-            waitForText("Sippe")
+            waitForText("„Burgfest“ ist jetzt in „Sippe“")
+            onNodeWithText("Fertig").performClick()
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
             onNode(hasText("Löschen")).assertExists()
             onNodeWithText("Nicht mehr teilen").performClick()
@@ -95,11 +100,57 @@ class SyncUiTest {
             assertEquals(2, storage.loadProjects().size)
         }
 
+    /** Signing in on the way doesn't lose the camp, and the invitation is the next step. */
+    @Test
+    fun sharingLeadsFromTheCampToTheInvitation() =
+        app(width = 400) {
+            onNodeWithContentDescription("Mehr zu Burgfest").performClick()
+            onNodeWithText("In Gruppe teilen").performScrollTo().performClick()
+            waitForText("Zum Teilen brauchst du ein Google-Konto")
+            onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Name der Gruppe")
+            onNode(hasSetTextAction()).performTextInput("Sippe")
+            onNodeWithText("Teilen").performClick()
+            waitForText("„Burgfest“ ist jetzt in „Sippe“")
+            onNodeWithText("Jemanden einladen").performClick()
+            waitForText("join.html#")
+            assertEquals(1, server.data.value.camps.size)
+        }
+
+    @Test
+    fun aPlanCanBeSharedFromItsMenu() =
+        app(width = 400) {
+            onNodeWithText("Burgfest").performClick()
+            onNodeWithText("Mehr").performClick()
+            onNodeWithText("In Gruppe teilen").performScrollTo().performClick()
+            waitForText("„Burgfest“ teilen")
+        }
+
+    @Test
+    fun aNewMemberMayPlanWithOneTap() =
+        app(width = 1400) {
+            val ben = FakeCloud(server, CloudAccount("ben", "Ben"))
+            cloud.signIn()
+            val id = cloud.createGroup("Sippe")
+            waitUntil(timeoutMillis = 10_000) { storage.loadSettings()?.knownMembers?.get(id) != null }
+            ben.join(cloud.invite(id))
+            waitForText("Ben ist jetzt in „Sippe“")
+            onNodeWithText("Darf mitplanen").performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                server.data.value.groups
+                    .single()
+                    .roleOf("ben") == GroupRole.PLANNER
+            }
+            onNodeWithText("Ben ist jetzt in „Sippe“").assertDoesNotExist()
+        }
+
     @Test
     fun onePhoneSwitchSendsAllCamps() =
         app(width = 400) {
-            onNodeWithContentDescription("Geräte und Gruppen").performClick()
+            onNodeWithText("Gruppen").performClick()
             onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Deine Lager auf allen Geräten?")
+            onNodeWithText("Nur auf diesem Gerät").performClick()
             waitForText("Meine Lager auf allen Geräten")
             assertTrue(
                 server.data.value.camps
@@ -130,9 +181,8 @@ class SyncUiTest {
                     .members.size,
             )
             onNodeWithText("Anmelden und beitreten").performClick()
-            waitForText("Leute: 2, Lager: 0")
-            onNodeWithText("Sippe").performScrollTo().performClick()
-            waitForText("Anna (du)")
+            waitForText("Du bist in „Sippe“ dabei")
+            waitForText("Bisher hat noch niemand ein Lager geteilt.")
             assertEquals(
                 listOf(GroupRole.LEAD, GroupRole.VIEWER),
                 server.data.value.groups
@@ -141,6 +191,41 @@ class SyncUiTest {
                     .map { it.role },
             )
         }
+
+    /** Somebody new sees the camp they were invited for, without the intro and without buttons that do nothing. */
+    @Test
+    fun whoeverJoinsLandsInTheOnlyCamp() {
+        val ben = FakeCloud(server, CloudAccount("ben", "Ben"))
+        listOf(400, 1400).forEach { width ->
+            runDesktopComposeUiTest(width = width, height = 900) {
+                val id = ben.createGroup("Sippe $width")
+                val markt =
+                    PlannerProject(id = "x", name = "Markt", assets = listOf(PlacedAsset("t", "saxon_2x4", position = Vec2(3f, 3f))))
+                ben.addCamp(CloudCamp(id, "m$width"), markt.toParts(defaultPresets()))
+                val planner = PlannerViewModel(InMemoryStorage().apply { seenHints = emptySet() })
+                val anna = FakeCloud(server, CloudAccount("anna", "Anna"), signedIn = false)
+                setContent {
+                    App(
+                        viewModel = planner,
+                        sync = { viewModel { it.syncWith(anna) } },
+                        today = LocalDate(2027, 4, 1),
+                        isAndroid = width < 600,
+                    )
+                }
+                OpenedInvitation.open(inviteLink(ben.invite(id), isTest = true))
+                waitForText("Du bist in eine Gruppe eingeladen")
+                onNodeWithText("Anmelden und beitreten").performClick()
+                waitForText("Du bist in „Sippe $width“ dabei")
+                onNodeWithText("Alles klar").performClick()
+                assertEquals(false to "Markt", planner.uiState.value.run { showIntro to project.name })
+                onNodeWithText("Nur ansehen").assertIsDisplayed()
+                onNodeWithText("Messen").assertIsDisplayed()
+                listOf("Fläche", "Mehrere", "Zelte").forEach { onNodeWithText(it).assertDoesNotExist() }
+                onNodeWithText("Nur ansehen").performClick()
+                waitForText("Du schaust in „Sippe $width“ zu")
+            }
+        }
+    }
 
     /** The account arrives a moment after the start; until then the button could say the wrong thing. */
     @Test
@@ -165,7 +250,7 @@ class SyncUiTest {
     @Test
     fun whereSyncIsNotOfferedNothingShows() =
         app(width = 1400, offered = false) {
-            onNodeWithText("Alles exportieren").assertIsDisplayed()
+            onNodeWithText("Neues Lager").assertIsDisplayed()
             onNodeWithText("Geräte und Gruppen").assertDoesNotExist()
         }
 }

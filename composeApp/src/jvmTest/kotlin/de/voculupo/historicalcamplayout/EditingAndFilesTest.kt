@@ -179,6 +179,7 @@ class EditingAndFilesTest {
         vm.saveProject()
         vm.camps.saveAsTemplate(first, "Vorlage")
         vm.camps.duplicate(first, "(2)")
+        vm.camps.open(first)
         vm.placePresetAt("round_4", Vec2(12f, 5f))
 
         val type = vm.preset("round_4")

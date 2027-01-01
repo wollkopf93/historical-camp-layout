@@ -8,25 +8,37 @@ that part its version number.
 
 ### Deutsch
 
-- Neu: Geräte und Gruppen. Melde dich mit Google an, und deine Lager bleiben auf Handy und Computer gleich. Lade per Link andere in eine Gruppe ein und plant gemeinsam, auch gleichzeitig. Ohne Anmeldung bleibt alles wie bisher auf deinem Gerät.
+- Neu: Geräte und Gruppen. Melde dich mit Google an, und deine Lager, Lagerleute und Zelte bleiben auf Handy und Computer gleich. Lade per Link andere in eine Gruppe ein und plant gemeinsam, auch gleichzeitig. Ohne Anmeldung bleibt alles wie bisher auf deinem Gerät.
 - Heißt ein Zelt nach seinen Leuten, siehst du trotzdem, was es ist: Unter „Julians Zelt“ steht zum Beispiel „Sachsenzelt 2×4 mit Vordach“, auf dem Plan, sobald dort Platz ist.
 - Die Leute stehen jetzt nach Zelten sortiert, auch bei 20 Leuten übersichtlich. Tippe jemanden an und dann ein Zelt, schon ist die Person umgezogen. Wer noch fehlt, kommt über „Leute dazuholen“ mit, ganze Familien mit einem Tipp.
 - Neu: eure Zelte. Trag ein, wem welches Zelt gehört, auch mehreren zusammen. Kommt jemand mit, ist das eigene Zelt gleich eingeplant. Stellst du zuerst das Zelt auf, fragt die App nach den Eigentümern.
 - Zelte verleihen: Kommen die Eigentümer nicht mit, kann das Zelt trotzdem dabei sein. Es behält seinen Namen, und andere schlafen darin.
 - Kinder und Erwachsene werden getrennt gezählt, auch in der Bewerbung.
 - Wen du neu in die Gruppe aufnimmst, kannst du gleich bei allen geplanten Lagern eintragen. Bevor jemand aus der Gruppe fällt, fragt die App nach.
-- „Alles teilen“ und „Alles exportieren“ fragen jetzt, ob die Namen mit in die Datei sollen.
+- „Alles als Datei teilen“ und „Alles als Datei speichern“ fragen jetzt, ob die Namen mit in die Datei sollen.
+- Die Bewerbung findest du schneller: im Menü jedes Lagers in „Meine Lager“ und im Plan ganz oben unter „Mehr“. Kommt die Antwort, trägst du sie gleich dort ein.
+- Duplizierst du ein Lager, öffnet sich die Kopie sofort.
+- Hast du dein Lager schon benannt, fragt die Startkarte nicht noch einmal nach dem Namen.
+- Handy: Die Werkzeuge über dem Plan sind beschriftet, und „Meine Lager“ hat oben nur noch einen Knopf für Dateien.
+- Klarere Wörter: „Datei öffnen“, „Als Datei speichern“ und „Als Bild speichern“ statt Import und Export, „Plan leeren“ statt „Projekt zurücksetzen“, „Lagerleute“ statt „feste Gruppe“.
+- Maße stehen überall mit Komma, zum Beispiel „22,5“ statt „22.5“.
 
 ### English
 
-- New: devices and groups. Sign in with Google, and your camps stay the same on your phone and computer. Invite others to a group with a link and plan together, also at the same time. Without signing in, everything stays on your device as before.
+- New: devices and groups. Sign in with Google, and your camps, camp people and tents stay the same on your phone and computer. Invite others to a group with a link and plan together, also at the same time. Without signing in, everything stays on your device as before.
 - A tent called after its people still says what it is: under "Julian's tent" it says, for example, "Saxon tent 2×4 with porch", on the plan as soon as there is room.
 - People are now listed by tent, clear even with 20 of them. Tap a person, then a tent, and they have moved. Whoever is missing joins through "Bring people in", whole families with one tap.
 - New: your tents. Say whose each tent is, also several people's together. When somebody comes, their own tent is planned right away. If you pitch the tent first, the app asks about its owners.
 - Lending tents: if its owners are not coming, a tent can still be there. It keeps its name, and others sleep in it.
 - Children and adults are counted separately, in the application too.
 - Somebody new in the group can be put on the lists of all planned camps at once. Before somebody leaves the group, the app asks.
-- "Share all" and "Export all" now ask whether the names should go into the file.
+- "Share everything as a file" and "Save everything as a file" now ask whether the names should go into the file.
+- The application is quicker to find: in the menu of every camp in "My camps", and at the very top under "More" in the plan. When the answer comes, you enter it right there.
+- When you duplicate a camp, the copy opens right away.
+- Once your camp has a name, the start card does not ask for it again.
+- Phone: the tools above the plan have labels, and "My camps" has just one button for files at the top.
+- Clearer words: "Open a file", "Save as a file" and "Save as an image" instead of import and export, "Clear plan" instead of "Reset project", "Camp people" instead of "Camp group".
+- Sizes use the decimal sign of your language everywhere.
 
 ## 1.0.10
 

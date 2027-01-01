@@ -305,7 +305,7 @@ internal class FirebaseCloud(
             false
         }
 
-    override suspend fun join(code: String) {
+    override suspend fun join(code: String): String {
         val clean = code.uppercase().filter { it in CODE_LETTERS }
         if (clean.length != CODE_LENGTH) throw CloudException(CloudProblem.BAD_INVITE)
         val invite =
@@ -318,7 +318,7 @@ internal class FirebaseCloud(
                     ?.read(InviteDoc.serializer())
             }
         if (invite == null || invite.expires.seconds <= Clock.System.now().epochSeconds) throw CloudException(CloudProblem.BAD_INVITE)
-        if (isMember(invite.group)) return
+        if (isMember(invite.group)) return invite.group
         val me = me
         request {
             group(invite.group).updateFields {
@@ -327,6 +327,7 @@ internal class FirebaseCloud(
                 "joinedWith" to "$clean:${me.id}"
             }
         }
+        return invite.group
     }
 
     // --- Camps

@@ -168,7 +168,7 @@ class PeopleUiTest {
             press("Mehr zur Person")
             press("Gast")
             assertEquals(2, vm.uiState.value.crew.size)
-            onAllNodesWithText("Aus der Gruppe nehmen").onLast().performClick()
+            onAllNodesWithText("Aus den Lagerleuten nehmen").onLast().performClick()
             waitForIdle()
             assertEquals(1, vm.uiState.value.crew.size)
         }

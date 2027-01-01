@@ -89,12 +89,13 @@ class OnboardingUiTest {
             onNode(hasSetTextAction() and hasText("Name")).performTextInput("Autumn")
             onNodeWithText("Create").performClick()
             onNodeWithText("No tents yet").assertIsDisplayed()
-            // The details dialog renames the camp; the start card must not write the old name back.
+            // The form has asked for the name already.
+            onNodeWithText("Camp name").assertDoesNotExist()
             vm.camps.saveDetails(
                 vm.uiState.value.project
                     .copy(name = "Winter"),
             )
-            onNode(hasSetTextAction() and hasText("Winter")).assertIsDisplayed()
+            onNodeWithText("Winter ▾").assertIsDisplayed()
         }
     }
 
@@ -103,13 +104,13 @@ class OnboardingUiTest {
         runDesktopComposeUiTest(width = 1280, height = 800) {
             val vm = PlannerViewModel(InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) })
             setContent { App(viewModel = vm) }
-            onNodeWithText("Project name").performTextReplacement("Ronneburg")
+            onNodeWithText("Camp name").performTextReplacement("Ronneburg")
             onNodeWithText("Width (m)").performTextReplacement("40")
             // On phones the state arrives a few keystrokes late.
             vm.editStart(widthMeters = 4f)
             waitForIdle()
             onNode(hasSetTextAction() and hasText("40")).assertIsDisplayed()
-            onNodeWithText("Project name").performTextReplacement("Ronneburg 2027")
+            onNodeWithText("Camp name").performTextReplacement("Ronneburg 2027")
             vm.editStart(name = "Ronn")
             waitForIdle()
             onNode(hasSetTextAction() and hasText("Ronneburg 2027")).assertIsDisplayed()
@@ -122,20 +123,19 @@ class OnboardingUiTest {
             val storage = InMemoryStorage().apply { seenHints = setOf(OnboardingHint.INTRO) }
             val vm = PlannerViewModel(storage)
             setContent { App(viewModel = vm) }
-            onNodeWithText("Project name").performTextReplacement("Ronneburg")
-            storage.importResult = Result.success(PlannerProject(name = "Imported", parcel = Parcel(33f, 22f)))
-            vm.camps.importFile()
-            waitForIdle()
-            onNode(hasSetTextAction() and hasText("Imported")).assertIsDisplayed()
-            onNode(hasSetTextAction() and hasText("33")).assertIsDisplayed()
-
-            onNodeWithText("Project name").performTextReplacement("Typed")
+            onNodeWithText("Camp name").performTextReplacement("Typed")
             onNodeWithText("Typed ▾").performClick()
             onNodeWithText("Edit details").performClick()
             onNode(hasSetTextAction() and hasText("Name")).performTextReplacement("Renamed")
             onNodeWithText("Save").performClick()
             waitForIdle()
             onNode(hasSetTextAction() and hasText("Renamed")).assertIsDisplayed()
+
+            storage.importResult = Result.success(PlannerProject(name = "Imported", parcel = Parcel(33f, 22f)))
+            vm.camps.importFile()
+            waitForIdle()
+            onNodeWithText("Imported ▾").assertIsDisplayed()
+            onNode(hasSetTextAction() and hasText("33")).assertIsDisplayed()
         }
     }
 

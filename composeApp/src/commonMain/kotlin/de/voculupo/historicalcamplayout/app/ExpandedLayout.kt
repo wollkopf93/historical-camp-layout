@@ -94,6 +94,7 @@ import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.share_file
 import lagerplaner.composeapp.generated.resources.share_png
 import lagerplaner.composeapp.generated.resources.spacing_title
+import lagerplaner.composeapp.generated.resources.sync_share
 import lagerplaner.composeapp.generated.resources.tool_area
 import lagerplaner.composeapp.generated.resources.tool_measure
 import lagerplaner.composeapp.generated.resources.tool_multi_select
@@ -170,7 +171,7 @@ internal fun ExpandedLayout(
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val (left, rightInset) = planInsets(maxWidth, tentsOpen, peopleOpen)
+        val (left, rightInset) = planInsets(maxWidth, tentsOpen && !state.viewOnly, peopleOpen)
         val leftInset by animateDpAsState(left)
         PlannerCanvas(
             modifier = Modifier.fillMaxSize(),
@@ -191,6 +192,7 @@ internal fun ExpandedLayout(
                 exit = Motion.cardOut,
                 modifier = Modifier.align(Alignment.Center),
             ) {
+                if (state.viewOnly) return@AnimatedVisibility EmptyViewCard()
                 StartCard(
                     state,
                     viewModel,
@@ -212,19 +214,23 @@ internal fun ExpandedLayout(
                 Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     CampsButton(viewModel)
                     ProjectMenu(state, viewModel, actions, onReset = { confirmReset = true })
-                    UndoRedoButtons(state, viewModel)
+                    if (state.viewOnly) ViewOnlyBadge(actions.onViewOnly) else UndoRedoButtons(state, viewModel)
                 }
             }
 
             // Top right: spacing, theme and the one main action.
             FloatingSurface(modifier = Modifier.align(Alignment.TopEnd)) {
                 Row(modifier = Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = actions.onOpenSpacing) { Text(stringResource(Res.string.spacing_title)) }
+                    if (!state.viewOnly) {
+                        TextButton(onClick = actions.onOpenSpacing) { Text(stringResource(Res.string.spacing_title)) }
+                    }
                     ThemeToggleButton(darkThemeEnabled = darkThemeEnabled, onToggleTheme = actions.onToggleTheme)
-                    Button(onClick = actions.onOpenAutoSetup, modifier = Modifier.padding(start = 4.dp)) {
-                        Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(Res.string.auto_setup_short))
+                    if (!state.viewOnly) {
+                        Button(onClick = actions.onOpenAutoSetup, modifier = Modifier.padding(start = 4.dp)) {
+                            Icon(painterResource(Res.drawable.ic_auto_setup), null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(Res.string.auto_setup_short))
+                        }
                     }
                 }
             }
@@ -244,28 +250,34 @@ internal fun ExpandedLayout(
                         RailButton(Res.drawable.ic_select, Res.string.tool_select, state.currentTool == PlannerToolMode.Select) {
                             viewModel.setTool(PlannerToolMode.Select)
                         }
-                        RailButton(
-                            Res.drawable.ic_select_multi,
-                            Res.string.tool_multi_select,
-                            state.currentTool == PlannerToolMode.MultiSelect,
-                        ) { viewModel.setTool(PlannerToolMode.MultiSelect) }
+                        if (!state.viewOnly) {
+                            RailButton(
+                                Res.drawable.ic_select_multi,
+                                Res.string.tool_multi_select,
+                                state.currentTool == PlannerToolMode.MultiSelect,
+                            ) { viewModel.setTool(PlannerToolMode.MultiSelect) }
+                        }
                         RailButton(Res.drawable.ic_measure, Res.string.tool_measure, state.currentTool == PlannerToolMode.Measure) {
                             viewModel.setTool(PlannerToolMode.Measure)
                         }
-                        RailButton(Res.drawable.ic_block, Res.string.tool_area, state.currentTool == PlannerToolMode.BlockZone) {
-                            viewModel.setTool(PlannerToolMode.BlockZone)
+                        if (!state.viewOnly) {
+                            RailButton(Res.drawable.ic_block, Res.string.tool_area, state.currentTool == PlannerToolMode.BlockZone) {
+                                viewModel.setTool(PlannerToolMode.BlockZone)
+                            }
                         }
                         HorizontalDivider(modifier = Modifier.width(40.dp).padding(vertical = 4.dp).align(Alignment.CenterHorizontally))
-                        RailButton(Res.drawable.ic_tent, Res.string.inventory, tentsOpen, panel = true) {
-                            val open = !tentsOpen
-                            showPeople(false)
-                            tentsOpen = open
+                        if (!state.viewOnly) {
+                            RailButton(Res.drawable.ic_tent, Res.string.inventory, tentsOpen, panel = true) {
+                                val open = !tentsOpen
+                                showPeople(false)
+                                tentsOpen = open
+                            }
                         }
                         RailButton(Res.drawable.ic_people, Res.string.people, peopleOpen, panel = true) { showPeople(!peopleOpen) }
                     }
                 }
                 AnimatedVisibility(
-                    visible = tentsOpen,
+                    visible = tentsOpen && !state.viewOnly,
                     enter = fadeIn() + slideInHorizontally { -it / 4 },
                     exit = fadeOut() + slideOutHorizontally { -it / 4 },
                 ) {
@@ -323,6 +335,10 @@ internal fun ExpandedLayout(
                 exit = fadeOut() + slideOutHorizontally { it / 4 },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, bottom = 60.dp),
             ) { shown ->
+                if (shown.viewOnly) {
+                    SelectionCard(shown, viewModel, onEdit = {}, onDelete = {}, modifier = Modifier.width(328.dp))
+                    return@AnimatedValue
+                }
                 FloatingSurface(shape = MaterialTheme.shapes.large) {
                     val zone = shown.selectedZone
                     if (zone != null) {
@@ -440,17 +456,20 @@ private fun ProjectMenu(
                         open = false
                         action()
                     }
-                ProjectFields(
-                    state,
-                    viewModel,
-                    onShapeSite = run { viewModel.startSiteShape() },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
+                if (!state.viewOnly) {
+                    ProjectFields(
+                        state,
+                        viewModel,
+                        onShapeSite = run { viewModel.startSiteShape() },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(actions.onEditCamp))
+                }
                 if (state.project.assets.isNotEmpty()) {
                     MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
                 }
+                actions.onShareCamp?.let { MenuRow(Res.drawable.ic_people, Res.string.sync_share, run(it)) }
                 actions.onSharePng?.let { onSharePng ->
                     MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
                     MenuRow(Res.drawable.ic_share, Res.string.share_file, run(actions.onShareFile))
@@ -458,7 +477,9 @@ private fun ProjectMenu(
                 MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(actions.onExportFile))
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
-                MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
+                if (!state.viewOnly) {
+                    MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                 MenuRow(Res.drawable.ic_info, Res.string.info_title, run(actions.onOpenInfo))
             }

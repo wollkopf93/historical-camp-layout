@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.application
 import lagerplaner.composeapp.generated.resources.camp_delete_text
 import lagerplaner.composeapp.generated.resources.camp_delete_title
 import lagerplaner.composeapp.generated.resources.camp_edit
@@ -130,15 +133,16 @@ import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.months
+import lagerplaner.composeapp.generated.resources.more
 import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.setup_export
 import lagerplaner.composeapp.generated.resources.setup_share
 import lagerplaner.composeapp.generated.resources.sync_delete_text
 import lagerplaner.composeapp.generated.resources.sync_share
+import lagerplaner.composeapp.generated.resources.sync_short
 import lagerplaner.composeapp.generated.resources.sync_title
 import lagerplaner.composeapp.generated.resources.sync_unshare
-import lagerplaner.composeapp.generated.resources.template
 import lagerplaner.composeapp.generated.resources.template_open
 import lagerplaner.composeapp.generated.resources.template_save
 import lagerplaner.composeapp.generated.resources.templates
@@ -164,6 +168,8 @@ internal fun CampsScreen(
     onEditCrew: () -> Unit = {},
     sync: SyncViewModel? = null,
     onOpenSync: () -> Unit = {},
+    onShareCamp: (id: String) -> Unit = {},
+    onApplication: (id: String) -> Unit = {},
     /** Exports or shares everything, after asking about the names in it. */
     onHandover: (Handover) -> Unit = {},
 ) {
@@ -194,21 +200,23 @@ internal fun CampsScreen(
                                     style = MaterialTheme.typography.headlineLarge,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = viewModel::importFile) { Text(stringResource(Res.string.import_file)) }
-                                TextButton(
-                                    onClick = { onHandover(Handover.EXPORT_SETUP) },
-                                ) { Text(stringResource(Res.string.setup_export)) }
-                                if (viewModel.canShare) {
-                                    TextButton(
-                                        onClick = { onHandover(Handover.SHARE_SETUP) },
-                                    ) { Text(stringResource(Res.string.setup_share)) }
-                                }
                                 if (sync != null) TextButton(onClick = onOpenSync) { Text(stringResource(Res.string.sync_title)) }
+                                FilesMenu(viewModel, onHandover)
                                 Button(onClick = newCamp) { Text(stringResource(Res.string.camp_new)) }
                             }
                             Row(modifier = Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                                 Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                                    CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onOpenSync)
+                                    CampList(
+                                        state,
+                                        viewModel,
+                                        today,
+                                        onEditCamp,
+                                        onNewWithPlan,
+                                        onOpenInfo,
+                                        sync,
+                                        onShareCamp,
+                                        onApplication,
+                                    )
                                 }
                                 Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
                                     YearOrMonths(state, viewModel, today, onEditCrew)
@@ -225,6 +233,8 @@ internal fun CampsScreen(
                             onOpenInfo,
                             sync,
                             onOpenSync,
+                            onShareCamp,
+                            onApplication,
                             phoneTab,
                             onTab = { phoneTab = it },
                             onHandover = onHandover,
@@ -337,6 +347,8 @@ private fun PhoneCamps(
     onOpenInfo: () -> Unit,
     sync: SyncViewModel?,
     onOpenSync: () -> Unit,
+    onShareCamp: (id: String) -> Unit,
+    onApplication: (id: String) -> Unit,
     tab: Int,
     onTab: (Int) -> Unit,
     onHandover: (Handover) -> Unit,
@@ -348,22 +360,18 @@ private fun PhoneCamps(
             Text(
                 stringResource(Res.string.camps_title),
                 style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             if (sync != null) {
-                IconButton(onClick = onOpenSync) { Icon(painterResource(Res.drawable.ic_people), stringResource(Res.string.sync_title)) }
-            }
-            IconButton(onClick = viewModel::importFile) {
-                Icon(painterResource(Res.drawable.ic_download), stringResource(Res.string.import_file))
-            }
-            IconButton(onClick = { onHandover(Handover.EXPORT_SETUP) }) {
-                Icon(painterResource(Res.drawable.ic_upload), stringResource(Res.string.setup_export))
-            }
-            if (viewModel.canShare) {
-                IconButton(onClick = { onHandover(Handover.SHARE_SETUP) }) {
-                    Icon(painterResource(Res.drawable.ic_share), stringResource(Res.string.setup_share))
+                TextButton(onClick = onOpenSync, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(painterResource(Res.drawable.ic_people), null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(Res.string.sync_short), maxLines = 1)
                 }
             }
+            FilesMenu(viewModel, onHandover)
         }
         Surface(modifier = Modifier.padding(vertical = 10.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
             PillChoice(
@@ -378,10 +386,37 @@ private fun PhoneCamps(
             AnimatedContent(tab, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
                 tabs.SaveableStateProvider(shown) {
                     when (shown) {
-                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onOpenSync)
+                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onShareCamp, onApplication)
                         1 -> CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
                         else -> CrewPane(state.crew, state.ownTents, state.presets, state.camps, viewModel.campers, today)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** What moves all camps in and out as a file. */
+@Composable
+private fun FilesMenu(
+    viewModel: CampsViewModel,
+    onHandover: (Handover) -> Unit,
+) {
+    Box {
+        var open by remember { mutableStateOf(false) }
+
+        fun run(action: () -> Unit): () -> Unit =
+            {
+                open = false
+                action()
+            }
+        IconButton(onClick = { open = true }) { Icon(painterResource(Res.drawable.ic_more), stringResource(Res.string.more)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
+            Column(modifier = Modifier.width(300.dp)) {
+                MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel::importFile))
+                MenuRow(Res.drawable.ic_upload, Res.string.setup_export, run { onHandover(Handover.EXPORT_SETUP) })
+                if (viewModel.canShare) {
+                    MenuRow(Res.drawable.ic_share, Res.string.setup_share, run { onHandover(Handover.SHARE_SETUP) })
                 }
             }
         }
@@ -397,10 +432,10 @@ private fun CampList(
     onNewWithPlan: (id: String) -> Unit,
     onOpenInfo: () -> Unit,
     sync: SyncViewModel?,
-    onOpenSync: () -> Unit,
+    onShareCamp: (id: String) -> Unit,
+    onApplication: (id: String) -> Unit,
 ) {
     val syncState = sync?.state?.collectAsStateWithLifecycle()?.value
-    var sharingId by rememberSaveable { mutableStateOf<String?>(null) }
     val overview = remember(state.camps, today) { CampSchedule.overview(state.camps, today) }
     val teams =
         remember(overview, syncState) {
@@ -433,12 +468,9 @@ private fun CampList(
             },
             onDelete = { deleting = camp },
             canDelete = syncState?.teamOf(camp.id) == null || syncState.shared[camp.id]?.role == GroupRole.LEAD,
-            onShare =
-                when {
-                    syncState == null || syncState.teamOf(camp.id) != null -> null
-                    syncState.groups == null -> onOpenSync
-                    else -> ({ sharingId = camp.id })
-                },
+            canEdit = syncState?.shared?.get(camp.id)?.role != GroupRole.VIEWER,
+            onApplication = { onApplication(camp.id) },
+            onShare = if (syncState == null || syncState.teamOf(camp.id) != null) null else ({ onShareCamp(camp.id) }),
             onUnshare =
                 if (syncState?.teamOf(camp.id) != null &&
                     syncState.shared[camp.id]?.role == GroupRole.LEAD
@@ -465,7 +497,15 @@ private fun CampList(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedValue(overview.next) {
-            NextCampCard(it, state.presets, today, syncState?.teamOf(it.id)?.name, onOpen = { viewModel.open(it.id) }, menu = { menu(it) })
+            NextCampCard(
+                it,
+                state.presets,
+                today,
+                syncState?.teamOf(it.id)?.name,
+                looksOn = syncState?.shared?.get(it.id)?.role == GroupRole.VIEWER,
+                onOpen = { viewModel.open(it.id) },
+                menu = { menu(it) },
+            )
         }
         teams.forEach { (team, camps) ->
             GroupHeading(team.name, camps.size)
@@ -518,33 +558,13 @@ private fun CampList(
         )
     }
     state.camps.firstOrNull { it.id == datingId }?.let { camp ->
-        DatesDialog(
-            start = null,
-            end = null,
-            onConfirm = { from, to ->
+        SettleDialog(
+            camp,
+            onSettle = {
                 datingId = null
-                viewModel.saveDetails(
-                    camp
-                        .copy(startDate = LocalDate.fromEpochDays(from), endDate = LocalDate.fromEpochDays(to).takeIf { to != from })
-                        .withStatus(CampStatus.SETTLED),
-                )
+                viewModel.saveDetails(it)
             },
             onDismiss = { datingId = null },
-        )
-    }
-    state.camps.firstOrNull { it.id == sharingId }?.let { camp ->
-        ShareCampDialog(
-            camp.name,
-            syncState?.groupsFor(camp.id).orEmpty(),
-            onPick = {
-                sharingId = null
-                sync?.share(camp.id, it)
-            },
-            onNew = {
-                sharingId = null
-                sync?.shareWithNew(camp.id, it)
-            },
-            onDismiss = { sharingId = null },
         )
     }
     deleting?.let { camp ->
@@ -561,6 +581,25 @@ private fun CampList(
         )
     }
 }
+
+/** Asks for the days of a camp without any, as settling needs them. */
+@Composable
+internal fun SettleDialog(
+    camp: PlannerProject,
+    onSettle: (PlannerProject) -> Unit,
+    onDismiss: () -> Unit,
+) = DatesDialog(
+    start = null,
+    end = null,
+    onConfirm = { from, to ->
+        onSettle(
+            camp
+                .copy(startDate = LocalDate.fromEpochDays(from), endDate = LocalDate.fromEpochDays(to).takeIf { to != from })
+                .withStatus(CampStatus.SETTLED),
+        )
+    },
+    onDismiss = onDismiss,
+)
 
 /** With [onToggle] the heading folds its group. */
 @Composable
@@ -599,6 +638,7 @@ private fun NextCampCard(
     presets: List<TentPreset>,
     today: LocalDate,
     group: String?,
+    looksOn: Boolean,
     onOpen: () -> Unit,
     menu: @Composable () -> Unit,
 ) {
@@ -624,7 +664,11 @@ private fun NextCampCard(
                 Text(camp.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(campDates(camp), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    listOfNotNull(group, campFacts(camp, presets)).joinToString(" · "),
+                    listOfNotNull(
+                        group,
+                        if (looksOn) stringResource(GroupRole.VIEWER.label) else null,
+                        campFacts(camp, presets),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -706,6 +750,8 @@ private fun CampMenu(
     onStatus: (CampStatus) -> Unit,
     onDelete: () -> Unit,
     canDelete: Boolean,
+    canEdit: Boolean,
+    onApplication: () -> Unit,
     onShare: (() -> Unit)?,
     onUnshare: (() -> Unit)?,
 ) {
@@ -732,9 +778,12 @@ private fun CampMenu(
                     if (!camp.template) MenuRow(Res.drawable.ic_template, Res.string.template_save, run(onSaveTemplate))
                 }
                 if (camp.template) MenuRow(Res.drawable.ic_map, Res.string.template_open, run { viewModel.open(camp.id) })
-                MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
+                if (canEdit) MenuRow(Res.drawable.ic_edit, Res.string.camp_edit, run(onEdit))
                 MenuRow(Res.drawable.ic_copy, Res.string.duplicate, run { viewModel.duplicate(camp.id, copySuffix) })
-                if (!camp.template) {
+                if (!camp.template && camp.assets.isNotEmpty()) {
+                    MenuRow(Res.drawable.ic_application, Res.string.application, run(onApplication))
+                }
+                if (!camp.template && canEdit) {
                     camp.status.next.forEach { (status, icon, label) -> MenuRow(icon, label, run { onStatus(status) }) }
                 }
                 if (onShare != null) MenuRow(Res.drawable.ic_people, Res.string.sync_share, run(onShare))

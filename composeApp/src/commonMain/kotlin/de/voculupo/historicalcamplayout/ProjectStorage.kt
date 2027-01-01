@@ -2,6 +2,7 @@
 
 import androidx.compose.ui.graphics.ImageBitmap
 import de.voculupo.historicalcamplayout.sync.SyncedCamp
+import de.voculupo.historicalcamplayout.sync.SyncedCrew
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
@@ -31,6 +32,10 @@ data class AppSettings(
     val deletedCamps: Set<String> = emptySet(),
     /** The tents the group has, and whose they are. */
     val tents: List<OwnTent> = emptyList(),
+    /** Who was in the groups the user leads when they last looked, by group; whoever is not in here is new. */
+    val knownMembers: Map<String, Set<String>> = emptyMap(),
+    /** What the user's other devices know of [crew] and [tents]; null before the first time. */
+    val syncedCrew: SyncedCrew? = null,
 )
 
 /** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */

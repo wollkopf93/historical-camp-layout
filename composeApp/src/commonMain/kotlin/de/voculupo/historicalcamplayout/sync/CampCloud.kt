@@ -139,8 +139,8 @@ internal interface CampCloud {
     /** Nobody can join with a code from before any more. */
     suspend fun endInvitations(groupId: String)
 
-    /** Joins as a [GroupRole.VIEWER]. */
-    suspend fun join(code: String)
+    /** Joins as a [GroupRole.VIEWER], and returns the id of the group. Whoever is in it already keeps their role. */
+    suspend fun join(code: String): String
 
     // --- Camps
 

@@ -87,7 +87,9 @@ internal fun MetersField(
     )
 }
 
-internal fun formatMeters(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
+/** As short as it is exact, with the decimal sign of the user's language: "25", "2,5". Read it back with [parsePositive]. */
+internal fun formatMeters(v: Float): String =
+    if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString().replace('.', "%.1f".format(0.5f)[1])
 
 @Composable
 internal fun SpacingDialog(

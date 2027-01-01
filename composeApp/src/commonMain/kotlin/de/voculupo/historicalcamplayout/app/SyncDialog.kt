@@ -3,6 +3,7 @@ package de.voculupo.historicalcamplayout.app
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -46,6 +47,7 @@ import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.ic_people
 import lagerplaner.composeapp.generated.resources.info_privacy
 import lagerplaner.composeapp.generated.resources.info_privacy_url
+import lagerplaner.composeapp.generated.resources.people_crew
 import lagerplaner.composeapp.generated.resources.sync_account_delete
 import lagerplaner.composeapp.generated.resources.sync_account_delete_text
 import lagerplaner.composeapp.generated.resources.sync_connecting
@@ -68,6 +70,7 @@ import lagerplaner.composeapp.generated.resources.sync_join_later
 import lagerplaner.composeapp.generated.resources.sync_join_opened
 import lagerplaner.composeapp.generated.resources.sync_join_signing_in
 import lagerplaner.composeapp.generated.resources.sync_join_title
+import lagerplaner.composeapp.generated.resources.sync_now
 import lagerplaner.composeapp.generated.resources.sync_own
 import lagerplaner.composeapp.generated.resources.sync_own_hint
 import lagerplaner.composeapp.generated.resources.sync_problem_denied
@@ -79,6 +82,9 @@ import lagerplaner.composeapp.generated.resources.sync_problem_sign_in
 import lagerplaner.composeapp.generated.resources.sync_sign_in
 import lagerplaner.composeapp.generated.resources.sync_sign_out
 import lagerplaner.composeapp.generated.resources.sync_signed_in
+import lagerplaner.composeapp.generated.resources.sync_status_done
+import lagerplaner.composeapp.generated.resources.sync_status_offline
+import lagerplaner.composeapp.generated.resources.sync_status_waiting
 import lagerplaner.composeapp.generated.resources.sync_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -116,6 +122,7 @@ internal fun SyncDialog(
             return@SheetDialog
         }
         OwnDevices(state.syncOwn, viewModel::syncOwnCamps)
+        if (state.syncOwn || state.shared.isNotEmpty()) SyncStatus(state, camps, running = request.running, onSync = viewModel::syncNow)
         Text(
             stringResource(Res.string.sync_groups),
             style = MaterialTheme.typography.titleMedium,
@@ -137,10 +144,18 @@ internal fun SyncDialog(
         }
         if (state.groups != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { naming = NameDialog.CREATE }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                OutlinedButton(
+                    onClick = { naming = NameDialog.CREATE },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
                     Text(stringResource(Res.string.sync_group_create))
                 }
-                OutlinedButton(onClick = { naming = NameDialog.JOIN }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                OutlinedButton(
+                    onClick = { naming = NameDialog.JOIN },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
                     Text(stringResource(Res.string.sync_group_join))
                 }
             }
@@ -181,7 +196,7 @@ internal fun SyncDialog(
 }
 
 @Composable
-private fun PrivacyLink() {
+internal fun PrivacyLink() {
     val uriHandler = LocalUriHandler.current
     val privacy = stringResource(Res.string.info_privacy_url)
     // Opening fails when the system has no browser.
@@ -245,6 +260,36 @@ private fun OwnDevices(
     }
 }
 
+/** Whether everything has arrived, before the user takes another device or loses the connection. */
+@Composable
+private fun SyncStatus(
+    state: SyncState,
+    camps: List<PlannerProject>,
+    running: Boolean,
+    onSync: () -> Unit,
+) {
+    val people = if (state.crewUnsent) listOf(stringResource(Res.string.people_crew)) else emptyList()
+    val waiting = (camps.filter { it.id in state.unsent }.map { it.name } + people).joinToString()
+    Row(
+        modifier = Modifier.padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            when {
+                state.groups == null -> stringResource(Res.string.sync_connecting)
+                waiting.isEmpty() -> stringResource(Res.string.sync_status_done)
+                state.offline -> stringResource(Res.string.sync_status_offline, waiting)
+                else -> stringResource(Res.string.sync_status_waiting, waiting)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onSync, enabled = !running) { Text(stringResource(Res.string.sync_now)) }
+    }
+}
+
 @Composable
 private fun NameInput(
     title: StringResource,
@@ -270,37 +315,33 @@ private fun NameInput(
     )
 }
 
-/** The groups this camp can go to; none when it already is in one. */
-internal fun SyncState.groupsFor(campId: String): List<CloudGroup> =
-    if (teamOf(campId) != null) emptyList() else teams.filter { it.roleOf(account?.id.orEmpty())?.canPlan == true }
-
-/** After a tap on an invitation link. */
+/** After a tap on an invitation link. Stays until the group is there, with the progress and a way to cancel. */
 @Composable
-internal fun OpenedInvitationDialog(
-    viewModel: SyncViewModel,
-    onJoin: () -> Unit,
-) {
+internal fun OpenedInvitationDialog(viewModel: SyncViewModel) {
     val code by viewModel.opened.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val request by viewModel.request.collectAsStateWithLifecycle()
     if (code == null || !state.accountKnown) return
+    val dismiss = {
+        if (request.running) viewModel.cancel()
+        viewModel.dismissOpened()
+    }
     AlertDialog(
-        onDismissRequest = viewModel::dismissOpened,
+        onDismissRequest = dismiss,
         title = { Text(stringResource(Res.string.sync_join_title)) },
         text = {
             Column {
                 Text(stringResource(Res.string.sync_join_opened))
                 PrivacyLink()
+                if (request.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    viewModel.joinOpened()
-                    onJoin()
-                },
-            ) { Text(stringResource(if (state.account == null) Res.string.sync_join_signing_in else Res.string.sync_join)) }
+            Button(enabled = !request.running, onClick = viewModel::joinOpened) {
+                Text(stringResource(if (state.account == null) Res.string.sync_join_signing_in else Res.string.sync_join))
+            }
         },
-        dismissButton = { TextButton(onClick = viewModel::dismissOpened) { Text(stringResource(Res.string.sync_join_later)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.sync_join_later)) } },
     )
 }
 

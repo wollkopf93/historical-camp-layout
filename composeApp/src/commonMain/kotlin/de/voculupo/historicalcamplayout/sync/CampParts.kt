@@ -28,7 +28,7 @@ internal const val CAMP_PART = "camp"
 internal const val TENT = "tent:"
 private const val ZONE = "zone:"
 internal const val PERSON = "person:"
-private const val TYPE = "type:"
+internal const val TYPE = "type:"
 
 /** Where a tent, zone or type stands in its list; the numbers on the plan follow from it. */
 private const val ORDER = "order"
@@ -61,7 +61,7 @@ internal fun PlannerProject.toParts(presets: List<TentPreset>): CampParts {
     }
 }
 
-private fun <T> MutableMap<String, Part>.putNumbered(
+internal fun <T> MutableMap<String, Part>.putNumbered(
     kind: String,
     items: List<T>,
     serializer: KSerializer<T>,
@@ -103,7 +103,7 @@ private fun Parcel.withinLimits(): Parcel {
     return if (sides == widthMeters to heightMeters) this else Parcel(sides.first, sides.second, corners)
 }
 
-private fun <T> CampParts.items(
+internal fun <T> CampParts.items(
     kind: String,
     serializer: KSerializer<T>,
 ): List<T> =

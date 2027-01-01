@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,8 +48,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.properties.formatMeters
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import lagerplaner.composeapp.generated.resources.Res
@@ -87,6 +90,7 @@ import lagerplaner.composeapp.generated.resources.invalid_size
 import lagerplaner.composeapp.generated.resources.no_tents_yet
 import lagerplaner.composeapp.generated.resources.plan_take
 import lagerplaner.composeapp.generated.resources.plan_take_hint
+import lagerplaner.composeapp.generated.resources.plan_view_only_empty
 import lagerplaner.composeapp.generated.resources.project_name
 import lagerplaner.composeapp.generated.resources.start_add_details
 import lagerplaner.composeapp.generated.resources.start_text
@@ -261,21 +265,9 @@ internal fun StartCard(
         ) {
             Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
             if (onTakePlan == null) StartText(Res.string.start_text)
-            // Another camp (import) starts over, even while the field has the focus.
-            var name by remember(state.project.id) { mutableStateOf(state.project.name) }
-            var typing by remember { mutableStateOf(false) }
-            // Follows a rename in the camp's details. Not while typing: the plan lags behind fast input and would eat letters.
-            LaunchedEffect(state.project.name, typing) { if (!typing) name = state.project.name }
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    viewModel.editStart(name = it)
-                },
-                singleLine = true,
-                label = { Text(stringResource(Res.string.project_name)) },
-                modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
-            )
+            // Who came through the form for new camps has named it there.
+            val asksName = rememberSaveable(state.project.id) { state.project.name == PlannerProject().name }
+            if (asksName) CampNameField(state, viewModel)
             // The first camp starts without the form for new camps, so nobody asked for these yet.
             val camp = state.project
             if (!camp.template && camp.startDate == null && camp.place.isBlank()) {
@@ -326,6 +318,44 @@ internal fun StartCard(
 }
 
 @Composable
+private fun CampNameField(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+) {
+    // Another camp (import) starts over, even while the field has the focus.
+    var name by remember(state.project.id) { mutableStateOf(state.project.name) }
+    var typing by remember { mutableStateOf(false) }
+    // Follows a rename in the camp's details. Not while typing: the plan lags behind fast input and would eat letters.
+    LaunchedEffect(state.project.name, typing) { if (!typing) name = state.project.name }
+    OutlinedTextField(
+        value = name,
+        onValueChange = {
+            name = it
+            viewModel.editStart(name = it)
+        },
+        singleLine = true,
+        label = { Text(stringResource(Res.string.project_name)) },
+        modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
+    )
+}
+
+/** In place of the start card for somebody who may not begin the plan. */
+@Composable
+internal fun EmptyViewCard(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.widthIn(max = 420.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 8.dp,
+    ) {
+        Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.no_tents_yet), style = MaterialTheme.typography.headlineSmall)
+            StartText(Res.string.plan_view_only_empty)
+        }
+    }
+}
+
+@Composable
 private fun StartText(text: StringResource) {
     Text(
         stringResource(text),
@@ -361,10 +391,10 @@ private fun SizeField(
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(campId) { mutableStateOf(value.asInput()) }
+    var text by remember(campId) { mutableStateOf(formatMeters(value)) }
     var typing by remember { mutableStateOf(false) }
     // Follows changes from elsewhere (project menu, import), but not while typing, like the name.
-    LaunchedEffect(value, typing) { if (!typing && parsePositive(text) != value) text = value.asInput() }
+    LaunchedEffect(value, typing) { if (!typing && parsePositive(text) != value) text = formatMeters(value) }
     val number = parseSiteSide(text)
     OutlinedTextField(
         value = text,
@@ -380,5 +410,3 @@ private fun SizeField(
         modifier = modifier.onFocusChanged { typing = it.isFocused },
     )
 }
-
-private fun Float.asInput() = if (this % 1f == 0f) toInt().toString() else toString()

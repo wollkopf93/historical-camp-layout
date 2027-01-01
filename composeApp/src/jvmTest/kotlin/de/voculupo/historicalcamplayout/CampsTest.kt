@@ -95,8 +95,11 @@ class CampsTest {
     @Test
     fun duplicateIsAnUndatedDraftWithTheNotes() {
         val storage = storage("a")
-        PlannerViewModel(storage).camps.duplicate("a", "(copy)")
+        val vm = PlannerViewModel(storage)
+        vm.camps.duplicate("a", "(copy)")
         val copy = storage.camps.values.single { it.id != "a" }
+        // The copy is what the user goes on with.
+        assertEquals(copy.id to false, vm.uiState.value.run { project.id to showCamps })
         assertEquals("a (copy)", copy.name)
         assertEquals("wood", copy.notes)
         assertNull(copy.startDate)

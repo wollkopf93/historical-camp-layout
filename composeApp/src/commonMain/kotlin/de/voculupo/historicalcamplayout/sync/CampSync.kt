@@ -4,6 +4,7 @@ import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.features.planner.state.CampSession
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
@@ -50,6 +51,14 @@ data class SyncState(
     val syncOwn: Boolean = false,
     /** The names of the camps, by their id, that somebody in the group or another device of the user took away. They stay until the user has decided. */
     val deletedElsewhere: Map<String, String> = emptyMap(),
+    /** Who joined the groups the user leads since they last looked, by group. */
+    val newMembers: Map<String, List<GroupMember>> = emptyMap(),
+    /** The camps with changes that the server doesn't have yet. */
+    val unsent: Set<String> = emptySet(),
+    /** The same for the camp people and their tents. */
+    val crewUnsent: Boolean = false,
+    /** The last attempt to send something found no connection. */
+    val offline: Boolean = false,
 ) {
     /** The groups with others. */
     val teams: List<CloudGroup> get() = groups.orEmpty().filterNot { it.personal }
@@ -107,11 +116,21 @@ internal class CampSync(
     private val lists = mutableMapOf<String, List<CloudCamp>>()
     private var running: CoroutineScope? = null
 
+    private val crew = CrewSync(session, storage, cloud, ::takeTypes)
+
     /** Syncs until cancelled; without an account it only waits for one. */
     suspend fun run() {
         publishRoles()
         combine(cloud.account, _state.map { it.syncOwn }, ::Pair).distinctUntilChanged().collectLatest { (account, _) ->
-            _state.update { it.copy(account = account, accountKnown = true, groups = null, deletedElsewhere = emptyMap()) }
+            _state.update {
+                it.copy(
+                    account = account,
+                    accountKnown = true,
+                    groups = null,
+                    deletedElsewhere = emptyMap(),
+                    newMembers = emptyMap(),
+                )
+            }
             if (account == null) return@collectLatest
             try {
                 coroutineScope {
@@ -119,6 +138,8 @@ internal class CampSync(
                     launch { cloud.groups().keepTrying().collect { onGroups(it, account) } }
                     launch { planner.map { it.camps.map(PlannerProject::id) }.distinctUntilChanged().collect { checkOwn.send(Unit) } }
                     launch { addOwnCamps() }
+                    launch { syncCrew() }
+                    launch { crew.sending.collect { unsent -> _state.update { it.copy(crewUnsent = unsent) } } }
                     val ids = _state.map { it.activeGroups()?.map(CloudGroup::id)?.toSet() }.distinctUntilChanged().filterNotNull()
                     ids.collectLatest { groupIds ->
                         coroutineScope {
@@ -135,18 +156,58 @@ internal class CampSync(
         }
     }
 
+    private suspend fun syncCrew() =
+        _state
+            .map { state -> if (state.syncOwn) state.groups?.firstOrNull { it.personal }?.id else null }
+            .distinctUntilChanged()
+            .collectLatest { if (it != null) crew.run(it) }
+
     /** Without the user's own devices while those are switched off. */
     private fun SyncState.activeGroups() = groups?.filter { syncOwn || !it.personal }
 
     /** Whether the user has the app in front of them. Behind others it sends what it has and counts as gone. */
     fun inFront(yes: Boolean) {
         inFront.value = yes
+        crew.hurry(!yes)
         if (!yes) workers.values.forEach { it.sendNow() }
     }
 
     /** Sends what is still waiting, and gives up after a moment: without a connection it goes out next time. */
     suspend fun sendAll() {
-        withTimeoutOrNull(SEND_MS) { workers.values.map { it.sendNow() }.awaitAll() }
+        sendWithin(SEND_MS)
+    }
+
+    private suspend fun sendWithin(ms: Long) {
+        crew.hurry(true)
+        withTimeoutOrNull(ms) {
+            workers.values.map { it.sendNow() }.awaitAll()
+            crew.sent()
+        }
+        crew.hurry(!inFront.value)
+    }
+
+    /** Sends and fetches everything now, for somebody who is about to take another device. */
+    suspend fun syncNow() {
+        sendWithin(NOW_MS)
+        withTimeoutOrNull(NOW_MS) { workers.values.forEach { it.fetchNow() } }
+        if (_state.value.run { unsent.isEmpty() && !crewUnsent }) return
+        _state.update { it.copy(offline = true) }
+        throw CloudException(CloudProblem.OFFLINE)
+    }
+
+    /** Waits for a moment until the group's camps are here. */
+    suspend fun awaitCamps(groupId: String) {
+        withTimeoutOrNull(NOW_MS) {
+            state.first { state -> state.groups.orEmpty().any { it.id == groupId } }
+            while (!hasAll(groupId)) delay(EDIT_PAUSE_MS)
+        }
+    }
+
+    private fun hasAll(groupId: String): Boolean {
+        val here =
+            _state.value.shared.values
+                .map { it.cloudId }
+        return lists[groupId]?.all { it.id in here } == true
     }
 
     // --- What the user does
@@ -172,15 +233,16 @@ internal class CampSync(
         move(campId, groupId, role)
     }
 
-    /** Shares the camp with a group that doesn't exist yet. */
+    /** Shares the camp with a group that doesn't exist yet, and returns the id of that. */
     suspend fun shareWithNew(
         campId: String,
         name: String,
-    ) {
+    ): String {
         val id = cloud.createGroup(name)
         withTimeoutOrNull(SEND_MS) { state.first { state -> state.groups.orEmpty().any { it.id == id } } }
             ?: throw CloudException(CloudProblem.OFFLINE)
         share(campId, id)
+        return id
     }
 
     /** Deletes the camp here and takes it away from the group, where everybody is asked whether to keep a copy. */
@@ -321,6 +383,37 @@ internal class CampSync(
         cloud.deleteAccount()
     }
 
+    /** Notes who joined a group that the user leads. Who was there before the user first led it is nobody new. */
+    private fun noteMembers(
+        groups: List<CloudGroup>,
+        account: CloudAccount,
+    ) {
+        val known = storage.loadSettings()?.knownMembers.orEmpty()
+        val led = groups.filter { !it.personal && it.roleOf(account.id) == GroupRole.LEAD }
+        val new =
+            led.associate { group ->
+                val before = known[group.id]
+                // With another role somebody else took care of them already.
+                val viewers = group.members.filter { it.role == GroupRole.VIEWER }
+                group.id to if (before == null) emptyList() else viewers.filter { it.id !in before }
+            }
+        _state.update { it.copy(newMembers = new.filterValues { members -> members.isNotEmpty() }) }
+        val now = led.associate { group -> group.id to group.members.map { it.id }.toSet() - new.getValue(group.id).map { it.id }.toSet() }
+        if (now != known) storage.changeSettings { copy(knownMembers = now) }
+    }
+
+    /** The user has seen that this person joined. */
+    fun greet(
+        groupId: String,
+        memberId: String,
+    ) {
+        storage.changeSettings { copy(knownMembers = knownMembers + (groupId to knownMembers[groupId].orEmpty() + memberId)) }
+        _state.update { state ->
+            val rest = state.newMembers.mapValues { (id, members) -> if (id == groupId) members.filter { it.id != memberId } else members }
+            state.copy(newMembers = rest.filterValues { it.isNotEmpty() })
+        }
+    }
+
     // --- What the server says
 
     private fun onGroups(
@@ -328,6 +421,7 @@ internal class CampSync(
         account: CloudAccount,
     ) {
         _state.update { it.copy(groups = groups.sortedBy { group -> group.name.lowercase() }) }
+        noteMembers(groups, account)
         _state.value.shared.values.forEach { camp ->
             val role = groups.firstOrNull { it.id == camp.groupId }?.roleOf(account.id)
             when {
@@ -367,8 +461,9 @@ internal class CampSync(
 
     private fun onCamps(
         groupId: String,
-        camps: List<CloudCamp>,
+        all: List<CloudCamp>,
     ) {
+        val camps = all.filter { it.id != CREW }
         lists[groupId] = camps
         // Back again, maybe from another group.
         val back = camps.map { it.id }.toSet()
@@ -520,7 +615,7 @@ internal class CampSync(
         if (camp.campId in storage.loadSettings()?.deletedCamps.orEmpty()) {
             storage.changeSettings { copy(deletedCamps = deletedCamps - camp.campId) }
         }
-        _state.update { it.copy(shared = it.shared - camp.campId) }
+        _state.update { it.copy(shared = it.shared - camp.campId, unsent = it.unsent - camp.campId) }
         publishRoles()
         checkOwn.trySend(Unit)
         if (tell) planner.tell(Notice.NO_LONGER_SHARED)
@@ -541,10 +636,22 @@ internal class CampSync(
     private fun takeTypes(
         camp: PlannerProject,
         shared: Set<String>,
+    ) = takeTypes(camp.customPresets, shared, exceptId = camp.id)
+
+    private fun takeTypes(
+        types: List<TentPreset>,
+        shared: Set<String>,
+    ) = takeTypes(types, shared, exceptId = null)
+
+    /** The types that had to move away change in all camps but [exceptId]. */
+    private fun takeTypes(
+        types: List<TentPreset>,
+        shared: Set<String>,
+        exceptId: String?,
     ) {
         val before = planner.value
-        val others = (before.camps.filter { it.id != before.project.id } + before.project).filter { it.id != camp.id }
-        val taken = takeTypes(before.presets, camp.customPresets, shared, others, before.ownTents) { newId("custom_") }
+        val others = (before.camps.filter { it.id != before.project.id } + before.project).filter { it.id != exceptId }
+        val taken = takeTypes(before.presets, types, shared, others, before.ownTents) { newId("custom_") }
         if (taken.presets.toSet() == before.presets.toSet()) return
         planner.update { it.copy(presets = taken.presets) }
         session.camps.saveInventory()
@@ -649,6 +756,21 @@ internal class CampSync(
 
         fun sendNow() = CompletableDeferred<Unit>().also { events.trySend(Event.SendNow(it)) }
 
+        suspend fun fetchNow() {
+            val rev = listed
+            val camp = camp?.takeIf { !isOpen && rev != SyncedCamp.OUTDATED && it.rev != rev } ?: return
+            runCatchingCloud { cloud.fetch(CloudCamp(camp.groupId, camp.cloudId)) }.onSuccess { events.send(Event.Remote(it, rev)) }
+        }
+
+        /** For [SyncState.unsent]. */
+        private fun noteUnsent() {
+            val camp = camp ?: return
+            val local = planner.value.camp(campId)
+            val yes = local != null && camp.role.canPlan && changesSince(camp.base, local, planner.value.presets).isNotEmpty()
+            if (yes == campId in _state.value.unsent) return
+            _state.update { it.copy(unsent = if (yes) it.unsent + campId else it.unsent - campId) }
+        }
+
         fun roleChanged() {
             events.trySend(Event.RoleChanged)
         }
@@ -683,6 +805,7 @@ internal class CampSync(
                 checkedAtStart = true
                 return push()
             }
+            noteUnsent()
             // Alone, every change starts the wait again.
             if (othersHere && collecting?.isActive == true) return
             collecting?.cancel()
@@ -753,6 +876,7 @@ internal class CampSync(
             if (inFlight?.changes?.onTopOf(event.parts) == Rebased(emptyList(), lostToRemoval = false)) inFlight = null
             if (inFlight != null) overtaken = true
             takeIn(event.parts, event.rev)
+            noteUnsent()
             if (event.again || more) push()
         }
 
@@ -811,10 +935,16 @@ internal class CampSync(
             val state = planner.value
             val local = state.camp(campId) ?: return deleted(camp)
             val changes = changesSince(camp.base, local, state.presets)
+            noteUnsent()
             if (changes.isEmpty()) return
             if (isOpen) session.camps.writeOpen()
             val push = Push(++pushes, changes)
             inFlight = push
+            // Without a connection some requests wait instead of failing.
+            scope.launch {
+                delay(NOW_MS)
+                if (inFlight === push) _state.update { it.copy(offline = true) }
+            }
             scope.launch {
                 val problem =
                     runCatchingCloud { cloud.push(CloudCamp(camp.groupId, camp.cloudId), changes) }
@@ -845,6 +975,7 @@ internal class CampSync(
                 return
             }
             inFlight = null
+            _state.update { it.copy(offline = event.problem == CloudProblem.OFFLINE) }
             // Not allowed any more: the list of groups brings the new role. Trying again changes nothing.
             if (event.problem == CloudProblem.DENIED) return
             // At first somebody was just a little faster.
@@ -866,10 +997,12 @@ internal class CampSync(
         private fun confirm(push: Push) {
             inFlight = null
             failures = 0
+            _state.update { it.copy(offline = false) }
             val camp = camp ?: return
             // If nobody else sent anything in between, the list will have the next number.
             val rev = if (camp.rev > 0) camp.rev + 1 else camp.rev
             link(camp.copy(base = camp.base.with(push.changes), rev = rev))
+            noteUnsent()
         }
     }
 
@@ -888,18 +1021,13 @@ internal class CampSync(
         const val FETCH_MS = 5 * 60_000L
         const val SEND_MS = 3_000L
 
+        /** How long the user may have to wait when they ask for something and watch. */
+        const val NOW_MS = 10_000L
+
         /** After this time a device says again that it is there, and without that it counts as gone. */
         const val REPEAT_MS = 20 * 60_000L
         const val GONE_MS = 30 * 60_000L
         const val MOVE_MS = 5_000L
-
-        /** A listener that ends with an error, for example after a long time offline, is started again. */
-        fun <T> Flow<T>.keepTrying(): Flow<T> =
-            retryWhen { cause, attempt ->
-                if (cause !is CloudException) return@retryWhen false
-                delay(minOf(RETRY_MS * (attempt + 1), MAX_RETRY_MS))
-                true
-            }
 
         suspend fun <T> runCatchingCloud(block: suspend () -> T): Result<T> =
             try {
@@ -909,3 +1037,13 @@ internal class CampSync(
             }
     }
 }
+
+private const val LISTEN_AGAIN_MS = 3_000L
+
+/** A listener that ends with an error, for example after a long time offline, is started again. */
+internal fun <T> Flow<T>.keepTrying(): Flow<T> =
+    retryWhen { cause, attempt ->
+        if (cause !is CloudException) return@retryWhen false
+        delay(minOf(LISTEN_AGAIN_MS * (attempt + 1), 60_000L))
+        true
+    }

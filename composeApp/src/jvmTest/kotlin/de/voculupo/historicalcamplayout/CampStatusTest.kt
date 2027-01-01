@@ -14,6 +14,8 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.properties.formatMeters
+import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import kotlinx.datetime.LocalDate
 import java.util.Locale
 import kotlin.test.AfterTest
@@ -195,6 +197,35 @@ class CampStatusTest {
             onNode(hasText("Declined") and hasText("Fair")).assertIsDisplayed()
         }
         assertEquals(CampStatus.DECLINED, storage.camps.getValue("Fair").status)
+    }
+
+    /** From the overview to the sheet, and the answer is entered where the application was. */
+    @Test
+    fun theApplicationIsInTheMenuOfEachCamp() {
+        val storage = storage(row("Fair").copy(startDate = LocalDate(2027, 5, 7)).withStatus(CampStatus.DRAFT), row("Other"))
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            setContent { App(viewModel = PlannerViewModel(storage), today = LocalDate(2027, 4, 1)) }
+            onNodeWithContentDescription("More for Fair").performClick()
+            onNodeWithText("For the application").performClick()
+            onNodeWithText("Mark as applied").performScrollTo().performClick()
+            onNodeWithText("Settle").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(CampStatus.SETTLED, storage.camps.getValue("Fair").status)
+        }
+    }
+
+    @Test
+    fun sizesUseTheDecimalSignOfTheLanguage() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals(listOf("25", "22,5", "0,25"), listOf(25f, 22.5f, 0.25f).map(::formatMeters))
+            Locale.setDefault(Locale.ENGLISH)
+            assertEquals("22.5", formatMeters(22.5f))
+        } finally {
+            Locale.setDefault(before)
+        }
+        assertEquals(22.5f, parsePositive("22,5"))
     }
 
     @Test
