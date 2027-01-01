@@ -44,7 +44,14 @@ data class SyncState(
     val shared: Map<String, SyncedCamp> = emptyMap(),
     /** All camps are kept the same on the user's own devices. */
     val syncOwn: Boolean = false,
+    /** The keys for names that this device has. */
+    val keyIds: Set<String> = emptySet(),
 ) {
+    val own: CloudGroup? get() = groups.orEmpty().firstOrNull { it.personal }
+
+    /** The names in this group can't be read here. */
+    fun isLocked(group: CloudGroup): Boolean = group.keyId != null && group.keyId !in keyIds
+
     /** The groups with others. */
     val teams: List<CloudGroup> get() = groups.orEmpty().filterNot { it.personal }
 
@@ -66,9 +73,12 @@ data class SyncState(
 internal class CampSync(
     private val session: CampSession,
     private val storage: ProjectStorage,
-    private val cloud: CampCloud,
+    server: CampCloud,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
+    private val keyring = Keyring(storage)
+    private val cloud = SealedCloud(server, keyring)
+
     /** This device, for as long as the app runs. */
     private val device = newId()
     private val inFront = MutableStateFlow(true)
@@ -78,6 +88,7 @@ internal class CampSync(
             SyncState(
                 shared = storage.loadSyncedCamps().associateBy { it.campId },
                 syncOwn = storage.loadSettings()?.syncOwnCamps == true,
+                keyIds = keyring.keys.value.keys,
             ),
         )
     val state: StateFlow<SyncState> = _state.asStateFlow()
@@ -89,6 +100,7 @@ internal class CampSync(
     private val adding = mutableSetOf<CloudCamp>()
     private val leaving = mutableSetOf<CloudCamp>()
     private val leavingGroups = mutableSetOf<String>()
+    private val gettingKey = mutableSetOf<String>()
 
     /** What camps were called on the server that are in no group any more. */
     private val formerIds = mutableMapOf<String, String>()
@@ -155,13 +167,67 @@ internal class CampSync(
         groupId: String,
     ) {
         session.camps.saveOpen()
-        val account = _state.value.account ?: throw CloudException(CloudProblem.DENIED)
-        val role =
-            _state.value.groups
-                ?.firstOrNull { it.id == groupId }
-                ?.roleOf(account.id)
-        if (role?.canPlan != true || _state.value.teamOf(campId) != null) throw CloudException(CloudProblem.DENIED)
+        val state = _state.value
+        val role = state.groups?.firstOrNull { it.id == groupId }?.roleOf(state.account?.id.orEmpty())
+        if (role?.canPlan != true || state.teamOf(campId) != null) throw CloudException(CloudProblem.DENIED)
+        if (!canSend(campId, groupId)) throw CloudException(CloudProblem.LOCKED)
         move(campId, groupId, role)
+    }
+
+    /**
+     * Whether the whole camp can go to the group. Without all names it must not: the camp as it is here would replace
+     * the one that other devices have.
+     */
+    private fun canSend(
+        campId: String,
+        groupId: String,
+    ): Boolean {
+        val camp = planner.value.camp(campId) ?: return true
+        return camp.campers.isEmpty() || (!camp.hasLockedNames() && cloud.keyOf(groupId) != null)
+    }
+
+    // --- The keys for names
+
+    /** To join a group with, and to read its names. The server knows only the first half. */
+    suspend fun invite(groupId: String): String = listOfNotNull(cloud.invite(groupId), cloud.keyOf(groupId)?.text).joinToString(KEY_MARK)
+
+    /** Without the second half of the code the names stay locked until [unlock]. */
+    suspend fun join(code: String) {
+        cloud.join(code.substringBefore(KEY_MARK))
+        NameKey.parse(code.substringAfter(KEY_MARK, ""))?.let(::take)
+    }
+
+    /** The code for the names in the group, for another device. */
+    fun keyText(groupId: String): String? = cloud.keyOf(groupId)?.text
+
+    /** Takes a [keyText], or a whole invitation. */
+    fun unlock(
+        group: CloudGroup,
+        code: String,
+    ) {
+        val key = NameKey.parse(code.substringAfter(KEY_MARK))
+        if (key == null || key.id != group.keyId) throw CloudException(CloudProblem.BAD_INVITE)
+        take(key)
+    }
+
+    private fun take(key: NameKey) {
+        keyring.add(key)
+        _state.update { it.copy(keyIds = keyring.keys.value.keys) }
+        // Everything is read again, now with its names.
+        _state.value.shared.values.forEach { camp ->
+            workers.remove(camp.campId)?.stop()
+            link(camp.copy(rev = SyncedCamp.OUTDATED))
+        }
+        startWorkers()
+        lists.toMap().forEach { (groupId, camps) -> onCamps(groupId, camps) }
+    }
+
+    /** For a group without a key, or when nobody has it any more: names sealed with the old one stay locked. */
+    suspend fun newKey(group: CloudGroup) {
+        val key = NameKey.random()
+        keyring.add(key)
+        cloud.setKey(group.id, key.id, instead = group.keyId)
+        take(key)
     }
 
     /** Adds the camp to a group and takes it out of the one it was in. */
@@ -215,7 +281,7 @@ internal class CampSync(
                     own.id in lists && adding.isEmpty() -> {
                         planner.value.camps
                             .filter {
-                                it.id !in _state.value.shared
+                                it.id !in _state.value.shared && canSend(it.id, own.id)
                             }.forEach { move(it.id, own.id, GroupRole.LEAD) }
                     }
                 }
@@ -297,6 +363,13 @@ internal class CampSync(
             }
         }
         startWorkers()
+        groups.filter { it.keyId == null && it.roleOf(account.id) == GroupRole.LEAD && gettingKey.add(it.id) }.forEach { group ->
+            running?.launch {
+                // Another device may be faster; then the next list has its key.
+                runCatchingCloud { newKey(group) }
+                gettingKey -= group.id
+            }
+        }
     }
 
     private fun startWorkers() {
@@ -399,10 +472,17 @@ internal class CampSync(
         val mine = planner.value.run { camps.map { camp(it.id) ?: it } }.filter { it.id !in shared }
         val same =
             mine.takeIf { personal }?.run {
-                firstOrNull { formerIds[it.id] == remote.id } ?: firstOrNull { sameForGroup(it, content.copy(id = it.id)) }
+                firstOrNull { formerIds[it.id] == remote.id }
+                    ?: firstOrNull { sameForGroup(it.namedLike(content), content.copy(id = it.id)) }
             } ?: return null
         // Without a base all of it would count as the user's own changes; what the server has is the better start.
         return SyncedCamp(same.id, remote.groupId, remote.id, GroupRole.LEAD, SyncedCamp.OUTDATED, same.toParts(planner.value.presets))
+    }
+
+    /** With the names locked that are locked in [other]. */
+    private fun PlannerProject.namedLike(other: PlannerProject): PlannerProject {
+        val locked = other.campers.filter { it.name == LOCKED_NAME }.map { it.id }
+        return if (locked.isEmpty()) this else copy(campers = campers.map { if (it.id in locked) it.copy(name = LOCKED_NAME) else it })
     }
 
     // --- Bookkeeping
@@ -702,7 +782,8 @@ internal class CampSync(
             if (more) return
             val state = planner.value
             val local = state.camp(campId) ?: return deleted(camp)
-            val changes = changesSince(camp.base, local, state.presets)
+            val all = changesSince(camp.base, local, state.presets)
+            val changes = if (cloud.keyOf(camp.groupId) == null) all.withoutNames() else all
             if (changes.isEmpty()) return
             if (isOpen) session.camps.writeOpen()
             val push = Push(++pushes, changes)
@@ -758,6 +839,9 @@ internal class CampSync(
 
     private companion object {
         const val EDIT_PAUSE_MS = 400L
+
+        /** Between the two halves of an invitation. */
+        const val KEY_MARK = ":"
         const val RETRY_MS = 3_000L
 
         /** How long the user has to stop before changes are sent while nobody else has the camp open. */

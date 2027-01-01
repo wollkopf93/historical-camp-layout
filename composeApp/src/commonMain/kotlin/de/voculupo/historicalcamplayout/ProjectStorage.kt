@@ -25,6 +25,8 @@ data class AppSettings(
     val crew: List<CrewMember> = emptyList(),
     /** Keep all camps the same on every device the user is signed in on. */
     val syncOwnCamps: Boolean = false,
+    /** What the names of people are sealed with on the server, as text. Never leaves the device by itself. */
+    val nameKeys: List<String> = emptyList(),
 )
 
 /** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */

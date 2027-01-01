@@ -27,7 +27,7 @@ internal typealias CampParts = Map<String, Part>
 internal const val CAMP_PART = "camp"
 private const val TENT = "tent:"
 private const val ZONE = "zone:"
-private const val PERSON = "person:"
+internal const val PERSON = "person:"
 private const val TYPE = "type:"
 
 /** Where a tent, zone or type stands in its list; the numbers on the plan follow from it. */

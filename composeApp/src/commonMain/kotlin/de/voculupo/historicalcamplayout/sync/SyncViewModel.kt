@@ -61,13 +61,23 @@ class SyncViewModel internal constructor(
 
     fun createGroup(name: String) = ask { cloud.createGroup(name.trim()) }
 
-    fun join(code: String) = ask { cloud.join(code) }
+    fun join(code: String) = ask { sync.join(code) }
 
     fun invite(groupId: String) =
         ask {
-            val code = cloud.invite(groupId)
+            val code = sync.invite(groupId)
             _request.update { it.copy(invitation = groupId to code) }
         }
+
+    /** For the user's next device. */
+    fun keyText(groupId: String): String? = sync.keyText(groupId)
+
+    fun unlock(
+        group: CloudGroup,
+        code: String,
+    ) = ask { sync.unlock(group, code) }
+
+    fun newKey(group: CloudGroup) = ask { sync.newKey(group) }
 
     fun setRole(
         group: CloudGroup,

@@ -60,6 +60,15 @@ import lagerplaner.composeapp.generated.resources.sync_intro
 import lagerplaner.composeapp.generated.resources.sync_invite
 import lagerplaner.composeapp.generated.resources.sync_invite_code
 import lagerplaner.composeapp.generated.resources.sync_invite_hint
+import lagerplaner.composeapp.generated.resources.sync_key
+import lagerplaner.composeapp.generated.resources.sync_key_enter
+import lagerplaner.composeapp.generated.resources.sync_key_hint
+import lagerplaner.composeapp.generated.resources.sync_key_lost
+import lagerplaner.composeapp.generated.resources.sync_key_lost_text
+import lagerplaner.composeapp.generated.resources.sync_key_new
+import lagerplaner.composeapp.generated.resources.sync_key_show
+import lagerplaner.composeapp.generated.resources.sync_locked_group
+import lagerplaner.composeapp.generated.resources.sync_locked_own
 import lagerplaner.composeapp.generated.resources.sync_member_remove
 import lagerplaner.composeapp.generated.resources.sync_member_you
 import lagerplaner.composeapp.generated.resources.sync_own
@@ -67,6 +76,7 @@ import lagerplaner.composeapp.generated.resources.sync_own_hint
 import lagerplaner.composeapp.generated.resources.sync_problem_denied
 import lagerplaner.composeapp.generated.resources.sync_problem_invite
 import lagerplaner.composeapp.generated.resources.sync_problem_last_lead
+import lagerplaner.composeapp.generated.resources.sync_problem_locked
 import lagerplaner.composeapp.generated.resources.sync_problem_offline
 import lagerplaner.composeapp.generated.resources.sync_problem_other
 import lagerplaner.composeapp.generated.resources.sync_problem_sign_in
@@ -111,6 +121,13 @@ internal fun SyncDialog(
             return@SheetDialog
         }
         OwnDevices(state.syncOwn, viewModel::syncOwnCamps)
+        state.own?.takeIf { state.syncOwn }?.let { own ->
+            if (state.isLocked(own)) {
+                LockedNames(own, mayReplace = true, viewModel)
+            } else {
+                viewModel.keyText(own.id)?.let { KeyForNextDevice(it) }
+            }
+        }
         Text(
             stringResource(Res.string.sync_groups),
             style = MaterialTheme.typography.titleMedium,
@@ -124,6 +141,7 @@ internal fun SyncDialog(
             GroupCard(
                 group,
                 me = account.id,
+                isLocked = state.isLocked(group),
                 invitation = request.invitation?.takeIf { it.first == group.id }?.second,
                 viewModel,
                 onEnd = { endingId = group.id },
@@ -223,6 +241,7 @@ private fun OwnDevices(
 private fun GroupCard(
     group: CloudGroup,
     me: String,
+    isLocked: Boolean,
     invitation: String?,
     viewModel: SyncViewModel,
     onEnd: () -> Unit,
@@ -241,11 +260,12 @@ private fun GroupCard(
                     onRemove = { viewModel.removeMember(group, member.id) },
                 )
             }
+            if (isLocked) LockedNames(group, mayReplace = leads, viewModel)
             if (invitation != null) {
                 SelectionContainer {
                     Text(
                         invitation,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -262,6 +282,56 @@ private fun GroupCard(
                 }
             }
         }
+    }
+}
+
+/** The names are sealed with a key that only the devices have, so the user carries it to the next one. */
+@Composable
+private fun KeyForNextDevice(key: String) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    if (!shown) {
+        TextButton(onClick = { shown = true }) { Text(stringResource(Res.string.sync_key_show)) }
+        return
+    }
+    SelectionContainer(modifier = Modifier.padding(horizontal = 8.dp)) { Text(key, style = MaterialTheme.typography.titleMedium) }
+    Hint(Res.string.sync_key_hint)
+}
+
+@Composable
+private fun LockedNames(
+    group: CloudGroup,
+    mayReplace: Boolean,
+    viewModel: SyncViewModel,
+) {
+    var entering by rememberSaveable { mutableStateOf(false) }
+    var replacing by rememberSaveable { mutableStateOf(false) }
+    Hint(if (group.personal) Res.string.sync_locked_own else Res.string.sync_locked_group)
+    Row {
+        TextButton(onClick = { entering = true }) { Text(stringResource(Res.string.sync_key_enter)) }
+        if (mayReplace) TextButton(onClick = { replacing = true }) { Text(stringResource(Res.string.sync_key_lost)) }
+    }
+    if (entering) {
+        NameInput(
+            title = Res.string.sync_key_enter,
+            label = Res.string.sync_key,
+            onConfirm = {
+                entering = false
+                viewModel.unlock(group, it)
+            },
+            onDismiss = { entering = false },
+        )
+    }
+    if (replacing) {
+        DangerDialog(
+            title = stringResource(Res.string.sync_key_lost),
+            text = stringResource(Res.string.sync_key_lost_text),
+            confirm = stringResource(Res.string.sync_key_new),
+            onConfirm = {
+                replacing = false
+                viewModel.newKey(group)
+            },
+            onDismiss = { replacing = false },
+        )
     }
 }
 
@@ -392,6 +462,7 @@ private val CloudProblem.text
             CloudProblem.OFFLINE -> Res.string.sync_problem_offline
             CloudProblem.DENIED -> Res.string.sync_problem_denied
             CloudProblem.BAD_INVITE -> Res.string.sync_problem_invite
+            CloudProblem.LOCKED -> Res.string.sync_problem_locked
             CloudProblem.LAST_LEAD -> Res.string.sync_problem_last_lead
             CloudProblem.SIGN_IN_AGAIN -> Res.string.sync_problem_sign_in
             CloudProblem.OUTDATED, CloudProblem.OTHER -> Res.string.sync_problem_other

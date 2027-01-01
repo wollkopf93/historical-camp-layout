@@ -611,7 +611,7 @@
     <string name="sync_part_removed">Jemand aus der Gruppe hat entfernt, was du gerade geändert hast. Es ist jetzt auch hier weg.</string>
     <string name="sync_no_longer_shared">Ein Lager wird nicht mehr mit dir geteilt. Deine Kopie bleibt hier und gehört nur dir.</string>
     <string name="sync_title">Geräte und Gruppen</string>
-    <string name="sync_intro">Mit einem Google-Konto bleiben deine Lager auf allen Geräten gleich, und du kannst sie mit einer Gruppe teilen. Die Pläne und die Namen der Leute liegen dann bei Google Firebase, die Anmeldedaten auch in den USA. Ohne Konto bleibt alles auf diesem Gerät. Über „Alles exportieren“ kannst du deine Lager auch als Datei mitnehmen.</string>
+    <string name="sync_intro">Mit einem Google-Konto bleiben deine Lager auf allen Geräten gleich, und du kannst sie mit einer Gruppe teilen. Die Pläne liegen dann bei Google Firebase, die Namen der Leute nur verschlüsselt und deine Anmeldedaten auch in den USA. Ohne Konto bleibt alles auf diesem Gerät. Über „Alles exportieren“ kannst du deine Lager auch als Datei mitnehmen.</string>
     <string name="sync_sign_in">Mit Google anmelden</string>
     <string name="sync_connecting">Verbindung wird aufgebaut …</string>
     <string name="sync_own">Meine Lager auf allen Geräten</string>
@@ -646,5 +646,15 @@
     <string name="sync_problem_last_lead">Eine Gruppe braucht eine Leitung. Gib die Leitung zuerst an jemand anderen ab.</string>
     <string name="sync_problem_sign_in">Melde dich dafür bitte ab und noch einmal an.</string>
     <string name="sync_problem_other">Das hat nicht geklappt. Versuch es bitte noch einmal.</string>
+    <string name="sync_key">Code für die Namen</string>
+    <string name="sync_key_enter">Code eingeben</string>
+    <string name="sync_key_show">Code für ein weiteres Gerät anzeigen</string>
+    <string name="sync_key_hint">Die Namen der Leute liegen nur verschlüsselt auf dem Server. Gib diesen Code einmal auf deinem anderen Gerät ein, dann erscheinen sie dort. Gib ihn sonst niemandem.</string>
+    <string name="sync_key_lost">Code verloren</string>
+    <string name="sync_key_lost_text">Nur wenn kein Gerät den alten Code mehr hat: Die App legt einen neuen an. Namen, die dieses Gerät nicht lesen kann, bleiben dann gesperrt, und du musst sie neu eintragen. Die Pläne bleiben.</string>
+    <string name="sync_key_new">Neuen Code anlegen</string>
+    <string name="sync_locked_own">Die Namen der Leute sind auf diesem Gerät noch gesperrt. Zeige auf deinem anderen Gerät unter „Geräte und Gruppen“ den Code an und gib ihn hier ein.</string>
+    <string name="sync_locked_group">Die Namen der Leute sind auf diesem Gerät gesperrt. Lass dir von der Leitung einen Einladungscode geben und gib ihn hier ein.</string>
+    <string name="sync_problem_locked">Auf diesem Gerät sind Namen von Leuten noch gesperrt. Gib zuerst unter „Geräte und Gruppen“ den Code dafür ein.</string>
     <string name="sync_browser_done">Du bist angemeldet. Du kannst dieses Fenster schließen und zum Lagerplaner zurückgehen.</string>
 </resources>

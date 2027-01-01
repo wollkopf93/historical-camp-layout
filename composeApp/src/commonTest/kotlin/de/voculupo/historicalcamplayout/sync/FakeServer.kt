@@ -100,6 +100,21 @@ internal class FakeCloud(
         if (group.isOnlyLead(memberId)) throw CloudException(CloudProblem.LAST_LEAD)
     }
 
+    override suspend fun setKey(
+        groupId: String,
+        keyId: String,
+        instead: String?,
+    ) {
+        require(groupId) { it == GroupRole.LEAD }
+        if (server.data.value.groups
+                .first { it.id == groupId }
+                .keyId != instead
+        ) {
+            throw CloudException(CloudProblem.OUTDATED)
+        }
+        server.data.update { data -> data.copy(groups = data.groups.map { if (it.id == groupId) it.copy(keyId = keyId) else it }) }
+    }
+
     override suspend fun setRole(
         group: CloudGroup,
         memberId: String,
@@ -116,6 +131,7 @@ internal class FakeCloud(
     ) {
         require(group.id) { it == GroupRole.LEAD || memberId == user.id }
         keepLead(group, memberId)
+        if (memberId != user.id) server.data.update { data -> data.copy(invites = data.invites.filterValues { it != group.id }) }
         changeMembers(group.id) { members -> members.filterNot { it.id == memberId } }
     }
 

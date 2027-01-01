@@ -611,7 +611,7 @@
     <string name="sync_part_removed">Somebody in the group removed what you were changing. It is gone here as well now.</string>
     <string name="sync_no_longer_shared">A camp is no longer shared with you. Your copy stays here and is yours alone.</string>
     <string name="sync_title">Devices and groups</string>
-    <string name="sync_intro">With a Google account your camps stay the same on all your devices, and you can share them with a group. The plans and the names of the people are then stored with Google Firebase, your sign-in data also in the USA. Without an account everything stays on this device. You can also take your camps along as a file with "Export all".</string>
+    <string name="sync_intro">With a Google account your camps stay the same on all your devices, and you can share them with a group. The plans are then stored with Google Firebase, the names of the people only in encrypted form, and your sign-in data also in the USA. Without an account everything stays on this device. You can also take your camps along as a file with "Export all".</string>
     <string name="sync_sign_in">Sign in with Google</string>
     <string name="sync_connecting">Connecting …</string>
     <string name="sync_own">My camps on all devices</string>
@@ -646,5 +646,15 @@
     <string name="sync_problem_last_lead">A group needs a lead. Hand the lead over to somebody else first.</string>
     <string name="sync_problem_sign_in">Please sign out and in again to do this.</string>
     <string name="sync_problem_other">That did not work. Please try again.</string>
+    <string name="sync_key">Code for the names</string>
+    <string name="sync_key_enter">Enter code</string>
+    <string name="sync_key_show">Show code for another device</string>
+    <string name="sync_key_hint">The names of the people are on the server only in encrypted form. Enter this code once on your other device and they appear there. Give it to nobody else.</string>
+    <string name="sync_key_lost">Code lost</string>
+    <string name="sync_key_lost_text">Only if no device has the old code any more: the app makes a new one. Names this device cannot read then stay locked, and you have to enter them again. The plans stay.</string>
+    <string name="sync_key_new">Make a new code</string>
+    <string name="sync_locked_own">The names of the people are still locked on this device. Show the code on your other device under "Devices and groups" and enter it here.</string>
+    <string name="sync_locked_group">The names of the people are locked on this device. Ask the lead for an invitation code and enter it here.</string>
+    <string name="sync_problem_locked">Some names of people are still locked on this device. First enter the code for them under "Devices and groups".</string>
     <string name="sync_browser_done">You are signed in. You can close this window and go back to Lagerplaner.</string>
 </resources>

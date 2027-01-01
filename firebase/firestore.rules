@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
+// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith,
+//                                 keyId: which key the names of people are sealed with, never the key itself
 // groups/{group}/camps/{camp}     rev, here (the devices that have it open, with the time),
 //                                 parts: each tent, zone, person, tent type and the camp itself, every field as JSON text
 // invites/{code}                  group, expires
@@ -17,7 +18,8 @@ service cloud.firestore {
     }
 
     function isGroup(d) {
-      return d.keys().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'joinedWith'])
+      return d.keys().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'joinedWith', 'keyId'])
+        && (d.get('keyId', null) == null || d.keyId is string && d.keyId.size() <= 32)
         && d.name is string && d.name.size() <= 80
         && d.memberIds is list && d.memberIds.size() > 0 && d.memberIds.size() <= 50
         && d.leads is list && d.leads.size() > 0 && d.memberIds.hasAll(d.leads)
@@ -32,7 +34,7 @@ service cloud.firestore {
         && resource.data.memberIds.hasAll(request.resource.data.memberIds)
         && request.resource.data.names.diff(resource.data.names).addedKeys().size() == 0
         && request.resource.data.names.diff(resource.data.names).changedKeys().size() == 0
-        && changed().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names']);
+        && changed().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'keyId']);
     }
     function leaves() {
       return me() in resource.data.memberIds

@@ -8,8 +8,17 @@ What the app needs on Firebase to keep camps the same on several devices. Syncin
 - `firebase.json`: the local emulator. It needs Java and [firebase-tools](https://firebase.google.com/docs/cli) 14 or later.
 
 Only the package `sync.firebase` knows about Firebase; everything else uses `CampCloud`. Another server needs another
-implementation of that interface. The names of the people at a camp are sent along, so a shared camp
-holds personal data of others.
+implementation of that interface.
+
+## Names of people
+
+`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`. Each group, and everybody's
+own devices, has its own key. The server only knows which key it is (`keyId`). People pass the key on themselves: it is the
+second half of an invitation, after the colon, and a code in the app for their next device. A device without it shows `•••`,
+sends no names and can't add a camp with people. When all devices with the key are lost, so are the names.
+
+A group keeps its key when somebody is taken out; the access rules then give them nothing any more. Not encrypted are tent names,
+notes, the rest of the plan, and the account names of the members.
 
 ## Few accesses
 

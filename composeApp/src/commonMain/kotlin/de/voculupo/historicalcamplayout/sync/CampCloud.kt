@@ -32,6 +32,8 @@ data class CloudGroup(
     val members: List<GroupMember>,
     /** For the user's own devices; nobody else can join. */
     val personal: Boolean = false,
+    /** Which [NameKey] the names of the people are sealed with; null until a lead has made one. */
+    val keyId: String? = null,
 ) {
     fun roleOf(accountId: String): GroupRole? = members.firstOrNull { it.id == accountId }?.role
 
@@ -59,6 +61,9 @@ enum class CloudProblem {
     OUTDATED,
     BAD_INVITE,
     LAST_LEAD,
+
+    /** This device doesn't have the key for the names. */
+    LOCKED,
 
     /** Deleting an account needs a fresh sign-in. */
     SIGN_IN_AGAIN,
@@ -100,13 +105,23 @@ internal interface CampCloud {
     /** The [CloudGroup.personal] one. Does nothing when there is one. */
     suspend fun createOwnGroup()
 
+    /** For leads. Fails as [CloudProblem.OUTDATED] when the group has another key than [instead] by now. */
+    suspend fun setKey(
+        groupId: String,
+        keyId: String,
+        instead: String?,
+    )
+
     suspend fun setRole(
         group: CloudGroup,
         memberId: String,
         role: GroupRole,
     )
 
-    /** Takes somebody out, or the user themselves. A group keeps at least one lead. */
+    /**
+     * Takes somebody out, or the user themselves. A group keeps at least one lead. Open invitations end when a lead
+     * takes somebody out, who could come back with them otherwise.
+     */
     suspend fun removeMember(
         group: CloudGroup,
         memberId: String,

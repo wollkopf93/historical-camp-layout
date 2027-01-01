@@ -105,6 +105,7 @@ internal class FirebaseCloud(
         val leads: List<String>,
         val planners: List<String>,
         val names: Map<String, String>,
+        val keyId: String? = null,
     )
 
     @Serializable
@@ -142,7 +143,7 @@ internal class FirebaseCloud(
                                 }
                             GroupMember(it, names[it].orEmpty(), role)
                         }
-                    CloudGroup(doc.id, name, members, personal = doc.id == id)
+                    CloudGroup(doc.id, name, members, personal = doc.id == id, keyId)
                 }
             }
     }
@@ -179,6 +180,23 @@ internal class FirebaseCloud(
         )
     }
 
+    override suspend fun setKey(
+        groupId: String,
+        keyId: String,
+        instead: String?,
+    ) {
+        val doc = group(groupId)
+        val done =
+            request {
+                db.runTransaction {
+                    val same = get(doc).data(GroupDoc.serializer()).keyId == instead
+                    if (same) updateFields(doc) { "keyId" to keyId }
+                    same
+                }
+            }
+        if (!done) throw CloudException(CloudProblem.OUTDATED)
+    }
+
     override suspend fun setRole(
         group: CloudGroup,
         memberId: String,
@@ -199,6 +217,7 @@ internal class FirebaseCloud(
     ) {
         keepLead(group, memberId)
         request {
+            if (memberId != me.id) invites(group.id).forEach { it.delete() }
             group(group.id).updateFields {
                 listOf("memberIds", "leads", "planners").forEach { it to FieldValue.arrayRemove(memberId) }
                 FieldPath("names", memberId) to FieldValue.delete
