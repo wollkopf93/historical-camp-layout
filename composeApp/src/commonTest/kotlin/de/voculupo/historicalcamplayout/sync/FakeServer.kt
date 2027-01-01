@@ -24,6 +24,7 @@ internal class FakeServer {
 
     val data = MutableStateFlow(Data())
     var ids = 0
+    val keys = mutableMapOf<String, String>()
     var now = { 0L }
 
     /** The sizes of all pushes. */
@@ -104,19 +105,12 @@ internal class FakeCloud(
         if (group.isOnlyLead(memberId)) throw CloudException(CloudProblem.LAST_LEAD)
     }
 
-    override suspend fun setKey(
+    override suspend fun nameKey(
         groupId: String,
-        keyId: String,
-        instead: String?,
-    ) {
-        require(groupId) { it == GroupRole.LEAD }
-        if (server.data.value.groups
-                .first { it.id == groupId }
-                .keyId != instead
-        ) {
-            throw CloudException(CloudProblem.OUTDATED)
-        }
-        server.data.update { data -> data.copy(groups = data.groups.map { if (it.id == groupId) it.copy(keyId = keyId) else it }) }
+        new: String,
+    ): String {
+        require(groupId) { true }
+        return server.keys.getOrPut(groupId) { new }
     }
 
     override suspend fun setRole(

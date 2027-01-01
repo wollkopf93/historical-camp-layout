@@ -113,7 +113,6 @@ internal class FirebaseCloud(
         val leads: List<String>,
         val planners: List<String>,
         val names: Map<String, String>,
-        val keyId: String? = null,
     )
 
     @Serializable
@@ -151,7 +150,7 @@ internal class FirebaseCloud(
                                 }
                             GroupMember(it, names[it].orEmpty(), role)
                         }
-                    CloudGroup(doc.id, name, members, personal = doc.id == id, keyId)
+                    CloudGroup(doc.id, name, members, personal = doc.id == id)
                 }
             }
     }
@@ -188,21 +187,23 @@ internal class FirebaseCloud(
         )
     }
 
-    override suspend fun setKey(
+    @Serializable
+    private data class KeyDoc(
+        val key: String,
+    )
+
+    private fun nameKey(groupId: String) = group(groupId).collection("keys").document("names")
+
+    override suspend fun nameKey(
         groupId: String,
-        keyId: String,
-        instead: String?,
-    ) {
-        val doc = group(groupId)
-        val done =
-            request {
-                db.runTransaction {
-                    val same = get(doc).data(GroupDoc.serializer()).keyId == instead
-                    if (same) updateFields(doc) { "keyId" to keyId }
-                    same
-                }
+        new: String,
+    ): String {
+        val doc = nameKey(groupId)
+        return request {
+            db.runTransaction {
+                get(doc).takeIf { it.exists }?.data(KeyDoc.serializer())?.key ?: new.also { set(doc, KeyDoc.serializer(), KeyDoc(it)) }
             }
-        if (!done) throw CloudException(CloudProblem.OUTDATED)
+        }
     }
 
     override suspend fun setRole(
@@ -249,6 +250,7 @@ internal class FirebaseCloud(
                 .get(Source.SERVER)
                 .documents
                 .forEach { it.reference.delete() }
+            nameKey(groupId).delete()
             group(groupId).delete()
         }
 

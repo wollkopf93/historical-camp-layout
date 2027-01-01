@@ -12,13 +12,12 @@ implementation of that interface.
 
 ## Names of people
 
-`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`. Each group, and everybody's
-own devices, has its own key. The server only knows which key it is (`keyId`). People pass the key on themselves: it is the
-second half of an invitation, after the colon, and a code in the app for their next device. A device without it shows `•••`,
-sends no names and can't add a camp with people. When all devices with the key are lost, so are the names.
+`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`, so nobody who looks at
+the camps in the Firebase console reads them by accident. Each group, and everybody's own devices, has its own key, in
+`groups/{group}/keys/names`. Devices get it by themselves, and the access rules give it only to members. Whoever runs the
+project can still decrypt the names with that key. So they are not hidden from the admin, and no text may say so.
 
-A group keeps its key when somebody is taken out; the access rules then give them nothing any more. Not encrypted are tent names,
-notes, the rest of the plan, and the account names of the members.
+Not encrypted are tent names, notes, the rest of the plan, and the account names of the members.
 
 ## Few accesses
 

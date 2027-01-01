@@ -32,8 +32,6 @@ data class CloudGroup(
     val members: List<GroupMember>,
     /** For the user's own devices; nobody else can join. */
     val personal: Boolean = false,
-    /** Which [NameKey] the names of the people are sealed with; null until a lead has made one. */
-    val keyId: String? = null,
 ) {
     fun roleOf(accountId: String): GroupRole? = members.firstOrNull { it.id == accountId }?.role
 
@@ -61,9 +59,6 @@ enum class CloudProblem {
     OUTDATED,
     BAD_INVITE,
     LAST_LEAD,
-
-    /** This device doesn't have the key for the names. */
-    LOCKED,
 
     /** Deleting an account needs a fresh sign-in. */
     SIGN_IN_AGAIN,
@@ -108,12 +103,14 @@ internal interface CampCloud {
     /** The [CloudGroup.personal] one. Does nothing when there is one. */
     suspend fun createOwnGroup()
 
-    /** For leads. Fails as [CloudProblem.OUTDATED] when the group has another key than [instead] by now. */
-    suspend fun setKey(
+    /**
+     * What the names of the people in the group's camps are sealed with. Kept apart from the camps, and only members get
+     * it. The first one who asks gives the group its [new] key.
+     */
+    suspend fun nameKey(
         groupId: String,
-        keyId: String,
-        instead: String?,
-    )
+        new: String,
+    ): String
 
     suspend fun setRole(
         group: CloudGroup,
