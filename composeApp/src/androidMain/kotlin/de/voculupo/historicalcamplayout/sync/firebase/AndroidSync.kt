@@ -24,12 +24,16 @@ object AndroidSync {
     fun viewModel(planner: PlannerViewModel): SyncViewModel? {
         val isDebug = LocalContext.current.packageName.endsWith(".test")
         val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
-        return viewModel { planner.syncWith(cloud(project)) }
+        return viewModel { planner.syncWith(cloud(project, isDebug)) }
     }
 
-    private fun cloud(project: FirebaseProject): FirebaseCloud {
+    private fun cloud(
+        project: FirebaseProject,
+        isTest: Boolean,
+    ): FirebaseCloud {
         val context = activity.get()?.applicationContext
         val options = FirebaseOptions(project.androidAppId, project.apiKey, projectId = project.projectId)
-        return FirebaseCloud(Firebase.initialize(context, options, "sync"), AndroidGoogleLogin(project.webClientId) { activity.get() })
+        val login = AndroidGoogleLogin(project.webClientId) { activity.get() }
+        return FirebaseCloud(Firebase.initialize(context, options, "sync"), login, isTest = isTest)
     }
 }

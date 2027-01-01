@@ -30,8 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +44,7 @@ import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.SyncState
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.application_copied
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.close
 import lagerplaner.composeapp.generated.resources.delete
@@ -50,8 +53,13 @@ import lagerplaner.composeapp.generated.resources.info_privacy_url
 import lagerplaner.composeapp.generated.resources.sync_account_delete
 import lagerplaner.composeapp.generated.resources.sync_account_delete_text
 import lagerplaner.composeapp.generated.resources.sync_connecting
+import lagerplaner.composeapp.generated.resources.sync_deleted_here
+import lagerplaner.composeapp.generated.resources.sync_deleted_keep
+import lagerplaner.composeapp.generated.resources.sync_deleted_text
+import lagerplaner.composeapp.generated.resources.sync_deleted_title
 import lagerplaner.composeapp.generated.resources.sync_group_create
 import lagerplaner.composeapp.generated.resources.sync_group_delete
+import lagerplaner.composeapp.generated.resources.sync_group_delete_title
 import lagerplaner.composeapp.generated.resources.sync_group_end_text
 import lagerplaner.composeapp.generated.resources.sync_group_end_title
 import lagerplaner.composeapp.generated.resources.sync_group_join
@@ -62,7 +70,10 @@ import lagerplaner.composeapp.generated.resources.sync_groups_hint
 import lagerplaner.composeapp.generated.resources.sync_intro
 import lagerplaner.composeapp.generated.resources.sync_invite
 import lagerplaner.composeapp.generated.resources.sync_invite_code
+import lagerplaner.composeapp.generated.resources.sync_invite_copy
 import lagerplaner.composeapp.generated.resources.sync_invite_hint
+import lagerplaner.composeapp.generated.resources.sync_invite_share
+import lagerplaner.composeapp.generated.resources.sync_join_opened
 import lagerplaner.composeapp.generated.resources.sync_member_remove
 import lagerplaner.composeapp.generated.resources.sync_member_you
 import lagerplaner.composeapp.generated.resources.sync_own
@@ -161,7 +172,7 @@ internal fun SyncDialog(
             label = if (what == NameDialog.CREATE) Res.string.sync_group_name else Res.string.sync_invite_code,
             onConfirm = {
                 naming = null
-                if (what == NameDialog.CREATE) viewModel.createGroup(it) else viewModel.join(it)
+                if (what == NameDialog.CREATE) viewModel.createGroup(it.take(80)) else viewModel.join(it)
             },
             onDismiss = { naming = null },
         )
@@ -169,7 +180,7 @@ internal fun SyncDialog(
     state.teams.firstOrNull { it.id == endingId }?.let { group ->
         val alone = group.members.size == 1
         DangerDialog(
-            title = stringResource(Res.string.sync_group_end_title, group.name),
+            title = stringResource(if (alone) Res.string.sync_group_delete_title else Res.string.sync_group_end_title, group.name),
             text = stringResource(Res.string.sync_group_end_text),
             confirm = stringResource(if (alone) Res.string.sync_group_delete else Res.string.sync_group_leave),
             onConfirm = {
@@ -252,7 +263,7 @@ private fun GroupCard(
                 SelectionContainer {
                     Text(
                         invitation,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -261,6 +272,7 @@ private fun GroupCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                PassOn(invitation)
             }
             Row {
                 if (leads) TextButton(onClick = { viewModel.invite(group.id) }) { Text(stringResource(Res.string.sync_invite)) }
@@ -269,6 +281,23 @@ private fun GroupCard(
                 }
             }
         }
+    }
+}
+
+@Suppress("DEPRECATION") // The replacement clipboard has no common way to put plain text on it.
+@Composable
+private fun PassOn(link: String) {
+    val clipboard = LocalClipboardManager.current
+    val share = shareLink()
+    var copied by remember(link) { mutableStateOf(false) }
+    Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (share != null) Button(onClick = { share(link) }) { Text(stringResource(Res.string.sync_invite_share)) }
+        OutlinedButton(
+            onClick = {
+                clipboard.setText(AnnotatedString(link))
+                copied = true
+            },
+        ) { Text(stringResource(if (copied) Res.string.application_copied else Res.string.sync_invite_copy)) }
     }
 }
 
@@ -340,7 +369,7 @@ private fun NameInput(
         text = {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it.take(80) },
+                onValueChange = { text = it.take(200) },
                 singleLine = true,
                 label = { Text(stringResource(label)) },
                 modifier = Modifier.fillMaxWidth(),
@@ -380,6 +409,51 @@ internal fun ShareCampDialog(
 /** The groups this camp can go to; none when it already is in one. */
 internal fun SyncState.groupsFor(campId: String): List<CloudGroup> =
     if (teamOf(campId) != null) emptyList() else teams.filter { it.roleOf(account?.id.orEmpty())?.canPlan == true }
+
+/** After a tap on an invitation link. */
+@Composable
+internal fun OpenedInvitationDialog(
+    viewModel: SyncViewModel,
+    onJoin: () -> Unit,
+) {
+    val code by viewModel.opened.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    if (code == null) return
+    AlertDialog(
+        onDismissRequest = viewModel::dismissOpened,
+        title = { Text(stringResource(Res.string.sync_group_join)) },
+        text = { Text(stringResource(Res.string.sync_join_opened)) },
+        confirmButton = {
+            Button(
+                onClick = {
+                    viewModel.joinOpened()
+                    onJoin()
+                },
+            ) { Text(stringResource(if (state.account == null) Res.string.sync_sign_in else Res.string.sync_group_join)) }
+        },
+        dismissButton = { TextButton(onClick = viewModel::dismissOpened) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+/** One camp after the other. It has no way around the decision, as the camp would hang between the devices. */
+@Composable
+internal fun DeletedElsewhereDialog(viewModel: SyncViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val (campId, name) = state.deletedElsewhere.entries.firstOrNull() ?: return
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(Res.string.sync_deleted_title, name)) },
+        text = { Text(stringResource(Res.string.sync_deleted_text)) },
+        confirmButton = {
+            Button(onClick = { viewModel.endDeleted(campId, keep = true) }) { Text(stringResource(Res.string.sync_deleted_keep)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { viewModel.endDeleted(campId, keep = false) }) {
+                Text(stringResource(Res.string.sync_deleted_here), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
+}
 
 /** What went wrong with something the user asked for, wherever in the app that was. */
 @Composable

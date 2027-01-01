@@ -626,8 +626,16 @@
     <string name="sync_group_end_title">„%1$s“ verlassen?</string>
     <string name="sync_group_end_text">Die Lager der Gruppe bleiben als eigene Kopie auf diesem Gerät. Änderungen der anderen kommen nicht mehr an.</string>
     <string name="sync_invite">Einladen</string>
-    <string name="sync_invite_code">Einladungscode</string>
-    <string name="sync_invite_hint">Gib den Code an deine Gruppe weiter. Er gilt 7 Tage. Wer beitritt, darf zuerst nur zuschauen.</string>
+    <string name="sync_invite_code">Einladungslink</string>
+    <string name="sync_invite_hint">Schick den Link an deine Gruppe. Er gilt 7 Tage. Wer beitritt, darf zuerst nur zuschauen.</string>
+    <string name="sync_invite_copy">Link kopieren</string>
+    <string name="sync_invite_share">Link teilen</string>
+    <string name="sync_join_opened">Du hast eine Einladung geöffnet. In der Gruppe siehst du die geteilten Lager, und die anderen sehen deinen Namen. Dafür brauchst du ein Google-Konto.</string>
+    <string name="sync_group_delete_title">„%1$s“ löschen?</string>
+    <string name="sync_deleted_title">„%1$s“ wurde auf einem anderen Gerät gelöscht</string>
+    <string name="sync_deleted_text">Du kannst hier eine Kopie behalten. Sie bleibt dann nur auf diesem Gerät und wird nicht mehr abgeglichen.</string>
+    <string name="sync_deleted_keep">Kopie behalten</string>
+    <string name="sync_deleted_here">Auch hier löschen</string>
     <string name="sync_member_you">%1$s (du)</string>
     <string name="sync_member_remove">Aus der Gruppe nehmen</string>
     <string name="sync_role_lead">Leitung</string>
@@ -642,7 +650,7 @@
     <string name="sync_unshare">Nicht mehr teilen</string>
     <string name="sync_problem_offline">Das geht nur mit Internetverbindung.</string>
     <string name="sync_problem_denied">Dafür fehlt dir in der Gruppe die Berechtigung.</string>
-    <string name="sync_problem_invite">Der Code stimmt nicht oder ist abgelaufen. Lass dir einen neuen geben.</string>
+    <string name="sync_problem_invite">Der Link stimmt nicht oder ist abgelaufen. Lass dir einen neuen geben.</string>
     <string name="sync_problem_last_lead">Eine Gruppe braucht eine Leitung. Gib die Leitung zuerst an jemand anderen ab.</string>
     <string name="sync_problem_sign_in">Melde dich dafür bitte ab und noch einmal an.</string>
     <string name="sync_problem_other">Das hat nicht geklappt. Versuch es bitte noch einmal.</string>

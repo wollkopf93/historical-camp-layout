@@ -44,6 +44,8 @@ data class SyncState(
     val shared: Map<String, SyncedCamp> = emptyMap(),
     /** All camps are kept the same on the user's own devices. */
     val syncOwn: Boolean = false,
+    /** The names of the camps, by their id, that another device of the user deleted. They stay until the user has decided. */
+    val deletedElsewhere: Map<String, String> = emptyMap(),
 ) {
     /** The groups with others. */
     val teams: List<CloudGroup> get() = groups.orEmpty().filterNot { it.personal }
@@ -105,7 +107,7 @@ internal class CampSync(
     suspend fun run() {
         publishRoles()
         combine(cloud.account, _state.map { it.syncOwn }, ::Pair).distinctUntilChanged().collectLatest { (account, _) ->
-            _state.update { it.copy(account = account, groups = null) }
+            _state.update { it.copy(account = account, groups = null, deletedElsewhere = emptyMap()) }
             if (account == null) return@collectLatest
             try {
                 coroutineScope {
@@ -147,7 +149,7 @@ internal class CampSync(
 
     /** Switched off, the camps stay where they are and only stop following each other. */
     fun syncOwnCamps(on: Boolean) {
-        storage.changeSettings { copy(syncOwnCamps = on) }
+        storage.changeSettings { copy(syncOwnCamps = on, onlyHere = emptySet()) }
         _state.update { it.copy(syncOwn = on) }
     }
 
@@ -217,7 +219,7 @@ internal class CampSync(
                     own.id in lists && adding.isEmpty() -> {
                         planner.value.camps
                             .filter {
-                                it.id !in _state.value.shared
+                                it.id !in _state.value.shared && it.id !in storage.loadSettings()?.onlyHere.orEmpty()
                             }.forEach { move(it.id, own.id, GroupRole.LEAD) }
                     }
                 }
@@ -317,7 +319,11 @@ internal class CampSync(
                 .map { it.id }
         _state.value.shared.values.forEach { camp ->
             val known = camp.groupId in groups
-            if (known && camp.campId !in workers) workers[camp.campId] = Worker(camp.campId, scope).also { it.start() }
+            if (known && camp.campId !in workers &&
+                camp.campId !in _state.value.deletedElsewhere
+            ) {
+                workers[camp.campId] = Worker(camp.campId, scope).also { it.start() }
+            }
         }
     }
 
@@ -326,6 +332,9 @@ internal class CampSync(
         camps: List<CloudCamp>,
     ) {
         lists[groupId] = camps
+        // Back again, maybe from another group.
+        val back = camps.map { it.id }.toSet()
+        _state.update { it.copy(deletedElsewhere = it.deletedElsewhere.filterKeys { id -> it.shared[id]?.cloudId !in back }) }
         startWorkers()
         val here =
             _state.value.shared.values
@@ -371,16 +380,28 @@ internal class CampSync(
         val still = _state.value.shared[camp.campId]?.takeIf { it.groupId == camp.groupId } ?: return
         if (lists[camp.groupId].orEmpty().any { it.id == camp.cloudId }) return
         val local = planner.value.camp(camp.campId)
-        val edited = local != null && changesSince(still.base, local, planner.value.presets).isNotEmpty()
-        unlink(still)
-        // What was planned here since is worth more than the deletion, and goes back to the other devices.
-        if (local != null && !edited) session.camps.delete(camp.campId)
+        if (local == null) return unlink(still)
+        // Still linked, so the question comes again after a restart.
+        workers.remove(camp.campId)?.stop()
+        _state.update { it.copy(deletedElsewhere = it.deletedElsewhere + (camp.campId to local.name)) }
+    }
+
+    /** The user's answer for a camp in [SyncState.deletedElsewhere]. Kept, it is on this device only. */
+    fun endDeleted(
+        campId: String,
+        keep: Boolean,
+    ) {
+        if (campId !in _state.value.deletedElsewhere) return
+        if (keep) storage.changeSettings { copy(onlyHere = onlyHere + campId) }
+        _state.value.shared[campId]?.let(::unlink)
+        _state.update { it.copy(deletedElsewhere = it.deletedElsewhere - campId) }
+        if (!keep) session.camps.delete(campId)
     }
 
     /** A camp somebody else shared gets its own id here, so it can't collide with one the user has already. */
     private suspend fun receive(remote: CloudCamp) {
         // The next change to the list tries again.
-        val parts = runCatchingCloud { cloud.fetch(remote) }.getOrNull() ?: return
+        val parts = runCatchingCloud { cloud.fetch(remote) }.getOrNull()?.withNamesFrom(emptyMap()) ?: return
         val state = _state.value
         val group = state.groups?.firstOrNull { it.id == remote.groupId } ?: return
         val role = group.roleOf(state.account?.id.orEmpty()) ?: return
@@ -657,12 +678,13 @@ internal class CampSync(
             if (event.again || more) push()
         }
 
-        /** Puts the server's [remote] state under the user's own changes. */
+        /** Puts the state [fromServer] under the user's own changes. */
         private fun takeIn(
-            remote: CampParts,
+            fromServer: CampParts,
             rev: Long,
         ) {
             val camp = camp ?: return
+            val remote = fromServer.withNamesFrom(camp.base)
             // Parts that vanish with the whole camp say nothing about the plan.
             if (CAMP_PART !in remote) return
             val state = planner.value

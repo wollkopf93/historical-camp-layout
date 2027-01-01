@@ -376,8 +376,51 @@ class CampSyncTest {
             )
             phone.session.camps.delete(there.id)
             settle()
-            assertEquals(listOf("Vom Handy"), pc.camps.map { it.name })
-            assertNull(pc.notice)
+            // Nothing goes away before the user has decided, not even by a restart.
+            assertEquals(2, pc.camps.size)
+            pc.stop()
+            val again = device("anna", pc.storage).start()
+            settle()
+            val gone =
+                again.sync.state.value.deletedElsewhere.keys
+                    .single()
+            again.sync.endDeleted(gone, keep = false)
+            settle()
+            assertEquals(listOf("Vom Handy"), again.camps.map { it.name })
+            assertNull(again.notice)
+            assertEquals(1, server.data.value.camps.size)
+        }
+
+    @Test
+    fun aKeptCopyStaysOnItsDevice() =
+        ownDevices { pc, phone ->
+            phone.session.camps.delete(phone.camps.first { it.name == camp.name }.id)
+            settle()
+            pc.sync.endDeleted(
+                pc.sync.state.value.deletedElsewhere.keys
+                    .single(),
+                keep = true,
+            )
+            settleLong()
+            assertTrue(pc.camps.any { it.name == camp.name })
+            assertFalse(phone.camps.any { it.name == camp.name })
+            assertEquals(emptyMap(), pc.sync.state.value.deletedElsewhere)
+        }
+
+    @Test
+    fun aNameThatCannotBeReadKeepsWhatWasKnown() =
+        test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, _ ->
+            server.data.update { data ->
+                data.copy(
+                    camps =
+                        data.camps.mapValues { (_, content) ->
+                            content.copy(parts = content.parts + ("person:p" to content.parts.getValue("person:p") + ("name" to "~1.x")))
+                        },
+                )
+            }
+            anna.edit { copy(name = "Neu") }
+            settle()
+            assertEquals(listOf("Erika"), anna.open.campers.map { it.name })
         }
 
     @Test

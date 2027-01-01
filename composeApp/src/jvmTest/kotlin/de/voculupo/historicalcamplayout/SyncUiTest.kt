@@ -18,6 +18,9 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.sync.CloudAccount
 import de.voculupo.historicalcamplayout.sync.FakeCloud
 import de.voculupo.historicalcamplayout.sync.FakeServer
+import de.voculupo.historicalcamplayout.sync.GroupRole
+import de.voculupo.historicalcamplayout.sync.OpenedInvitation
+import de.voculupo.historicalcamplayout.sync.inviteLink
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,7 +67,8 @@ class SyncUiTest {
             onAllNodesWithText("Gruppe anlegen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
             waitForText("Anna (du)")
             onNodeWithText("Einladen").performScrollTo().performClick()
-            waitForText("code")
+            waitForText("join.html#")
+            onNodeWithText("Link kopieren").assertExists()
             onNodeWithContentDescription("Schließen").performClick()
 
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
@@ -101,7 +105,34 @@ class SyncUiTest {
             onNodeWithText("Gruppe beitreten").performScrollTo().performClick()
             onNode(hasSetTextAction()).performTextInput("falsch")
             onAllNodesWithText("Gruppe beitreten").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
-            waitForText("Der Code stimmt nicht")
+            waitForText("Der Link stimmt nicht")
+        }
+
+    @Test
+    fun anOpenedLinkAsksBeforeJoining() =
+        app(width = 400) {
+            val ben = FakeCloud(server, CloudAccount("ben", "Ben"))
+            ben.createGroup("Sippe")
+            val group =
+                server.data.value.groups
+                    .single()
+            OpenedInvitation.open(inviteLink(ben.invite(group.id), isTest = true))
+            waitForText("Du hast eine Einladung geöffnet")
+            assertEquals(
+                1,
+                server.data.value.groups
+                    .single()
+                    .members.size,
+            )
+            onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Anna (du)")
+            assertEquals(
+                listOf(GroupRole.LEAD, GroupRole.VIEWER),
+                server.data.value.groups
+                    .single()
+                    .members
+                    .map { it.role },
+            )
         }
 
     @Test

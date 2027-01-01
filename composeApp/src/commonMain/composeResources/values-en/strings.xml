@@ -626,8 +626,16 @@
     <string name="sync_group_end_title">Leave "%1$s"?</string>
     <string name="sync_group_end_text">The group's camps stay on this device as your own copy. Changes by the others no longer arrive.</string>
     <string name="sync_invite">Invite</string>
-    <string name="sync_invite_code">Invitation code</string>
-    <string name="sync_invite_hint">Pass the code on to your group. It is valid for 7 days. Whoever joins can only look at first.</string>
+    <string name="sync_invite_code">Invitation link</string>
+    <string name="sync_invite_hint">Send the link to your group. It is valid for 7 days. Whoever joins can only look at first.</string>
+    <string name="sync_invite_copy">Copy link</string>
+    <string name="sync_invite_share">Share link</string>
+    <string name="sync_join_opened">You opened an invitation. In the group you see the shared camps, and the others see your name. You need a Google account for it.</string>
+    <string name="sync_group_delete_title">Delete "%1$s"?</string>
+    <string name="sync_deleted_title">"%1$s" was deleted on another device</string>
+    <string name="sync_deleted_text">You can keep a copy here. It then stays on this device only and is no longer synced.</string>
+    <string name="sync_deleted_keep">Keep copy</string>
+    <string name="sync_deleted_here">Delete here too</string>
     <string name="sync_member_you">%1$s (you)</string>
     <string name="sync_member_remove">Take out of the group</string>
     <string name="sync_role_lead">Lead</string>
@@ -642,7 +650,7 @@
     <string name="sync_unshare">Stop sharing</string>
     <string name="sync_problem_offline">This needs an internet connection.</string>
     <string name="sync_problem_denied">You don't have permission for this in the group.</string>
-    <string name="sync_problem_invite">The code is wrong or has expired. Ask for a new one.</string>
+    <string name="sync_problem_invite">The link is wrong or has expired. Ask for a new one.</string>
     <string name="sync_problem_last_lead">A group needs a lead. Hand the lead over to somebody else first.</string>
     <string name="sync_problem_sign_in">Please sign out and in again to do this.</string>
     <string name="sync_problem_other">That did not work. Please try again.</string>

@@ -85,6 +85,8 @@ class FirebaseCloudTest {
             val code = anna.cloud.invite(id)
             ben.cloud.join(code)
             carl.cloud.join(code.lowercase())
+            // Their own link again changes nothing.
+            anna.cloud.join(code)
             anna.cloud.setRole(anna.group(), ben.id(), GroupRole.PLANNER)
             val camp = CloudCamp(id, "camp$run")
             anna.cloud.addCamp(camp, parts)

@@ -94,5 +94,6 @@ internal fun desktopCloud(folder: File): CampCloud? {
             goodbye = { getString(Res.string.sync_browser_done) },
             openBrowser = { Desktop.getDesktop().browse(it) },
         )
-    return FirebaseCloud(firebaseApp(FirebaseOptions(project.desktopAppId, project.apiKey, projectId = project.projectId)), login)
+    val app = firebaseApp(FirebaseOptions(project.desktopAppId, project.apiKey, projectId = project.projectId))
+    return FirebaseCloud(app, login, isTest = isDebug)
 }

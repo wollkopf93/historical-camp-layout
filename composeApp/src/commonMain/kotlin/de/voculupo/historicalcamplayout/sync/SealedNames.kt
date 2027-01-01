@@ -13,8 +13,13 @@ private const val NAME = "name"
 /** In front of what is sealed; a plain value is JSON and never starts like this. */
 private const val SEALED = "~2."
 
-/** For a name that somebody sealed in another way; the rest of the plan still works. */
-private const val UNREADABLE = "\"?\""
+private const val UNKNOWN = "\"?\""
+
+/** Names that couldn't be opened are missing; what this device knew last is better than none. */
+internal fun CampParts.withNamesFrom(known: CampParts): CampParts =
+    mapValues { (id, part) ->
+        if (!id.startsWith(PERSON) || NAME in part) part else part + (NAME to (known[id]?.get(NAME) ?: UNKNOWN))
+    }
 
 /**
  * Seals the names of the people on their way to the server, and opens them on their way back. Whoever looks at the camps
@@ -51,7 +56,8 @@ internal class SealedCloud(
         parts.mapValues { (id, part) ->
             if (!hasName(id, part) || !part.getValue(NAME).startsWith("~")) return@mapValues part
             val sealed = runCatching { Base64.decode(part.getValue(NAME).removePrefix(SEALED)) }.getOrNull()
-            part + (NAME to (sealed?.decrypted(keyOf(groupId), id.encodeToByteArray())?.decodeToString() ?: UNREADABLE))
+            val name = sealed?.decrypted(keyOf(groupId), id.encodeToByteArray())?.decodeToString()
+            if (name == null) part - NAME else part + (NAME to name)
         }
 
     override suspend fun addCamp(

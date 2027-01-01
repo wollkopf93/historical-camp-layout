@@ -78,6 +78,9 @@ class CloudException(
  * throw a [CloudException]. Without a connection a call may also wait until there is one.
  */
 internal interface CampCloud {
+    /** Not the server of the released app. */
+    val isTest: Boolean get() = false
+
     /** Null while nobody is signed in. Stays signed in over a restart, also without a connection. */
     val account: Flow<CloudAccount?>
 

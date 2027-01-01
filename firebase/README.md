@@ -19,6 +19,13 @@ project can still decrypt the names with that key. So they are not hidden from t
 
 Not encrypted are tent names, notes, the rest of the plan, and the account names of the members.
 
+## Invitation links
+
+An invitation is a link to `docs/join.html` with the code behind the `#`. Android opens the app right away once
+`https://wollkopf93.github.io/.well-known/assetlinks.json` names the app and its signing key. That address belongs to a repository
+of its own, `wollkopf93.github.io`. Without it the page opens, and its button opens the app. The installed app for macOS
+knows the button as well. On Windows and Linux, and in debug builds on a computer, the link is pasted under "Join group".
+
 ## Few accesses
 
 Firestore counts every document that is read or written, whatever its size. So a camp with all its tents is one document, and one

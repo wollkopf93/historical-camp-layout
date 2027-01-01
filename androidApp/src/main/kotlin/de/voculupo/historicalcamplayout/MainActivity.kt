@@ -1,5 +1,6 @@
 ﻿package de.voculupo.historicalcamplayout
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.OpenedInvitation
 import de.voculupo.historicalcamplayout.sync.firebase.AndroidSync
 
 class MainActivity : ComponentActivity() {
@@ -19,10 +21,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidFilePicker.register(this)
         AndroidSync.register(this)
+        // Not again after a rotation, or when the user comes back to the app from the list of recent ones.
+        val isNew = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (isNew) openLink(intent)
 
         setContent {
             App(sync = { AndroidSync.viewModel(it) })
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent) {
+        intent.dataString?.let(OpenedInvitation::open)
     }
 }
 

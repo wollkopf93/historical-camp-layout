@@ -60,6 +60,7 @@ internal class FirebaseCloud(
     private val login: GoogleLogin,
     /** Host of a local emulator instead of the real server. */
     emulator: String? = null,
+    override val isTest: Boolean = false,
 ) : CampCloud {
     private val auth = Firebase.auth(app)
     private val db = Firebase.firestore(app)
@@ -279,6 +280,15 @@ internal class FirebaseCloud(
             .take(CODE_LENGTH)
             .joinToString("") { CODE_LETTERS[it.toUByte().toInt() % CODE_LETTERS.length].toString() }
 
+    /** Only members may read a group. */
+    private suspend fun isMember(groupId: String): Boolean =
+        try {
+            request { group(groupId).get(Source.SERVER).exists }
+        } catch (e: CloudException) {
+            if (e.problem != CloudProblem.DENIED) throw e
+            false
+        }
+
     override suspend fun join(code: String) {
         val clean = code.uppercase().filter { it in CODE_LETTERS }
         if (clean.length != CODE_LENGTH) throw CloudException(CloudProblem.BAD_INVITE)
@@ -292,6 +302,7 @@ internal class FirebaseCloud(
                     ?.data(InviteDoc.serializer())
             }
         if (invite == null || invite.expires.seconds <= Clock.System.now().epochSeconds) throw CloudException(CloudProblem.BAD_INVITE)
+        if (isMember(invite.group)) return
         val me = me
         request {
             group(invite.group).updateFields {
