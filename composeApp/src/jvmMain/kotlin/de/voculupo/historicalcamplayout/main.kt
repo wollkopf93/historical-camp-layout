@@ -18,10 +18,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.di.startAppKoin
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import de.voculupo.historicalcamplayout.sync.firebase.desktopCloud
 import de.voculupo.historicalcamplayout.update.InstalledApp
 import de.voculupo.historicalcamplayout.update.UpdateNotice
 import de.voculupo.historicalcamplayout.update.Updater
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.already_running
@@ -44,6 +46,7 @@ fun main() {
         // Created here (not inside App) so the close handler can flush the last edits to disk.
         val viewModel = remember { koin.get<PlannerViewModel>() }
         val cloud = remember { desktopCloud(campFolder) }
+        var syncViewModel by remember { mutableStateOf<SyncViewModel?>(null) }
         var warnedUnsaved by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val updater = remember { InstalledApp.current()?.let { app -> koin.get<Updater> { parametersOf(app, scope) } } }
@@ -52,7 +55,14 @@ fun main() {
             onCloseRequest = {
                 // Autosave is debounced; this catches edits from the last second before closing. When that fails
                 // the window stays open once, so the user sees the message and can export; closing again exits.
-                if (viewModel.saveProject() || warnedUnsaved) exitApplication() else warnedUnsaved = true
+                if (viewModel.saveProject() || warnedUnsaved) {
+                    scope.launch {
+                        syncViewModel?.sendAll()
+                        exitApplication()
+                    }
+                } else {
+                    warnedUnsaved = true
+                }
             },
             title = "Lagerplaner",
             state =
@@ -61,7 +71,9 @@ fun main() {
                     height = 1200.dp,
                 ),
         ) {
-            App(viewModel = viewModel, sync = { planner -> cloud?.let { viewModel { planner.syncWith(it) } } }) {
+            App(viewModel = viewModel, sync = { planner ->
+                cloud?.let { viewModel { planner.syncWith(it) } }.also { syncViewModel = it }
+            }) {
                 if (updater != null) {
                     val updateState by updater.state.collectAsState()
                     UpdateNotice(

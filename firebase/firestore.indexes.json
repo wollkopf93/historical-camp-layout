@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "camps", "fieldPath": "parts", "indexes": [] },
+    { "collectionGroup": "camps", "fieldPath": "here", "indexes": [] }
+  ]
+}

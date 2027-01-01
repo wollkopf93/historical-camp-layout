@@ -50,7 +50,7 @@ class CampSyncTest {
                 state.update { it.copy(camps = camps, presets = types, project = camps.firstOrNull() ?: PlannerProject(id = "blank$user")) }
                 resetHistory(state.value.project)
             }
-        val sync = CampSync(session, storage, cloud)
+        val sync = CampSync(session, storage, cloud) { scope.testScheduler.currentTime }
         private var job: Job? = null
 
         val open get() = session.state.value.project
@@ -83,10 +83,13 @@ class CampSyncTest {
 
     private fun TestScope.settle() = advanceTimeBy(8_000)
 
+    /** Until changes are sent that nobody is waiting for, and fetched by a device that has another camp open. */
+    private fun TestScope.settleLong() = advanceTimeBy(11 * 60_000)
+
     private fun TestScope.device(
         user: String,
         storage: InMemoryStorage = InMemoryStorage(),
-    ) = Device(this, user, storage)
+    ) = Device(this, user, storage).also { server.now = { testScheduler.currentTime } }
 
     /** Anna shares [camp] with Ben, who has it open. */
     private fun test(
@@ -206,7 +209,7 @@ class CampSyncTest {
             ben.session.show(PlannerProject(id = "other"))
             settle()
             anna.move("t1", 6f)
-            settle()
+            settleLong()
             assertEquals(
                 6f,
                 ben.session.state.value.camps
@@ -216,7 +219,7 @@ class CampSyncTest {
                     .position.x,
             )
             ben.session.camps.edit(id) { copy(place = "Ronneburg") }
-            settle()
+            settleLong()
             assertEquals("Ronneburg", anna.open.place)
             ben.session.camps.open(id)
         }
@@ -357,7 +360,7 @@ class CampSyncTest {
             assertEquals(setOf("Markt", "Vom Handy"), pc.camps.map { it.name }.toSet())
             assertEquals(setOf("Markt", "Vom Handy"), phone.camps.map { it.name }.toSet())
             pc.move("t1", 6f)
-            settle()
+            settleLong()
             val there = phone.camps.first { it.name == "Markt" }
             assertEquals(
                 6f,
@@ -415,7 +418,7 @@ class CampSyncTest {
             phone.sync.syncOwnCamps(false)
             settle()
             pc.move("t1", 6f)
-            settle()
+            settleLong()
             assertEquals(
                 3f,
                 phone.camps
@@ -448,5 +451,67 @@ class CampSyncTest {
                 server.data.value.camps
                     .isEmpty(),
             )
+        }
+
+    @Test
+    fun aloneChangesAreCollectedUntilTheUserStops() =
+        ownDevices { pc, phone ->
+            val id = phone.camps.single().id
+            server.pushes.clear()
+            repeat(10) {
+                pc.move("t1", 4f + it)
+                advanceTimeBy(60_000)
+            }
+            assertEquals(emptyList(), server.pushes)
+            settleLong()
+            assertEquals(listOf(1), server.pushes)
+            advanceTimeBy(60 * 60_000)
+            assertEquals(listOf(1), server.pushes)
+            // Whoever opens the camp on another device gets what is still waiting.
+            pc.move("t1", 20f)
+            settle()
+            assertEquals(1, server.pushes.size)
+            phone.session.camps.open(id)
+            settle()
+            assertEquals(20f, phone.x("t1"))
+            pc.move("t1", 21f)
+            settle()
+            assertEquals(21f, phone.x("t1"))
+            // The phone is put away; then it is quiet again.
+            phone.sync.inFront(false)
+            settle()
+            pc.move("t1", 22f)
+            settle()
+            assertEquals(21f, phone.x("t1"))
+            pc.sync.inFront(false)
+            settle()
+            assertEquals(22f, phone.x("t1"))
+        }
+
+    @Test
+    fun whoeverComesBackIsNoticed_andWhoeverCrashedIsForgotten() =
+        ownDevices { pc, phone ->
+            phone.session.camps.open(phone.camps.single().id)
+            settle()
+            pc.sync.inFront(false)
+            advanceTimeBy(60 * 60_000)
+            pc.sync.inFront(true)
+            settle()
+            phone.move("t1", 5f)
+            settle()
+            assertEquals(5f, pc.x("t1"))
+            // Both stay there for hours.
+            advanceTimeBy(3 * 60 * 60_000)
+            phone.move("t1", 6f)
+            settle()
+            assertEquals(6f, pc.x("t1"))
+            phone.stop()
+            advanceTimeBy(60 * 60_000)
+            server.pushes.clear()
+            pc.move("t1", 7f)
+            settle()
+            assertEquals(emptyList(), server.pushes)
+            settleLong()
+            assertEquals(listOf(1), server.pushes)
         }
 }

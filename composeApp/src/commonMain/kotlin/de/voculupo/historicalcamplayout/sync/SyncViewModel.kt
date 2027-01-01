@@ -44,7 +44,16 @@ class SyncViewModel internal constructor(
         _request.update { it.copy(running = false) }
     }
 
-    fun signOut() = ask { cloud.signOut() }
+    fun signOut() =
+        ask {
+            sync.sendAll()
+            cloud.signOut()
+        }
+
+    fun inFront(yes: Boolean) = sync.inFront(yes)
+
+    /** Before the app ends. */
+    suspend fun sendAll() = sync.sendAll()
 
     fun deleteAccount() = ask { sync.deleteAccount() }
 

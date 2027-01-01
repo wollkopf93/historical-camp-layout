@@ -9,9 +9,11 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
 import de.voculupo.historicalcamplayout.features.planner.state.changeSettings
 import de.voculupo.historicalcamplayout.features.planner.state.tell
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -25,10 +27,13 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
 
 /** What the overview and the groups dialog show about syncing. */
 data class SyncState(
@@ -53,13 +58,21 @@ data class SyncState(
  * Everything in here runs on the thread of the scope that calls [run]; the plan itself stays in [CampSession].
  *
  * Every shared camp has a [SyncedCamp.base], the last known state of the server. Own changes are what the camp has
- * beyond it. They are sent when the user pauses, and put on top of whatever the server has by then.
+ * beyond it, put on top of whatever the server has by the time they are sent.
+ *
+ * The server counts every access, so changes are collected: while nobody else has the camp open until the user
+ * has stopped for a while, and only for seconds while somebody has ([CloudCamp.here]). [sendAll] doesn't wait, for when the user leaves the app.
  */
 internal class CampSync(
     private val session: CampSession,
     private val storage: ProjectStorage,
     private val cloud: CampCloud,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
+    /** This device, for as long as the app runs. */
+    private val device = newId()
+    private val inFront = MutableStateFlow(true)
+
     private val _state =
         MutableStateFlow(
             SyncState(
@@ -116,6 +129,17 @@ internal class CampSync(
 
     /** Without the user's own devices while those are switched off. */
     private fun SyncState.activeGroups() = groups?.filter { syncOwn || !it.personal }
+
+    /** Whether the user has the app in front of them. Behind others it sends what it has and counts as gone. */
+    fun inFront(yes: Boolean) {
+        inFront.value = yes
+        if (!yes) workers.values.forEach { it.sendNow() }
+    }
+
+    /** Sends what is still waiting, and gives up after a moment: without a connection it goes out next time. */
+    suspend fun sendAll() {
+        withTimeoutOrNull(SEND_MS) { workers.values.map { it.sendNow() }.awaitAll() }
+    }
 
     // --- What the user does
 
@@ -206,6 +230,7 @@ internal class CampSync(
     suspend fun unshare(campId: String) {
         val camp = _state.value.shared[campId] ?: return
         val remote = CloudCamp(camp.groupId, camp.cloudId)
+        sendAll()
         leaving += remote
         try {
             cloud.removeCamp(remote)
@@ -219,6 +244,7 @@ internal class CampSync(
     /** The user's copies of the group's camps stay. */
     suspend fun leave(group: CloudGroup) {
         val me = _state.value.account ?: return
+        sendAll()
         ending(group) { cloud.removeMember(group, me.id) }
     }
 
@@ -311,12 +337,12 @@ internal class CampSync(
             }
         }
         camps.forEach { remote ->
-            val key = remote.copy(rev = 0)
+            val key = remote.key
             val camp = here[remote.id]
             when {
                 camp != null -> {
                     adding -= key
-                    workers[camp.campId]?.seen(remote.rev)
+                    workers[camp.campId]?.seen(remote)
                 }
 
                 key !in adding && key !in leaving -> {
@@ -350,7 +376,7 @@ internal class CampSync(
         val state = _state.value
         val group = state.groups?.firstOrNull { it.id == remote.groupId } ?: return
         val role = group.roleOf(state.account?.id.orEmpty()) ?: return
-        if (CAMP_PART !in parts || remote.copy(rev = 0) in leaving) return
+        if (CAMP_PART !in parts || remote.key in leaving) return
         val camp = parts.toProject(PlannerProject(id = newId()))
         val known = knownAs(remote, camp, group.personal)
         if (known != null) {
@@ -434,11 +460,20 @@ internal class CampSync(
     private sealed interface Event {
         data object Edited : Event
 
+        /** The time to collect changes is over. */
+        data object Due : Event
+
+        class SendNow(
+            val done: CompletableDeferred<Unit>,
+        ) : Event
+
         data object RoleChanged : Event
 
         data class Remote(
             val parts: CampParts,
             val rev: Long,
+            /** It was fetched to try a push again. */
+            val again: Boolean = false,
         ) : Event
 
         data class Pushed(
@@ -465,6 +500,16 @@ internal class CampSync(
         private var listed = SyncedCamp.OUTDATED
         private var job: Job? = null
 
+        /** Who has the camp open; null until the group's list has told. */
+        private val here = MutableStateFlow<Map<String, Long>?>(null)
+        private var othersHere = false
+        private var collecting: Job? = null
+        private var checkedAtStart = false
+
+        /** There was something to send while a push was on its way. */
+        private var more = false
+        private val waiting = mutableListOf<CompletableDeferred<Unit>>()
+
         private val camp get() = _state.value.shared[campId]
         private val isOpen get() = planner.value.project.id == campId
 
@@ -474,12 +519,19 @@ internal class CampSync(
                 scope.launch {
                     launch { sendEdits() }
                     launch { listen() }
+                    launch { followOthers() }
                     for (event in events) {
                         when (event) {
-                            Event.Edited -> push()
+                            Event.Edited -> collect()
+                            Event.Due -> push()
+                            is Event.SendNow -> push().also { waiting += event.done }
                             Event.RoleChanged -> camp?.let { if (!it.role.canPlan) takeIn(it.base, it.rev) }
                             is Event.Remote -> onRemote(event)
                             is Event.Pushed -> onPushed(event)
+                        }
+                        if (inFlight == null) {
+                            waiting.forEach { it.complete(Unit) }
+                            waiting.clear()
                         }
                     }
                 }
@@ -487,17 +539,21 @@ internal class CampSync(
 
         fun stop() {
             job?.cancel()
+            collecting?.cancel()
         }
+
+        fun sendNow() = CompletableDeferred<Unit>().also { events.trySend(Event.SendNow(it)) }
 
         fun roleChanged() {
             events.trySend(Event.RoleChanged)
         }
 
-        /** The group's list has the camp at [rev]. */
-        fun seen(rev: Long) {
-            listed = rev
+        /** What the group's list says about the camp. */
+        fun seen(remote: CloudCamp) {
+            listed = remote.rev
+            here.value = remote.here
             val camp = camp ?: return
-            if (isOpen || camp.rev == rev) return
+            if (isOpen || camp.rev == remote.rev) return
             fetches.trySend(Unit)
         }
 
@@ -515,7 +571,55 @@ internal class CampSync(
             new: PlannerProject?,
         ) = if (old == null || new == null) old == new else sameIgnoringZoom(old, new)
 
-        /** The open camp follows every change, which the others don't need: they are fetched when the list says so. */
+        /** Waits for more changes before they are sent together. */
+        private fun collect() {
+            // Changes from before a restart have waited long enough, and a deleted camp has nothing to collect.
+            if (!checkedAtStart || planner.value.camp(campId) == null) {
+                checkedAtStart = true
+                return push()
+            }
+            // Alone, every change starts the wait again.
+            if (othersHere && collecting?.isActive == true) return
+            collecting?.cancel()
+            collecting =
+                scope.launch {
+                    delay(if (othersHere) TOGETHER_MS else ALONE_MS)
+                    events.send(Event.Due)
+                }
+        }
+
+        /**
+         * Notices who else has the camp open, and tells them about this device. Alone, it says so only once; it repeats
+         * it while others are there, as a device that lost its connection or crashed can't say that it went.
+         */
+        private suspend fun followOthers() {
+            val isHere = combine(planner.map { it.project.id == campId }, inFront, Boolean::and).distinctUntilChanged()
+            var arriving = false
+            combine(isHere.onEach { arriving = it }, here.filterNotNull(), ::Pair).collectLatest { (isHere, devices) ->
+                val remote = camp?.let { CloudCamp(it.groupId, it.cloudId) } ?: return@collectLatest
+                while (true) {
+                    val ages = devices.mapValues { now() - it.value }
+                    val others = ages.filter { it.key != device && it.value < GONE_MS }
+                    val mine = ages[device]
+                    if (others.isNotEmpty() && !othersHere) sendNow()
+                    othersHere = others.isNotEmpty()
+                    if (!isHere) {
+                        // Alone, nobody needs to know.
+                        if (mine != null && othersHere) runCatchingCloud { cloud.depart(remote, device) }
+                    } else if (mine == null || (mine >= REPEAT_MS && (othersHere || arriving))) {
+                        val gone = ages.keys - others.keys - device
+                        if (runCatchingCloud { cloud.arrive(remote, device, gone) }.isSuccess) arriving = false else delay(RETRY_MS)
+                    } else {
+                        arriving = false
+                    }
+                    if (!othersHere) return@collectLatest
+                    val repeat = mine?.takeIf { isHere }?.let { REPEAT_MS - it }?.takeIf { it > 0 } ?: REPEAT_MS
+                    delay(minOf(repeat, GONE_MS - others.values.max()).coerceAtLeast(1))
+                }
+            }
+        }
+
+        /** The open camp follows every change, which the others don't need: they are fetched now and then. */
         private suspend fun listen() =
             planner.map { it.project.id == campId }.distinctUntilChanged().collectLatest { open ->
                 val cloudCamp = camp?.let { CloudCamp(it.groupId, it.cloudId) } ?: return@collectLatest
@@ -526,8 +630,11 @@ internal class CampSync(
                     for (fetch in fetches) {
                         val rev = listed
                         runCatchingCloud { cloud.fetch(cloudCamp) }
-                            .onSuccess { events.send(Event.Remote(it, rev)) }
-                            .onFailure {
+                            .onSuccess {
+                                events.send(Event.Remote(it, rev))
+                                // Not after every single change, nobody is looking.
+                                delay(FETCH_MS)
+                            }.onFailure {
                                 delay(RETRY_MS)
                                 fetches.trySend(Unit)
                             }
@@ -539,7 +646,7 @@ internal class CampSync(
             // The server's news may be faster than its answer.
             if (inFlight?.changes?.onTopOf(event.parts) == Rebased(emptyList(), lostToRemoval = false)) inFlight = null
             takeIn(event.parts, event.rev)
-            push()
+            if (event.again || more) push()
         }
 
         /** Puts the server's [remote] state under the user's own changes. */
@@ -587,8 +694,12 @@ internal class CampSync(
         }
 
         private fun push() {
+            collecting?.cancel()
+            collecting = null
             val camp = camp ?: return
-            if (inFlight != null || !camp.role.canPlan) return
+            if (!camp.role.canPlan) return
+            more = inFlight != null
+            if (more) return
             val state = planner.value
             val local = state.camp(campId) ?: return deleted(camp)
             val changes = changesSince(camp.base, local, state.presets)
@@ -618,10 +729,10 @@ internal class CampSync(
 
         private suspend fun onPushed(event: Event.Pushed) {
             // A snapshot may have confirmed it before.
-            val push = inFlight?.takeIf { it.number == event.number } ?: return push()
+            val push = inFlight?.takeIf { it.number == event.number } ?: return
             if (event.problem == null) {
                 confirm(push)
-                push()
+                if (more) push()
                 return
             }
             inFlight = null
@@ -631,8 +742,8 @@ internal class CampSync(
             delay(RETRY_MS * failures++)
             val camp = camp ?: return
             runCatchingCloud { cloud.fetch(CloudCamp(camp.groupId, camp.cloudId)) }
-                .onSuccess { events.send(Event.Remote(it, SyncedCamp.OUTDATED)) }
-                .onFailure { events.send(Event.Edited) }
+                .onSuccess { events.send(Event.Remote(it, SyncedCamp.OUTDATED, again = true)) }
+                .onFailure { events.send(Event.Due) }
         }
 
         private fun confirm(push: Push) {
@@ -648,6 +759,20 @@ internal class CampSync(
     private companion object {
         const val EDIT_PAUSE_MS = 400L
         const val RETRY_MS = 3_000L
+
+        /** How long the user has to stop before changes are sent while nobody else has the camp open. */
+        const val ALONE_MS = 2 * 60_000L
+
+        /** How long changes are collected while somebody else has it open. */
+        const val TOGETHER_MS = 3_000L
+
+        /** How often a camp that is not open is fetched at most. */
+        const val FETCH_MS = 5 * 60_000L
+        const val SEND_MS = 3_000L
+
+        /** After this time a device says again that it is there, and without that it counts as gone. */
+        const val REPEAT_MS = 20 * 60_000L
+        const val GONE_MS = 30 * 60_000L
         const val MOVE_MS = 5_000L
 
         /** A listener that ends with an error, for example after a long time offline, is started again. */

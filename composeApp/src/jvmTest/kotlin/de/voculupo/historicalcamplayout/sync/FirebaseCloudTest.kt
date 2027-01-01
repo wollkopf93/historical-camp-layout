@@ -137,6 +137,7 @@ class FirebaseCloudTest {
             val change = listOf(PartChange.Change("tent:t1", mapOf("color" to "\"BLUE\"")))
             denied { carl.cloud.push(camp, change) }
             denied { carl.cloud.addCamp(camp.copy(id = "other"), parts) }
+            denied { carl.cloud.addCamp(camp, parts) }
             denied { ben.cloud.removeCamp(camp) }
             denied { ben.cloud.invite(camp.groupId) }
             denied { ben.cloud.setRole(ben.group(), ben.id(), GroupRole.LEAD) }
@@ -150,9 +151,24 @@ class FirebaseCloudTest {
             val stranger = user("dora")
             denied { stranger.cloud.fetch(camp) }
             denied { stranger.cloud.push(camp, change) }
+            denied { stranger.cloud.arrive(camp, "x", emptySet()) }
             denied { stranger.cloud.camps(camp.groupId).await { true } }
             assertEquals(emptyList(), stranger.cloud.groups().await { true })
             assertEquals(parts, ben.cloud.fetch(camp))
+        }
+
+    @Test
+    fun everybodyCanSayThatTheyAreHere() =
+        group { anna, _, carl, camp ->
+            val list = anna.cloud.camps(camp.groupId)
+            carl.cloud.arrive(camp, "phone", emptySet())
+            val here = list.await { it.single().here.isNotEmpty() }.single().here
+            assertTrue(System.currentTimeMillis() - here.getValue("phone") in -60_000..60_000)
+            anna.cloud.arrive(camp, "pc", setOf("phone"))
+            list.await { it.single().here.keys == setOf("pc") }
+            anna.cloud.depart(camp, "pc")
+            list.await { it.single().here.isEmpty() }
+            assertEquals(parts, carl.cloud.fetch(camp))
         }
 
     /** What the app never sends, but somebody else could. */
@@ -268,7 +284,7 @@ class FirebaseCloudTest {
                     .await { it.isNotEmpty() }
                     .single()
             assertTrue(own.personal)
-            // More parts than one batch takes.
+            // More than any real camp has.
             val many = parts + (1..900).associate { "tent:m$it" to mapOf("color" to "1") }
             val camp = CloudCamp(own.id, "big")
             anna.cloud.addCamp(camp, many)

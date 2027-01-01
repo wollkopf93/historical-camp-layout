@@ -44,7 +44,12 @@ data class CloudCamp(
     val groupId: String,
     val id: String,
     val rev: Long = 0,
-)
+    /** The devices that have it open, each with the time in milliseconds when it said so last. */
+    val here: Map<String, Long> = emptyMap(),
+) {
+    /** Only what tells it from other camps. */
+    val key: CloudCamp get() = CloudCamp(groupId, id)
+}
 
 enum class CloudProblem {
     OFFLINE,
@@ -141,5 +146,20 @@ internal interface CampCloud {
     suspend fun push(
         camp: CloudCamp,
         changes: List<PartChange>,
+    )
+
+    /**
+     * Says in [CloudCamp.here] that [device] has the camp open, and forgets the devices in [gone]. Everybody in the
+     * group may do this.
+     */
+    suspend fun arrive(
+        camp: CloudCamp,
+        device: String,
+        gone: Set<String>,
+    )
+
+    suspend fun depart(
+        camp: CloudCamp,
+        device: String,
     )
 }

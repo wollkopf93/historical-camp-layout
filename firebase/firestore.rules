@@ -1,8 +1,8 @@
 rules_version = '2';
 
 // groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
-// groups/{group}/camps/{camp}     rev
-// groups/{group}/camps/{camp}/parts/{part}   one tent, zone, person, tent type or the camp itself, every field as JSON text
+// groups/{group}/camps/{camp}     rev, here (the devices that have it open, with the time),
+//                                 parts: each tent, zone, person, tent type and the camp itself, every field as JSON text
 // invites/{code}                  group, expires
 // The group for somebody's own devices has their account id as its id.
 service cloud.firestore {
@@ -64,15 +64,15 @@ service cloud.firestore {
 
       match /camps/{c} {
         allow read: if isMember(g);
-        allow create, update: if request.auth != null && mayPlan(g)
-          && request.resource.data.keys().hasOnly(['rev']) && request.resource.data.rev is int;
-        allow delete: if isLead(g);
-
-        match /parts/{part} {
-          allow read: if isMember(g);
-          allow create, update: if request.auth != null && mayPlan(g) && request.resource.data.size() <= 60;
-          allow delete: if request.auth != null && mayPlan(g);
+        function isCamp(d) {
+          return d.keys().hasOnly(['rev', 'parts', 'here']) && d.rev is int && d.parts is map
+            && d.get('here', {}) is map && d.get('here', {}).size() <= 200;
         }
+        allow create: if request.auth != null && mayPlan(g) && isCamp(request.resource.data);
+        // Who only looks says as well that they are here, so the planners send their changes at once.
+        allow update: if request.auth != null && isCamp(request.resource.data)
+          && (mayPlan(g) || isMember(g) && changed().hasOnly(['here']));
+        allow delete: if isLead(g);
       }
     }
 

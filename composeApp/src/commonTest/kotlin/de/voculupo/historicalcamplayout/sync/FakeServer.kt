@@ -13,6 +13,7 @@ internal class FakeServer {
     data class Camp(
         val rev: Long,
         val parts: CampParts,
+        val here: Map<String, Long> = emptyMap(),
     )
 
     data class Data(
@@ -23,8 +24,13 @@ internal class FakeServer {
 
     val data = MutableStateFlow(Data())
     var ids = 0
+    var now = { 0L }
 
-    fun camp(camp: CloudCamp) = data.value.camps[camp.copy(rev = 0)]
+    /** The sizes of all pushes. */
+    val pushes = mutableListOf<Int>()
+    var fetches = 0
+
+    fun camp(camp: CloudCamp) = data.value.camps[camp.key]
 }
 
 internal class FakeCloud(
@@ -134,26 +140,31 @@ internal class FakeCloud(
     }
 
     override fun camps(groupId: String) =
-        live { data -> data.camps.filterKeys { it.groupId == groupId }.map { (camp, content) -> camp.copy(rev = content.rev) } }
+        live { data ->
+            data.camps.filterKeys { it.groupId == groupId }.map { (camp, content) ->
+                camp.copy(rev = content.rev, here = content.here)
+            }
+        }
 
     override suspend fun addCamp(
         camp: CloudCamp,
         parts: CampParts,
     ) {
         require(camp.groupId) { it.canPlan }
-        server.data.update { it.copy(camps = it.camps + (camp.copy(rev = 0) to FakeServer.Camp(1, parts))) }
+        server.data.update { it.copy(camps = it.camps + (camp.key to FakeServer.Camp(1, parts))) }
     }
 
     override suspend fun removeCamp(camp: CloudCamp) {
         require(camp.groupId) { it == GroupRole.LEAD }
-        server.data.update { it.copy(camps = it.camps - camp.copy(rev = 0)) }
+        server.data.update { it.copy(camps = it.camps - camp.key) }
     }
 
-    override fun watch(camp: CloudCamp): Flow<CampParts> = live { data -> data.camps[camp.copy(rev = 0)]?.parts.orEmpty() }
+    override fun watch(camp: CloudCamp): Flow<CampParts> = live { data -> data.camps[camp.key]?.parts.orEmpty() }
 
     override suspend fun fetch(camp: CloudCamp): CampParts {
         connected()
         role(camp.groupId)
+        server.fetches++
         return server.camp(camp)?.parts.orEmpty()
     }
 
@@ -164,8 +175,29 @@ internal class FakeCloud(
         require(camp.groupId) { it.canPlan }
         val there = server.camp(camp) ?: throw CloudException(CloudProblem.OUTDATED)
         if (changes.any { it is PartChange.Change && it.id !in there.parts }) throw CloudException(CloudProblem.OUTDATED)
+        server.pushes += changes.size
         server.data.update {
-            it.copy(camps = it.camps + (camp.copy(rev = 0) to FakeServer.Camp(there.rev + 1, there.parts.with(changes))))
+            it.copy(camps = it.camps + (camp.key to there.copy(rev = there.rev + 1, parts = there.parts.with(changes))))
         }
+    }
+
+    override suspend fun arrive(
+        camp: CloudCamp,
+        device: String,
+        gone: Set<String>,
+    ) = changeHere(camp) { it - gone + (device to server.now()) }
+
+    override suspend fun depart(
+        camp: CloudCamp,
+        device: String,
+    ) = changeHere(camp) { it - device }
+
+    private suspend fun changeHere(
+        camp: CloudCamp,
+        change: (Map<String, Long>) -> Map<String, Long>,
+    ) {
+        require(camp.groupId) { true }
+        val there = server.camp(camp) ?: throw CloudException(CloudProblem.OUTDATED)
+        server.data.update { it.copy(camps = it.camps + (camp.key to there.copy(here = change(there.here)))) }
     }
 }

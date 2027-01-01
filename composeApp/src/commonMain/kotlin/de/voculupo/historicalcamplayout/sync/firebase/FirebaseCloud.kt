@@ -1,6 +1,5 @@
 package de.voculupo.historicalcamplayout.sync.firebase
 
-import de.voculupo.historicalcamplayout.sync.CAMP_PART
 import de.voculupo.historicalcamplayout.sync.CampCloud
 import de.voculupo.historicalcamplayout.sync.CampParts
 import de.voculupo.historicalcamplayout.sync.CloudAccount
@@ -27,16 +26,20 @@ import dev.gitlive.firebase.firestore.FirestoreExceptionCode
 import dev.gitlive.firebase.firestore.Query
 import dev.gitlive.firebase.firestore.Source
 import dev.gitlive.firebase.firestore.Timestamp
-import dev.gitlive.firebase.firestore.WriteBatch
 import dev.gitlive.firebase.firestore.code
 import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.firestore.firestoreSettings
 import dev.gitlive.firebase.firestore.memoryCacheSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -113,6 +116,9 @@ internal class FirebaseCloud(
     @Serializable
     private data class CampDoc(
         val rev: Long,
+        /** The whole plan in one document, as the server counts every document that is read or written. */
+        val parts: CampParts,
+        val here: Map<String, Timestamp> = emptyMap(),
     )
 
     private fun group(id: String) = db.collection("groups").document(id)
@@ -215,7 +221,7 @@ internal class FirebaseCloud(
                 .collection("camps")
                 .get(Source.SERVER)
                 .documents
-                .forEach { remove(CloudCamp(groupId, it.id)) }
+                .forEach { it.reference.delete() }
             group(groupId).delete()
         }
 
@@ -271,90 +277,111 @@ internal class FirebaseCloud(
 
     private fun CloudCamp.doc() = group(groupId).collection("camps").document(id)
 
-    private fun CloudCamp.parts() = doc().collection("parts")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val contents = mutableMapOf<String, Flow<Result<Map<CloudCamp, CampParts>>>>()
 
-    private fun CloudCamp.part(partId: String) = parts().document(partId.replace("%", "%25").replace("/", "%2F"))
+    /** The camps of a group with their plans. Everybody shares one listener, as the server counts what each one reads. */
+    private fun contents(groupId: String): Flow<Map<CloudCamp, CampParts>> =
+        contents
+            .getOrPut(groupId) {
+                group(groupId)
+                    .collection("camps")
+                    .confirmed { doc ->
+                        doc.data(CampDoc.serializer()).run {
+                            CloudCamp(groupId, doc.id, rev, here.mapValues { it.value.seconds * 1000 }) to parts
+                        }
+                    }.map { Result.success(it.toMap()) }
+                    .catch { emit(Result.failure(it)) }
+                    .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+            }.map { it.getOrThrow() }
 
-    override fun camps(groupId: String): Flow<List<CloudCamp>> =
-        group(groupId).collection("camps").confirmed { CloudCamp(groupId, it.id, it.data(CampDoc.serializer()).rev) }
+    override fun camps(groupId: String): Flow<List<CloudCamp>> = contents(groupId).map { it.keys.toList() }.distinctUntilChanged()
 
     override suspend fun addCamp(
         camp: CloudCamp,
         parts: CampParts,
     ) = request {
-        // The part that makes it a camp goes first, together with the camp itself.
-        parts.entries.sortedByDescending { it.key == CAMP_PART }.chunked(MAX_WRITES).forEachIndexed { i, chunk ->
-            db
-                .batch()
-                .apply {
-                    // Higher than any number it had before, should it come back.
-                    if (i == 0) set(camp.doc(), CampDoc.serializer(), CampDoc(Clock.System.now().toEpochMilliseconds()))
-                    chunk.forEach { (id, part) -> set(camp.part(id), part) }
-                }.commit()
-        }
+        // Higher than any number it had before, should it come back.
+        camp.doc().set(CampDoc.serializer(), CampDoc(Clock.System.now().toEpochMilliseconds(), parts))
     }
 
-    override suspend fun removeCamp(camp: CloudCamp) = request { remove(camp) }
-
-    private suspend fun remove(camp: CloudCamp) {
-        val parts =
-            camp
-                .parts()
-                .get(Source.SERVER)
-                .documents
-                .map { it.reference }
-                .sortedByDescending { it.id == CAMP_PART }
-        // Without its first part the others know that the camp went, and not its tents one by one.
-        parts.chunked(MAX_WRITES).ifEmpty { listOf(emptyList()) }.forEachIndexed { i, chunk ->
-            val batch = db.batch()
-            if (i == 0) batch.delete(camp.doc())
-            chunk.forEach(batch::delete)
-            batch.commit()
-        }
-    }
+    override suspend fun removeCamp(camp: CloudCamp) = request { camp.doc().delete() }
 
     override fun watch(camp: CloudCamp): Flow<CampParts> =
-        camp
-            .parts()
-            .confirmed {
-                it.partId to it.data<Map<String, String>>()
-            }.map { it.toMap() }
+        contents(camp.groupId)
+            .map { camps ->
+                camps.entries
+                    .firstOrNull { it.key.key == camp.key }
+                    ?.value
+                    .orEmpty()
+            }.distinctUntilChanged()
 
     override suspend fun fetch(camp: CloudCamp): CampParts =
         request {
             camp
-                .parts()
+                .doc()
                 .get(Source.SERVER)
-                .documents
-                .associate { it.partId to it.data<Map<String, String>>() }
+                .takeIf { it.exists }
+                ?.data(CampDoc.serializer())
+                ?.parts
+                .orEmpty()
         }
-
-    private val dev.gitlive.firebase.firestore.DocumentSnapshot.partId get() = id.replace("%2F", "/").replace("%25", "%")
 
     override suspend fun push(
         camp: CloudCamp,
         changes: List<PartChange>,
+    ) {
+        val doc = camp.doc()
+        val done =
+            request {
+                db.runTransaction {
+                    val there = get(doc).takeIf { it.exists }?.data(CampDoc.serializer())?.parts
+                    // Nobody writes into a camp that was taken away, or brings half a tent back.
+                    val fits = there != null && changes.all { it !is PartChange.Change || it.id in there }
+                    if (fits) {
+                        updateFields(doc) {
+                            "rev" to FieldValue.increment(1)
+                            changes.forEach { change ->
+                                when (change) {
+                                    is PartChange.Add -> {
+                                        FieldPath("parts", change.id) to change.part
+                                    }
+
+                                    is PartChange.Remove -> {
+                                        FieldPath("parts", change.id) to FieldValue.delete
+                                    }
+
+                                    is PartChange.Change -> {
+                                        change.fields.forEach { (name, value) ->
+                                            FieldPath("parts", change.id, name) to
+                                                value
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    fits
+                }
+            }
+        if (!done) throw CloudException(CloudProblem.OUTDATED)
+    }
+
+    override suspend fun arrive(
+        camp: CloudCamp,
+        device: String,
+        gone: Set<String>,
     ) = request {
-        changes.chunked(MAX_WRITES).forEach { chunk ->
-            val batch = db.batch()
-            // Fails when the camp is gone, so nobody writes into a camp that was taken away.
-            batch.updateFields(camp.doc()) { "rev" to FieldValue.increment(1) }
-            chunk.forEach { batch.write(camp, it) }
-            batch.commit()
+        camp.doc().updateFields {
+            gone.forEach { FieldPath("here", it) to FieldValue.delete }
+            FieldPath("here", device) to FieldValue.serverTimestamp
         }
     }
 
-    private fun WriteBatch.write(
+    override suspend fun depart(
         camp: CloudCamp,
-        change: PartChange,
-    ) {
-        val doc = camp.part(change.id)
-        when (change) {
-            is PartChange.Add -> set(doc, change.part)
-            is PartChange.Change -> updateFields(doc) { change.fields.forEach { (name, value) -> name to value } }
-            is PartChange.Remove -> delete(doc)
-        }
-    }
+        device: String,
+    ) = request { camp.doc().updateFields { FieldPath("here", device) to FieldValue.delete } }
 
     // --- Firestore
 
@@ -395,8 +422,6 @@ internal class FirebaseCloud(
     private companion object {
         const val MAX_NAME = 80
 
-        /** Firestore takes 500 writes at once; one of them is the camp itself. */
-        const val MAX_WRITES = 400
         const val CODE_LENGTH = 12
 
         /** Without letters and digits that look alike. */

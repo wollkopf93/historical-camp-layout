@@ -191,7 +191,11 @@ fun App(
     LaunchedEffect(Unit) { rootFocusRequester.requestFocus() }
     LaunchedEffect(Unit) { withContext(Dispatchers.Default) { grassTexture() } }
     // Autosave waits for a quiet moment; leaving the app (Back, home, task switch) must not drop those edits.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveProject() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.saveProject()
+        syncViewModel?.inFront(false)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { syncViewModel?.inFront(true) }
 
     fun planPng(withNames: Boolean) =
         renderCampPng(

@@ -4,11 +4,24 @@ What the app needs on Firebase to keep camps the same on several devices. Syncin
 `sync/firebase/FirebaseProject.kt` is null, so the app shows none of it and connects to nothing.
 
 - `firestore.rules`: the documents, and who may read and write them.
+- `firestore.indexes.json`: no search index for the plans, which nobody searches.
 - `firebase.json`: the local emulator. It needs Java and [firebase-tools](https://firebase.google.com/docs/cli) 14 or later.
 
 Only the package `sync.firebase` knows about Firebase; everything else uses `CampCloud`. Another server needs another
 implementation of that interface. The names of the people at a camp are sent along, so a shared camp
 holds personal data of others.
+
+## Few accesses
+
+Firestore counts every document that is read or written, whatever its size. So a camp with all its tents is one document, and one
+listener serves everything that follows a group. Changes of single fields still merge on the server. `CampSync` collects
+changes; its constants at the end of the file say for how long:
+
+- Nobody else has the camp open: they are sent once the user has stopped for 2 minutes, or leaves or closes the app.
+- Another device opens the camp: what is waiting is sent at once, and from then on every 3 seconds if something changed.
+- A camp that isn't open is fetched at most every 5 minutes, and only if it changed.
+
+Without changes nothing is sent, except that devices with the same camp open say every 20 minutes that they are still there.
 
 ## Trying it out
 
