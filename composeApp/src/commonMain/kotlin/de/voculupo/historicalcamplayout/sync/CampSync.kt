@@ -201,12 +201,9 @@ internal class CampSync(
         val target = CloudCamp(groupId, before?.cloudId ?: formerIds[campId] ?: newId())
         adding += target
         leaving -= target
-        try {
-            cloud.addCamp(target, parts)
-        } catch (e: CloudException) {
-            adding -= target
-            throw e
-        }
+        // Cut off, it may still get there: then the next try must not add it a second time.
+        formerIds[campId] = target.id
+        runCatching { cloud.addCamp(target, parts) }.onFailure { adding -= target }.getOrThrow()
         workers.remove(campId)?.stop()
         link(SyncedCamp(campId, groupId, target.id, role, SyncedCamp.NEW, parts))
         if (before != null) {
@@ -400,11 +397,13 @@ internal class CampSync(
 
                 key !in adding && key !in leaving -> {
                     adding += key
-                    running?.launch {
-                        receive(remote)
-                        adding -= key
-                        startWorkers()
-                    }
+                    running
+                        ?.launch {
+                            receive(remote)
+                            startWorkers()
+                        }
+                        // Also when it was cancelled, even before it began.
+                        ?.invokeOnCompletion { adding -= key }
                 }
             }
         }
@@ -490,6 +489,9 @@ internal class CampSync(
         workers.remove(camp.campId)?.stop()
         formerIds[camp.campId] = camp.cloudId
         runCatching { storage.deleteSyncedCamp(camp.campId) }.onFailure { planner.tell(Notice.SAVE_FAILED) }
+        if (camp.campId in storage.loadSettings()?.deletedCamps.orEmpty()) {
+            storage.changeSettings { copy(deletedCamps = deletedCamps - camp.campId) }
+        }
         _state.update { it.copy(shared = it.shared - camp.campId) }
         publishRoles()
         checkOwn.trySend(Unit)
@@ -568,6 +570,9 @@ internal class CampSync(
         private val events = Channel<Event>(Channel.UNLIMITED)
         private val fetches = Channel<Unit>(Channel.CONFLATED)
         private var inFlight: Push? = null
+
+        /** The server told something else while a push was on its way; nobody knows which of them came last. */
+        private var overtaken = false
         private var failures = 0
         private var listed = SyncedCamp.OUTDATED
         private var job: Job? = null
@@ -625,8 +630,6 @@ internal class CampSync(
             listed = remote.rev
             here.value = remote.here
             val camp = camp ?: return
-            // Nobody has changed it since this device shared it.
-            if (camp.rev == SyncedCamp.NEW && remote.rev == 0L) return link(camp.copy(rev = 0))
             if (isOpen || camp.rev == remote.rev) return
             fetches.trySend(Unit)
         }
@@ -720,6 +723,7 @@ internal class CampSync(
         private fun onRemote(event: Event.Remote) {
             // The server's news may be faster than its answer.
             if (inFlight?.changes?.onTopOf(event.parts) == Rebased(emptyList(), lostToRemoval = false)) inFlight = null
+            if (inFlight != null) overtaken = true
             takeIn(event.parts, event.rev)
             if (event.again || more) push()
         }
@@ -794,6 +798,8 @@ internal class CampSync(
 
         /** The user deleted the camp here; that goes for their other devices, but not for other people. */
         private fun deleted(camp: SyncedCamp) {
+            // Missing for another reason, for example because its row can't be read: the others keep it.
+            if (camp.campId !in storage.loadSettings()?.deletedCamps.orEmpty()) return
             val own =
                 _state.value.groups
                     ?.firstOrNull { it.personal }
@@ -806,6 +812,7 @@ internal class CampSync(
             val push = inFlight?.takeIf { it.number == event.number } ?: return
             if (event.problem == null) {
                 confirm(push)
+                if (overtaken) fetchAgain()
                 if (more) push()
                 return
             }
@@ -813,11 +820,19 @@ internal class CampSync(
             // Not allowed any more: the list of groups brings the new role. Trying again changes nothing.
             if (event.problem == CloudProblem.DENIED) return
             // At first somebody was just a little faster.
-            delay(RETRY_MS * failures++)
+            delay(minOf(RETRY_MS * failures++, MAX_RETRY_MS))
             val camp = camp ?: return
             runCatchingCloud { cloud.fetch(CloudCamp(camp.groupId, camp.cloudId)) }
                 .onSuccess { events.send(Event.Remote(it, SyncedCamp.OUTDATED, again = true)) }
                 .onFailure { events.send(Event.Due) }
+        }
+
+        private suspend fun fetchAgain() {
+            val camp = camp ?: return
+            runCatchingCloud { cloud.fetch(CloudCamp(camp.groupId, camp.cloudId)) }.onSuccess {
+                overtaken = false
+                takeIn(it, SyncedCamp.OUTDATED)
+            }
         }
 
         private fun confirm(push: Push) {
@@ -833,6 +848,7 @@ internal class CampSync(
     private companion object {
         const val EDIT_PAUSE_MS = 400L
         const val RETRY_MS = 3_000L
+        const val MAX_RETRY_MS = 60_000L
 
         /** How long the user has to stop before changes are sent while nobody else has the camp open. */
         const val ALONE_MS = 2 * 60_000L
@@ -853,7 +869,7 @@ internal class CampSync(
         fun <T> Flow<T>.keepTrying(): Flow<T> =
             retryWhen { cause, attempt ->
                 if (cause !is CloudException) return@retryWhen false
-                delay(minOf(RETRY_MS * (attempt + 1), 60_000L))
+                delay(minOf(RETRY_MS * (attempt + 1), MAX_RETRY_MS))
                 true
             }
 

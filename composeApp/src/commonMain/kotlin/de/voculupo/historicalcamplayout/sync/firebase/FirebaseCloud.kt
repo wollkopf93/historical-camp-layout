@@ -20,6 +20,7 @@ import dev.gitlive.firebase.auth.FirebaseUser
 import dev.gitlive.firebase.auth.GoogleAuthProvider
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.DocumentReference
+import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.FieldPath
 import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.FirebaseFirestoreException
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -140,7 +142,7 @@ internal class FirebaseCloud(
             .collection("groups")
             .where { "memberIds" contains id }
             .confirmed { doc ->
-                doc.data(GroupDoc.serializer()).run {
+                doc.read(GroupDoc.serializer()).run {
                     val members =
                         memberIds.map {
                             val role =
@@ -209,7 +211,7 @@ internal class FirebaseCloud(
         val doc = nameKey(groupId)
         return request {
             db.runTransaction {
-                get(doc).takeIf { it.exists }?.data(KeyDoc.serializer())?.key ?: new.also { set(doc, KeyDoc.serializer(), KeyDoc(it)) }
+                get(doc).takeIf { it.exists }?.read(KeyDoc.serializer())?.key ?: new.also { set(doc, KeyDoc.serializer(), KeyDoc(it)) }
             }
         }
     }
@@ -274,7 +276,7 @@ internal class FirebaseCloud(
             val there = invites(groupId)
             // A link the user sent before must not stop working because they send it to somebody else.
             val usable = Clock.System.now() + 1.days
-            val open = there.firstOrNull { it.data(InviteDoc.serializer()).expires.seconds > usable.epochSeconds }
+            val open = there.firstOrNull { it.read(InviteDoc.serializer()).expires.seconds > usable.epochSeconds }
             val code = open?.id ?: newCode()
             if (open == null) {
                 there.forEach { it.reference.delete() }
@@ -313,7 +315,7 @@ internal class FirebaseCloud(
                     .document(clean)
                     .get(Source.SERVER)
                     .takeIf { it.exists }
-                    ?.data(InviteDoc.serializer())
+                    ?.read(InviteDoc.serializer())
             }
         if (invite == null || invite.expires.seconds <= Clock.System.now().epochSeconds) throw CloudException(CloudProblem.BAD_INVITE)
         if (isMember(invite.group)) return
@@ -341,7 +343,7 @@ internal class FirebaseCloud(
                 group(groupId)
                     .collection("camps")
                     .confirmed { doc ->
-                        doc.data(CampDoc.serializer()).run {
+                        doc.read(CampDoc.serializer()).run {
                             CloudCamp(groupId, doc.id, rev, here.mapValues { it.value.seconds * 1000 }) to parts.whole()
                         }
                     }.map { Result.success(it.toMap()) }
@@ -376,7 +378,7 @@ internal class FirebaseCloud(
                 .doc()
                 .get(Source.SERVER)
                 .takeIf { it.exists }
-                ?.data(CampDoc.serializer())
+                ?.read(CampDoc.serializer())
                 ?.parts
                 ?.whole()
                 .orEmpty()
@@ -402,7 +404,7 @@ internal class FirebaseCloud(
                 db.runTransaction {
                     // Asking the server again would cost two more reads for each push. If a part was removed this very
                     // moment, only the changed fields of it arrive, and [whole] leaves those out.
-                    val there = heard(camp) ?: get(doc).takeIf { it.exists }?.data(CampDoc.serializer())?.parts
+                    val there = heard(camp) ?: get(doc).takeIf { it.exists }?.read(CampDoc.serializer())?.parts
                     // Nobody writes into a camp that was taken away, or brings half a tent back.
                     val fits = there != null && changes.all { it !is PartChange.Change || it.id in there }
                     if (fits) {
@@ -453,12 +455,16 @@ internal class FirebaseCloud(
     // --- Firestore
 
     /** What the server has confirmed: neither the cache's guess while offline nor own writes that are on their way. */
-    private fun <T> Query.confirmed(read: (dev.gitlive.firebase.firestore.DocumentSnapshot) -> T): Flow<List<T>> =
+    private fun <T> Query.confirmed(read: (DocumentSnapshot) -> T): Flow<List<T>> =
         snapshots(includeMetadataChanges = true)
             .filterNot { it.metadata.isFromCache || it.metadata.hasPendingWrites }
             .map { it.documents.map(read) }
             .distinctUntilChanged()
             .catch { throw it.toCloudException() }
+
+    /** Any member can write nonsense past the app. It counts as a failed call, or it would end the app of everybody in the group. */
+    private fun <T> DocumentSnapshot.read(serializer: DeserializationStrategy<T>): T =
+        runCatching { data(serializer) }.getOrElse { throw CloudException(CloudProblem.OTHER, it) }
 
     private suspend fun <T> request(block: suspend () -> T): T =
         try {

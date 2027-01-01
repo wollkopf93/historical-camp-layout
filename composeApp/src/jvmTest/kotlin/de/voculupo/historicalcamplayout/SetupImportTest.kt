@@ -60,6 +60,28 @@ class SetupImportTest {
     }
 
     @Test
+    fun aTentOfTheGroup_keepsItsTypeWhenBothVersionsStay() {
+        val laptop = Device(camp)
+        val phone = Device()
+        val type = laptop.type("round_4").copy(id = "custom_x", name = "Weber")
+        laptop.vm.savePreset(type.copy(widthMeters = 7f))
+        phone.vm.savePreset(type.copy(widthMeters = 2f))
+        laptop.vm.campers.saveTent(OwnTent("own-1", "custom_x"))
+        phone.importSetupFrom(laptop)
+        phone.vm.camps.resolveImport(replace = false, copySuffix = "Kopie")
+        assertEquals(2f, phone.type("custom_x").widthMeters)
+        assertEquals(
+            7f,
+            phone
+                .type(
+                    phone.state.ownTents
+                        .single()
+                        .presetId,
+                ).widthMeters,
+        )
+    }
+
+    @Test
     fun aSetup_canBeImportedAgainAndAgain() {
         val laptop = Device(camp, template)
         laptop.vm.savePreset(laptop.type("round_4").copy(id = "custom_x", name = "Unused"))

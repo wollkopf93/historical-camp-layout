@@ -39,6 +39,12 @@ internal class UndoHistory(
         redoStack.indices.forEach { redoStack[it] = transform(redoStack[it]) }
     }
 
+    /** Forgets all but the newest [count] versions in each direction. */
+    fun keepNewest(count: Int) {
+        while (undoStack.size > count) undoStack.removeFirst()
+        while (redoStack.size > count) redoStack.removeFirst()
+    }
+
     fun redo(): PlannerProject? {
         val next = redoStack.removeLastOrNull() ?: return null
         undoStack.addLast(next)

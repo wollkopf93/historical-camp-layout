@@ -147,10 +147,12 @@ class CampSession internal constructor(
 
     /**
      * Takes in what somebody else changed in the open camp. All undo steps change with it, so undo takes back the
-     * user's own edits only; an edit the user is in the middle of goes on.
+     * user's own edits only; an edit the user is in the middle of goes on. Changing a step takes a while on a phone,
+     * so only the newest ones stay.
      */
     internal fun takeIn(transform: (PlannerProject) -> PlannerProject) {
         state.update { it.copy(project = transform(it.project)) }
+        history.keepNewest(SHARED_UNDO_STEPS)
         history.changeAll(transform)
         recomputeWarnings()
     }
@@ -166,5 +168,9 @@ class CampSession internal constructor(
                 hiddenRopeIndices = report.hiddenRopeIndices,
             )
         }
+    }
+
+    private companion object {
+        const val SHARED_UNDO_STEPS = 20
     }
 }

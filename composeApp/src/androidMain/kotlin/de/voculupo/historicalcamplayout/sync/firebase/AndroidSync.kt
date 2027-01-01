@@ -15,6 +15,9 @@ import java.lang.ref.WeakReference
 object AndroidSync {
     private var activity = WeakReference<Activity>(null)
 
+    /** Firebase can be set up only once per process, which may outlive the activity and its view models. */
+    private var cloud: FirebaseCloud? = null
+
     fun register(activity: Activity) {
         this.activity = WeakReference(activity)
     }
@@ -23,10 +26,10 @@ object AndroidSync {
     fun viewModel(planner: PlannerViewModel): SyncViewModel {
         val isDebug = LocalContext.current.packageName.endsWith(".test")
         val project = if (isDebug) TEST_PROJECT else RELEASED_PROJECT
-        return viewModel { planner.syncWith(cloud(project, isDebug)) }
+        return viewModel { planner.syncWith(cloud ?: newCloud(project, isDebug).also { cloud = it }) }
     }
 
-    private fun cloud(
+    private fun newCloud(
         project: FirebaseProject,
         isTest: Boolean,
     ): FirebaseCloud {

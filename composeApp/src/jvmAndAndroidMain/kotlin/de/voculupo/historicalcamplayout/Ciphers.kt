@@ -1,7 +1,6 @@
 package de.voculupo.historicalcamplayout
 
 import java.security.GeneralSecurityException
-import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -11,8 +10,6 @@ private const val NONCE_BYTES = 12
 private const val TAG_BITS = 128
 
 internal actual fun secureRandomBytes(count: Int): ByteArray = ByteArray(count).also(SecureRandom()::nextBytes)
-
-internal actual fun ByteArray.sha256(): ByteArray = MessageDigest.getInstance("SHA-256").digest(this)
 
 private fun aesGcm(
     mode: Int,

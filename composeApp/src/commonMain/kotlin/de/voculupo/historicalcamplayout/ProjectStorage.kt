@@ -27,6 +27,8 @@ data class AppSettings(
     val syncOwnCamps: Boolean = false,
     /** Camps whose copy the user kept here when another device deleted them; the own devices leave them out. */
     val onlyHere: Set<String> = emptySet(),
+    /** Camps the user deleted here that the own devices still have to hear about. */
+    val deletedCamps: Set<String> = emptySet(),
     /** The tents the group has, and whose they are. */
     val tents: List<OwnTent> = emptyList(),
 )
