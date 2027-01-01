@@ -1,9 +1,7 @@
 # Sync server
 
-What the app needs on Firebase to keep camps the same on several devices. Syncing is not released: `RELEASED_PROJECT` in
-`sync/firebase/FirebaseProject.kt` is null, so the app shows none of it and connects to nothing.
-Until then `androidApp/src/release/AndroidManifest.xml` also takes the internet permission out of the Android release; delete
-that file when syncing is released.
+What the app needs on Firebase to keep camps the same on several devices. `sync/firebase/FirebaseProject.kt` says which
+project the app uses.
 
 - `firestore.rules`: the documents, and who may read and write them.
 - `firestore.indexes.json`: no search index for the plans, which nobody searches.
@@ -36,10 +34,23 @@ listener serves everything that follows a group. Changes of single fields still 
 changes; its constants at the end of the file say for how long:
 
 - Nobody else has the camp open: they are sent once the user has stopped for 2 minutes, or leaves or closes the app.
-- Another device opens the camp: what is waiting is sent at once, and from then on every 3 seconds if something changed.
+- Another device opens the camp: what is waiting is sent at once, and from then on every 5 seconds if something changed.
 - A camp that isn't open is fetched at most every 5 minutes, and only if it changed.
 
 Without changes nothing is sent, except that devices with the same camp open say every 20 minutes that they are still there.
+
+What it costs, counted by Firestore's [rules](https://firebase.google.com/docs/firestore/pricing): access rules that look at the
+group count as one more read, for a listener with every update.
+
+| | Writes | Reads |
+|---|---|---|
+| Start of the app | 0 | groups + camps + up to 3 for each group |
+| Opening a camp | 1 | 3 |
+| Sending what was collected | 1 | 1, and 2 for each device of the group that has the app running |
+
+The free plan has 50,000 reads and 20,000 writes a day for all users together. That is about 1,000 people who plan alone for a
+while, or 20 hours in which two people plan at the same time. Beyond it, syncing waits until the next day; the camps
+stay on the devices.
 
 ## Trying it out
 
@@ -55,7 +66,7 @@ start it again with another home folder (`-Duser.home=…`) and the same name, o
 | | Debug | Release |
 |---|---|---|
 | How | `:composeApp:run`, `:androidApp:assembleDebug` | installers, `:androidApp:assembleRelease` |
-| Firebase project | `TEST_PROJECT` | `RELEASED_PROJECT`, null until syncing is released |
+| Firebase project | `TEST_PROJECT` | `RELEASED_PROJECT` |
 | Android package | `de.voculupo.historicalcamplayout.test` | `de.voculupo.historicalcamplayout` |
 | Camps on the desktop | `Lagerplaner Test` in the home folder | `Lagerplaner` |
 

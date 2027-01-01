@@ -19,11 +19,10 @@ object AndroidSync {
         this.activity = WeakReference(activity)
     }
 
-    /** Null while syncing isn't offered. */
     @Composable
-    fun viewModel(planner: PlannerViewModel): SyncViewModel? {
+    fun viewModel(planner: PlannerViewModel): SyncViewModel {
         val isDebug = LocalContext.current.packageName.endsWith(".test")
-        val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
+        val project = if (isDebug) TEST_PROJECT else RELEASED_PROJECT
         return viewModel { planner.syncWith(cloud(project, isDebug)) }
     }
 

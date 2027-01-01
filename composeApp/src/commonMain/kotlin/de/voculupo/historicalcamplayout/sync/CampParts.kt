@@ -128,6 +128,12 @@ private fun <T> read(
     fields: Map<String, JsonElement>,
 ): T? = runCatching { json.decodeFromJsonElement(serializer, JsonObject(fields)) }.getOrNull()
 
+/**
+ * Without what is left when somebody changed a tent at the very moment somebody else removed it: a change never says
+ * where the tent stands in the list, and every whole part does.
+ */
+internal fun CampParts.whole(): CampParts = filter { (id, part) -> id == CAMP_PART || ORDER in part }
+
 /** One change to a shared camp. */
 internal sealed interface PartChange {
     val id: String

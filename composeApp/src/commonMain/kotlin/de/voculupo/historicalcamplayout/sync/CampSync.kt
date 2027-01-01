@@ -441,7 +441,7 @@ internal class CampSync(
     /** A camp somebody else shared gets its own id here, so it can't collide with one the user has already. */
     private suspend fun receive(remote: CloudCamp) {
         // The next change to the list tries again.
-        val parts = runCatchingCloud { cloud.fetch(remote) }.getOrNull()?.withNamesFrom(emptyMap()) ?: return
+        val parts = runCatchingCloud { cloud.watch(remote).first() }.getOrNull()?.withNamesFrom(emptyMap()) ?: return
         val state = _state.value
         val group = state.groups?.firstOrNull { it.id == remote.groupId } ?: return
         val role = group.roleOf(state.account?.id.orEmpty()) ?: return
@@ -703,7 +703,8 @@ internal class CampSync(
                     if (listed != SyncedCamp.OUTDATED && listed != camp?.rev) fetches.trySend(Unit)
                     for (fetch in fetches) {
                         val rev = listed
-                        runCatchingCloud { cloud.fetch(cloudCamp) }
+                        // The group's listener has it already; asking the server would count as another read.
+                        runCatchingCloud { cloud.watch(cloudCamp).first() }
                             .onSuccess {
                                 events.send(Event.Remote(it, rev))
                                 // Not after every single change, nobody is looking.
@@ -837,7 +838,7 @@ internal class CampSync(
         const val ALONE_MS = 2 * 60_000L
 
         /** How long changes are collected while somebody else has it open. */
-        const val TOGETHER_MS = 3_000L
+        const val TOGETHER_MS = 5_000L
 
         /** How often a camp that is not open is fetched at most. */
         const val FETCH_MS = 5 * 60_000L

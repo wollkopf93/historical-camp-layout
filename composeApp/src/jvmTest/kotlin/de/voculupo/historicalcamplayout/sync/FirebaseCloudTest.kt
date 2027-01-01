@@ -73,7 +73,7 @@ class FirebaseCloudTest {
     private val parts: CampParts =
         mapOf(
             CAMP_PART to mapOf("name" to "\"Markt\""),
-            "tent:t1" to mapOf("color" to "\"RED\"", "label" to "\"\""),
+            "tent:t1" to mapOf("color" to "\"RED\"", "label" to "\"\"", "order" to "0"),
         )
 
     /** Anna leads, Ben plans and Carl looks at [camp]. */
@@ -107,7 +107,7 @@ class FirebaseCloudTest {
             val changes =
                 listOf(
                     PartChange.Change("tent:t1", mapOf("color" to "\"BLUE\"")),
-                    PartChange.Add("zone:a/b%", mapOf("label" to "\"Feuer\"")),
+                    PartChange.Add("zone:a/b%", mapOf("label" to "\"Feuer\"", "order" to "0")),
                 )
             ben.cloud.push(camp, changes)
             carl.cloud.watch(camp).await { it == parts.with(changes) }
@@ -299,7 +299,7 @@ class FirebaseCloudTest {
                     .single()
             assertTrue(own.personal)
             // More than any real camp has.
-            val many = parts + (1..900).associate { "tent:m$it" to mapOf("color" to "1") }
+            val many = parts + (1..900).associate { "tent:m$it" to mapOf("color" to "1", "order" to "$it") }
             val camp = CloudCamp(own.id, "big")
             anna.cloud.addCamp(camp, many)
             assertEquals(many, anna.cloud.fetch(camp))

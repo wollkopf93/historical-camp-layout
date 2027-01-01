@@ -47,6 +47,15 @@ class CampPartsTest {
     fun theCampComesBackAsItWas() = assertEquals(camp.copy(customPresets = listOf(own)), base.toProject(camp))
 
     @Test
+    fun whatIsLeftOfARemovedPartIsLeftOut() {
+        val removed = base.with(listOf(PartChange.Remove("tent:t1"), PartChange.Remove("person:p")))
+        // A change that reached the server just after the removal.
+        val leftovers = mapOf("tent:t1" to mapOf("label" to "\"Küche\""), "person:p" to mapOf("name" to "\"Erika\""))
+        assertEquals(removed, (removed + leftovers).whole())
+        assertEquals(base, base.whole())
+    }
+
+    @Test
     fun theZoomStaysOnTheDevice() = assertTrue(changesSince(base, camp.copy(pixelsPerMeter = 9f), presets).isEmpty())
 
     @Test

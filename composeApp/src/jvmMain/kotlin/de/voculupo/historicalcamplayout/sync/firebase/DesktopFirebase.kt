@@ -85,7 +85,7 @@ internal fun desktopCloud(folder: File): CampCloud? {
         val name = tester.substringAfter(':', "Anna")
         return FirebaseCloud(firebaseApp(EMULATOR_OPTIONS), { emulatorToken(name) }, emulator = "127.0.0.1")
     }
-    val project = (if (isDebug) TEST_PROJECT else RELEASED_PROJECT) ?: return null
+    val project = if (isDebug) TEST_PROJECT else RELEASED_PROJECT
     prepareFirebase(folder)
     val login =
         DesktopGoogleLogin(

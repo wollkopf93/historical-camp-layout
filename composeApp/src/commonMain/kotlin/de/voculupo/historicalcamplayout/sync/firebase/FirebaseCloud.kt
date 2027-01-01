@@ -10,6 +10,7 @@ import de.voculupo.historicalcamplayout.sync.CloudProblem
 import de.voculupo.historicalcamplayout.sync.GroupMember
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.PartChange
+import de.voculupo.historicalcamplayout.sync.whole
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.FirebaseApp
 import dev.gitlive.firebase.FirebaseException
@@ -34,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -330,7 +332,7 @@ internal class FirebaseCloud(
     private fun CloudCamp.doc() = group(groupId).collection("camps").document(id)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val contents = mutableMapOf<String, Flow<Result<Map<CloudCamp, CampParts>>>>()
+    private val contents = mutableMapOf<String, SharedFlow<Result<Map<CloudCamp, CampParts>>>>()
 
     /** The camps of a group with their plans. Everybody shares one listener, as the server counts what each one reads. */
     private fun contents(groupId: String): Flow<Map<CloudCamp, CampParts>> =
@@ -340,7 +342,7 @@ internal class FirebaseCloud(
                     .collection("camps")
                     .confirmed { doc ->
                         doc.data(CampDoc.serializer()).run {
-                            CloudCamp(groupId, doc.id, rev, here.mapValues { it.value.seconds * 1000 }) to parts
+                            CloudCamp(groupId, doc.id, rev, here.mapValues { it.value.seconds * 1000 }) to parts.whole()
                         }
                     }.map { Result.success(it.toMap()) }
                     .catch { emit(Result.failure(it)) }
@@ -376,8 +378,19 @@ internal class FirebaseCloud(
                 .takeIf { it.exists }
                 ?.data(CampDoc.serializer())
                 ?.parts
+                ?.whole()
                 .orEmpty()
         }
+
+    /** What the listener of the group says about the camp at this moment; null without one. */
+    private fun heard(camp: CloudCamp): CampParts? =
+        contents[camp.groupId]
+            ?.replayCache
+            ?.lastOrNull()
+            ?.getOrNull()
+            ?.entries
+            ?.firstOrNull { it.key.key == camp.key }
+            ?.value
 
     override suspend fun push(
         camp: CloudCamp,
@@ -387,7 +400,9 @@ internal class FirebaseCloud(
         val done =
             request {
                 db.runTransaction {
-                    val there = get(doc).takeIf { it.exists }?.data(CampDoc.serializer())?.parts
+                    // Asking the server again would cost two more reads for each push. If a part was removed this very
+                    // moment, only the changed fields of it arrive, and [whole] leaves those out.
+                    val there = heard(camp) ?: get(doc).takeIf { it.exists }?.data(CampDoc.serializer())?.parts
                     // Nobody writes into a camp that was taken away, or brings half a tent back.
                     val fits = there != null && changes.all { it !is PartChange.Change || it.id in there }
                     if (fits) {
