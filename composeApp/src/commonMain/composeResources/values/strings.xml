@@ -607,4 +607,7 @@
         <item>Samstag</item>
         <item>Sonntag</item>
     </string-array>
+    <string name="sync_view_only">In dieser Gruppe darfst du das Lager ansehen, aber nicht ändern.</string>
+    <string name="sync_part_removed">Jemand aus der Gruppe hat entfernt, was du gerade geändert hast. Es ist jetzt auch hier weg.</string>
+    <string name="sync_no_longer_shared">Ein Lager wird nicht mehr mit dir geteilt. Deine Kopie bleibt hier und gehört nur dir.</string>
 </resources>

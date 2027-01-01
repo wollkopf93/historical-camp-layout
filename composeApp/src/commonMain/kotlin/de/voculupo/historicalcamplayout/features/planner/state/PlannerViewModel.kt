@@ -380,7 +380,11 @@ class PlannerViewModel(
     fun setSpacing(rules: SpacingRules) = mutateProject { copy(spacing = rules, autoSetup = autoSetup?.copy(spacing = rules)) }
 
     /** Takes tents and zones off the plan; the camp keeps its details, site size and gaps, a template stays one. */
-    fun resetProject() = session.show(_uiState.value.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))
+    fun resetProject() {
+        val state = _uiState.value
+        if (state.project.id in state.viewOnlyCampIds) return _uiState.tell(Notice.VIEW_ONLY)
+        session.show(state.project.copy(assets = emptyList(), blockZones = emptyList(), autoSetup = null))
+    }
 
     // --- Notices, image export and tent types
 

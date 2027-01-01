@@ -5,7 +5,10 @@ import androidx.room3.PrimaryKey
 import de.voculupo.historicalcamplayout.PlannerJson
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.sync.GroupRole
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.Json
 
 /**
  * One camp. What the overview shows has columns; the plan is always read and written as a whole, so it stays one
@@ -36,6 +39,22 @@ data class TentTypeRow(
 data class ImportRow(
     @PrimaryKey val source: String,
 )
+
+/** See [SyncedCamp]; [base] is one JSON text, as nothing looks into it. */
+@Entity(tableName = "synced_camps")
+data class SyncedCampRow(
+    @PrimaryKey val campId: String,
+    val groupId: String,
+    val cloudId: String,
+    val role: String,
+    val rev: Long,
+    val base: String,
+)
+
+internal fun SyncedCamp.toRow() = SyncedCampRow(campId, groupId, cloudId, role.name, rev, Json.encodeToString(base))
+
+internal fun SyncedCampRow.toSyncedCamp(): SyncedCamp? =
+    runCatching { SyncedCamp(campId, groupId, cloudId, GroupRole.valueOf(role), rev, Json.decodeFromString(base)) }.getOrNull()
 
 internal fun PlannerProject.toRow(): CampRow {
     val blank = PlannerProject()

@@ -1,0 +1,360 @@
+package de.voculupo.historicalcamplayout
+
+import de.voculupo.historicalcamplayout.features.planner.state.CampSession
+import de.voculupo.historicalcamplayout.sync.CampSync
+import de.voculupo.historicalcamplayout.sync.CloudAccount
+import de.voculupo.historicalcamplayout.sync.CloudException
+import de.voculupo.historicalcamplayout.sync.CloudProblem
+import de.voculupo.historicalcamplayout.sync.FakeCloud
+import de.voculupo.historicalcamplayout.sync.FakeServer
+import de.voculupo.historicalcamplayout.sync.GroupRole
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Two devices and a server in memory. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CampSyncTest {
+    private val server = FakeServer()
+
+    private val own = defaultPresets().first().copy(id = "custom_1", name = "Eigenes", userModified = true)
+
+    private fun tent(
+        id: String,
+        x: Float = 3f,
+        type: String = defaultPresets().first().id,
+    ) = PlacedAsset(id, type, position = Vec2(x, 4f))
+
+    private val camp = PlannerProject(id = "c", name = "Markt", assets = listOf(tent("t1"), tent("t2", 9f)))
+
+    private inner class Device(
+        private val scope: TestScope,
+        user: String,
+        val storage: InMemoryStorage = InMemoryStorage(),
+    ) {
+        val cloud = FakeCloud(server, CloudAccount(user, user.uppercase()))
+        val session =
+            CampSession(storage).apply {
+                val camps = storage.loadProjects()
+                val types = defaultPresets() + storage.types
+                state.update { it.copy(camps = camps, presets = types, project = camps.firstOrNull() ?: PlannerProject(id = "blank$user")) }
+                resetHistory(state.value.project)
+            }
+        val sync = CampSync(session, storage, cloud)
+        private var job: Job? = null
+
+        val open get() = session.state.value.project
+        val notice get() = session.state.value.notice
+        val group get() = sync.state.value.groups!!.single()
+
+        fun start() = apply {
+            job = scope.backgroundScope.launch { sync.run() }
+            scope.settle()
+        }
+
+        fun stop() = job?.cancel()
+
+        fun edit(change: PlannerProject.() -> PlannerProject) = session.mutateProject(transform = change)
+
+        fun move(
+            id: String,
+            x: Float,
+        ) = edit { copy(assets = assets.map { if (it.id == id) it.copy(position = Vec2(x, 4f)) else it }) }
+
+        fun x(id: String) = open.assets.firstOrNull { it.id == id }?.position?.x
+    }
+
+    private fun TestScope.settle() = advanceTimeBy(8_000)
+
+    private fun TestScope.device(
+        user: String,
+        storage: InMemoryStorage = InMemoryStorage(),
+    ) = Device(this, user, storage)
+
+    /** Anna shares [camp] with Ben, who has it open. */
+    private fun test(
+        role: GroupRole = GroupRole.PLANNER,
+        presets: List<TentPreset> = emptyList(),
+        shared: PlannerProject = camp,
+        block: suspend TestScope.(Device, Device) -> Unit,
+    ) = runTest {
+        val anna = device("anna", InMemoryStorage().also { it.saveProject(shared); it.types = presets }).start()
+        val ben = device("ben").start()
+        anna.cloud.createGroup("Sippe")
+        settle()
+        ben.cloud.join(anna.cloud.invite(anna.group.id))
+        settle()
+        if (role != GroupRole.VIEWER) anna.cloud.setRole(anna.group, "ben", role)
+        anna.sync.share("c", anna.group.id)
+        settle()
+        val there = ben.session.state.value.camps.single()
+        ben.session.camps.open(there.id)
+        settle()
+        block(anna, ben)
+        settle()
+        if (ben.sync.state.value.shared.isNotEmpty() && anna.sync.state.value.shared.isNotEmpty()) {
+            assertEquals(anna.open.assets, ben.open.assets)
+            assertEquals(anna.open.name, ben.open.name)
+        }
+    }
+
+    @Test
+    fun aSharedCampArrivesWithoutTheNames() =
+        test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, ben ->
+            assertEquals(camp.assets, ben.open.assets)
+            assertTrue(ben.open.campers.isEmpty())
+            assertEquals("Erika", anna.open.campers.single().name)
+            assertFalse(server.data.value.toString().contains("Erika"))
+        }
+
+    @Test
+    fun editsGoBothWays_andUndoTakesBackOnlyTheOwnOnes() =
+        test { anna, ben ->
+            anna.move("t1", 5f)
+            settle()
+            ben.move("t2", 12f)
+            settle()
+            assertEquals(5f to 12f, ben.x("t1") to ben.x("t2"))
+            anna.session.undo()
+            settle()
+            assertEquals(3f to 12f, ben.x("t1") to ben.x("t2"))
+            assertFalse(anna.session.state.value.canUndo)
+        }
+
+    @Test
+    fun aDragGoesOnWhileOthersChangeThePlan() =
+        test { anna, ben ->
+            anna.session.updateProjectLive { copy(assets = assets.map { if (it.id == "t1") it.copy(position = Vec2(7f, 4f)) else it }) }
+            ben.move("t2", 12f)
+            settle()
+            assertEquals(7f to 12f, anna.x("t1") to anna.x("t2"))
+            anna.session.commitHistory()
+            anna.session.undo()
+            assertEquals(3f to 12f, anna.x("t1") to anna.x("t2"))
+        }
+
+    @Test
+    fun editsWithoutAConnectionSurviveARestart() =
+        test { anna, ben ->
+            ben.cloud.online.value = false
+            ben.move("t1", 8f)
+            settle()
+            ben.session.camps.saveOpen()
+            ben.stop()
+            anna.edit { copy(name = "Burgfest") }
+            anna.move("t2", 11f)
+            settle()
+            val again = device("ben", ben.storage).start()
+            assertEquals(8f to 11f, again.x("t1") to again.x("t2"))
+            assertEquals(8f, anna.x("t1"))
+            assertEquals("Burgfest", again.open.name)
+            again.move("t1", 3f)
+            again.move("t2", 9f)
+            ben.move("t1", 3f)
+            ben.edit { copy(name = "Burgfest") }
+        }
+
+    @Test
+    fun aRemovedTentStaysRemoved_andWhoMovedItIsTold() =
+        test { anna, ben ->
+            ben.cloud.online.value = false
+            ben.move("t1", 8f)
+            settle()
+            anna.edit { copy(assets = assets.drop(1)) }
+            settle()
+            ben.cloud.online.value = true
+            settle()
+            assertNull(ben.x("t1"))
+            assertEquals(Notice.CHANGED_PART_REMOVED, ben.notice)
+        }
+
+    @Test
+    fun aCampThatIsNotOpenKeepsUp() =
+        test { anna, ben ->
+            val id = ben.open.id
+            ben.session.show(PlannerProject(id = "other"))
+            settle()
+            anna.move("t1", 6f)
+            settle()
+            assertEquals(6f, ben.session.state.value.camps.first { it.id == id }.assets.first().position.x)
+            ben.session.camps.edit(id) { copy(place = "Ronneburg") }
+            settle()
+            assertEquals("Ronneburg", anna.open.place)
+            ben.session.camps.open(id)
+        }
+
+    @Test
+    fun aViewerCannotChangeThePlan() =
+        test(role = GroupRole.VIEWER) { anna, ben ->
+            ben.move("t1", 8f)
+            assertEquals(3f, ben.x("t1"))
+            assertEquals(Notice.VIEW_ONLY, ben.notice)
+            ben.edit { copy(campers = listOf(Camper("p", "Ich"))) }
+            assertEquals(1, ben.open.campers.size)
+            anna.cloud.setRole(anna.group, "ben", GroupRole.PLANNER)
+            settle()
+            ben.move("t1", 8f)
+        }
+
+    @Test
+    fun whoeverBecomesAViewerLosesUnsentEdits() =
+        test { anna, ben ->
+            ben.cloud.online.value = false
+            ben.move("t1", 8f)
+            settle()
+            anna.cloud.setRole(anna.group, "ben", GroupRole.VIEWER)
+            ben.cloud.online.value = true
+            settle()
+            assertEquals(3f, ben.x("t1"))
+        }
+
+    @Test
+    fun whoeverIsRemovedKeepsACopy() =
+        test { anna, ben ->
+            anna.cloud.removeMember(anna.group, "ben")
+            settle()
+            assertEquals(Notice.NO_LONGER_SHARED, ben.notice)
+            assertEquals(2, ben.open.assets.size)
+            ben.move("t1", 8f)
+            settle()
+            assertEquals(3f, anna.x("t1"))
+            assertTrue(ben.storage.loadSyncedCamps().isEmpty())
+        }
+
+    @Test
+    fun unsharingLeavesEverybodyACopy() =
+        test { anna, ben ->
+            anna.sync.unshare("c")
+            settle()
+            assertEquals(listOf(2, 2), listOf(anna, ben).map { it.open.assets.size })
+            assertEquals(listOf(null, Notice.NO_LONGER_SHARED), listOf(anna, ben).map { it.notice })
+            assertEquals(1, anna.session.state.value.camps.size)
+            // It can be shared again, and is then a new camp for Ben.
+            anna.sync.share("c", anna.group.id)
+            settle()
+            assertEquals(2, ben.session.state.value.camps.size)
+            anna.sync.unshare("c")
+        }
+
+    @Test
+    fun anOwnTentTypeComesAlongAndDoesNotReplaceAnother() =
+        test(presets = listOf(own), shared = camp.copy(assets = listOf(tent("t1", type = own.id)))) { anna, ben ->
+            fun Device.type() = session.state.value.presets.first { it.id == own.id }
+            assertEquals(own, ben.type())
+            anna.session.state.update { state -> state.copy(presets = state.presets.map { if (it.id == own.id) it.copy(widthMeters = 7f) else it }) }
+            settle()
+            assertEquals(7f, ben.type().widthMeters)
+            val carl = device("carl", InMemoryStorage().also {
+                it.types = listOf(own.copy(name = "Carls"))
+                it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
+            }).start()
+            carl.cloud.join(anna.cloud.invite(anna.group.id))
+            settle()
+            assertEquals(7f, carl.type().widthMeters)
+            val kept = carl.session.state.value.presets.single { it.name == "Carls" }
+            assertEquals(kept.id, carl.open.assets.single().presetId)
+        }
+
+    @Test
+    fun theOnlyLeadOfOthersCannotDeleteTheAccount() =
+        test { anna, ben ->
+            val problem = assertFailsWith<CloudException> { anna.sync.deleteAccount() }.problem
+            assertEquals(CloudProblem.LAST_LEAD, problem)
+            ben.sync.deleteAccount()
+            settle()
+            assertEquals(1, anna.group.members.size)
+            anna.sync.deleteAccount()
+            assertTrue(server.data.value.groups.isEmpty())
+            assertEquals(2, anna.open.assets.size)
+        }
+
+    /** Two devices of Anna that keep all camps the same, without any group. */
+    private fun ownDevices(
+        onPhone: PlannerProject? = null,
+        block: suspend TestScope.(Device, Device) -> Unit,
+    ) = runTest {
+        val pc = device("anna", InMemoryStorage().also { it.saveProject(camp) }).start()
+        val phone = device("anna", InMemoryStorage().also { storage -> onPhone?.let(storage::saveProject) }).start()
+        pc.sync.syncOwnCamps(true)
+        settle()
+        phone.sync.syncOwnCamps(true)
+        settle()
+        block(pc, phone)
+    }
+
+    private val Device.camps get() = session.state.value.camps
+
+    @Test
+    fun ownCampsAreOnAllOwnDevices() =
+        ownDevices(onPhone = PlannerProject(id = "p", name = "Vom Handy")) { pc, phone ->
+            assertEquals(setOf("Markt", "Vom Handy"), pc.camps.map { it.name }.toSet())
+            assertEquals(setOf("Markt", "Vom Handy"), phone.camps.map { it.name }.toSet())
+            pc.move("t1", 6f)
+            settle()
+            val there = phone.camps.first { it.name == "Markt" }
+            assertEquals(6f, there.assets.first().position.x)
+            phone.session.camps.delete(there.id)
+            settle()
+            assertEquals(listOf("Vom Handy"), pc.camps.map { it.name })
+            assertNull(pc.notice)
+        }
+
+    @Test
+    fun aCampBroughtAlongAsAFileIsNotThereTwice() = ownDevices(onPhone = camp) { pc, phone -> assertEquals(1 to 1, pc.camps.size to phone.camps.size) }
+
+    @Test
+    fun aCampMovesToAGroupAndBackOnAllOwnDevices() =
+        ownDevices { pc, phone ->
+            val id = phone.camps.single().id
+            phone.session.camps.open(id)
+            phone.edit { copy(campers = listOf(Camper("p", "Erika"))) }
+            settle()
+            pc.cloud.createGroup("Sippe")
+            settle()
+            val team = pc.sync.state.value.teams.single()
+            pc.sync.share("c", team.id)
+            settle()
+            assertEquals(team.id, phone.sync.state.value.teamOf(id)?.id)
+            pc.sync.unshare("c")
+            settle()
+            pc.move("t1", 6f)
+            settle()
+            assertEquals(listOf(id), phone.camps.map { it.id })
+            assertEquals(6f to 1, phone.x("t1") to phone.open.campers.size)
+            assertEquals(1, pc.camps.size)
+        }
+
+    @Test
+    fun switchedOffACampStaysAndCatchesUpLater() =
+        ownDevices { pc, phone ->
+            phone.sync.syncOwnCamps(false)
+            settle()
+            pc.move("t1", 6f)
+            settle()
+            assertEquals(3f, phone.camps.single().assets.first().position.x)
+            phone.sync.syncOwnCamps(true)
+            settle()
+            assertEquals(6f, phone.camps.single().assets.first().position.x)
+        }
+
+    @Test
+    fun withoutAnAccountNothingIsSent() =
+        runTest {
+            val anna = device("anna", InMemoryStorage().also { it.saveProject(camp) })
+            anna.cloud.signOut()
+            anna.start()
+            anna.move("t1", 5f)
+            settle()
+            assertTrue(server.data.value.camps.isEmpty())
+        }
+}

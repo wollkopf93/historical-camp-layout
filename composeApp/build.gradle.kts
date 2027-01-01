@@ -1,6 +1,9 @@
 import dev.detekt.gradle.Detekt
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -64,6 +67,9 @@ kotlin {
             implementation(libs.navigation3.ui)
             implementation(libs.androidx.room3.runtime)
             implementation(libs.androidx.sqlite.bundled)
+            // Only the package sync.firebase may use them; detekt checks that.
+            implementation(libs.firebase.auth)
+            implementation(libs.firebase.firestore)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -86,6 +92,46 @@ dependencies {
     add("kspAndroid", libs.androidx.room3.compiler)
     add("kspJvm", libs.androidx.room3.compiler)
 }
+
+// firebase-java-sdk brings its own copy of four androidx.savedstate classes. They are older than the real ones and would
+// take their place, and then no Compose window opens on the desktop.
+val foreignClassesRemoved: Attribute<Boolean> = Attribute.of("foreignClassesRemoved", Boolean::class.javaObjectType)
+
+@CacheableTransform
+abstract class RemoveForeignClasses : TransformAction<TransformParameters.None> {
+    @get:InputArtifact
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val jar: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val source = jar.get().asFile
+        if (!source.name.startsWith("firebase-java-sdk-")) {
+            outputs.file(jar)
+            return
+        }
+        ZipFile(source).use { zip ->
+            ZipOutputStream(outputs.file("clean-${source.name}").outputStream().buffered()).use { out ->
+                zip.entries().asSequence().filterNot { it.isDirectory || it.name.startsWith("androidx/savedstate/") }.forEach {
+                    out.putNextEntry(ZipEntry(it.name).apply { time = 0 })
+                    zip.getInputStream(it).use { content -> content.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    artifactTypes.named("jar") { attributes.attribute(foreignClassesRemoved, false) }
+    registerTransform(RemoveForeignClasses::class) {
+        from.attribute(foreignClassesRemoved, false).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+        to.attribute(foreignClassesRemoved, true).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+    }
+}
+
+configurations
+    .matching { it.name in setOf("jvmRuntimeClasspath", "jvmTestRuntimeClasspath", "jvmCompileClasspath", "jvmTestCompileClasspath") }
+    .configureEach { attributes.attribute(foreignClassesRemoved, true) }
 
 room3 {
     // Checked in: a later version of the database is migrated from, and tested against, these.
@@ -135,6 +181,8 @@ compose.desktop {
             description = "Zelt- und Lagerflaechenplanung fuer Maerkte"
             copyright = "(c) Benedikt Konrad"
             vendor = "Benedikt Konrad"
+            // For Firebase, and jdk.httpserver for the way back from the browser after signing in.
+            modules("java.compiler", "java.instrument", "java.management", "java.naming", "java.sql", "jdk.httpserver", "jdk.unsupported")
 
             macOS {
                 bundleID = "de.voculupo.historicalcamplayout"

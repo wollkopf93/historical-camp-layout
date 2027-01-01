@@ -1,6 +1,7 @@
 ﻿package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.graphics.ImageBitmap
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
@@ -22,6 +23,8 @@ data class AppSettings(
     val contact: Contact = Contact(),
     /** The fixed group; every new camp starts with all of them. */
     val crew: List<CrewMember> = emptyList(),
+    /** Keep all camps the same on every device the user is signed in on. */
+    val syncOwnCamps: Boolean = false,
 )
 
 /** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */
@@ -67,6 +70,14 @@ interface ProjectStorage {
     fun saveSettings(settings: AppSettings)
 
     fun loadSettings(): AppSettings?
+
+    /** What this device last knew of the camps it shares with a group. */
+    fun loadSyncedCamps(): List<SyncedCamp> = emptyList()
+
+    fun saveSyncedCamp(camp: SyncedCamp) = Unit
+
+    /** The camp itself stays. */
+    fun deleteSyncedCamp(campId: String) = Unit
 
     /** Saves an image the planner canvas already rendered (see renderCampPng); [onFailed] as for the project file. */
     fun exportProjectPng(

@@ -1,12 +1,14 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
 import de.voculupo.historicalcamplayout.CampPeople
+import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.ProjectStorage
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.sameIgnoringZoom
+import de.voculupo.historicalcamplayout.sync.sameForGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -126,6 +128,7 @@ class CampSession internal constructor(
     /** Changes the plan and all its undo steps: undo would otherwise take back the tents but not their edited type. */
     internal fun changeWithHistory(transform: PlannerProject.() -> PlannerProject) {
         commitHistory()
+        if (isViewOnly(state.value.project.transform())) return state.tell(Notice.VIEW_ONLY)
         updateProjectLive(transform)
         history.changeAll(transform)
     }
@@ -134,7 +137,21 @@ class CampSession internal constructor(
         val current = state.value.project
         val next = current.transform()
         if (next == current) return
+        if (isViewOnly(next)) return state.tell(Notice.VIEW_ONLY)
         state.update { it.copy(project = next) }
+        recomputeWarnings()
+    }
+
+    private fun isViewOnly(next: PlannerProject) =
+        state.value.let { it.project.id in it.viewOnlyCampIds && !sameForGroup(it.project, next) }
+
+    /**
+     * Takes in what somebody else changed in the open camp. All undo steps change with it, so undo takes back the
+     * user's own edits only; an edit the user is in the middle of goes on.
+     */
+    internal fun takeIn(transform: (PlannerProject) -> PlannerProject) {
+        state.update { it.copy(project = transform(it.project)) }
+        history.changeAll(transform)
         recomputeWarnings()
     }
 

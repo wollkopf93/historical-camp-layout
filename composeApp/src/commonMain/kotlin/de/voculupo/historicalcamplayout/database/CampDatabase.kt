@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.database
 
+import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
@@ -42,6 +43,15 @@ interface CampDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markImported(source: ImportRow)
 
+    @Query("SELECT * FROM synced_camps")
+    suspend fun syncedCamps(): List<SyncedCampRow>
+
+    @Upsert
+    suspend fun saveSyncedCamp(camp: SyncedCampRow)
+
+    @Query("DELETE FROM synced_camps WHERE campId = :campId")
+    suspend fun deleteSyncedCamp(campId: String)
+
     /** All or nothing, so an import that was cut off starts over on the next launch. */
     @Transaction
     suspend fun importOnce(
@@ -56,7 +66,11 @@ interface CampDao {
 }
 
 /** A change to the rows needs a higher version and a migration; the schemas so far are in composeApp/schemas. */
-@Database(entities = [CampRow::class, TentTypeRow::class, ImportRow::class], version = 1)
+@Database(
+    entities = [CampRow::class, TentTypeRow::class, ImportRow::class, SyncedCampRow::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @ConstructedBy(CampDatabaseConstructor::class)
 abstract class CampDatabase : RoomDatabase() {
     abstract fun campDao(): CampDao

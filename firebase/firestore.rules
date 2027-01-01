@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
+// groups/{group}/camps/{camp}     rev
+// groups/{group}/camps/{camp}/parts/{part}   one tent, zone, tent type or the camp itself, every field as JSON text
+// invites/{code}                  group, expires
+// The group for somebody's own devices has their account id as its id.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth.uid; }
+    function group(g) { return get(/databases/$(db)/documents/groups/$(g)).data; }
+    function isMember(g) { return request.auth != null && me() in group(g).memberIds; }
+    function isLead(g) { return request.auth != null && me() in group(g).leads; }
+    function mayPlan(g) {
+      let data = group(g);
+      return me() in data.leads || me() in data.planners;
+    }
+
+    function isGroup(d) {
+      return d.keys().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names', 'joinedWith'])
+        && d.name is string && d.name.size() <= 80
+        && d.memberIds is list && d.memberIds.size() > 0 && d.memberIds.size() <= 50
+        && d.leads is list && d.leads.size() > 0 && d.memberIds.hasAll(d.leads)
+        && d.planners is list && d.memberIds.hasAll(d.planners)
+        && d.names is map && d.names.keys().toSet() == d.memberIds.toSet();
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // A lead changes roles and takes people out. Nobody gets in this way.
+    function leadChanges() {
+      return me() in resource.data.leads
+        && resource.data.memberIds.hasAll(request.resource.data.memberIds)
+        && request.resource.data.names.diff(resource.data.names).addedKeys().size() == 0
+        && request.resource.data.names.diff(resource.data.names).changedKeys().size() == 0
+        && changed().hasOnly(['name', 'memberIds', 'leads', 'planners', 'names']);
+    }
+    function leaves() {
+      return me() in resource.data.memberIds
+        && changed().hasOnly(['memberIds', 'leads', 'planners', 'names'])
+        && request.resource.data.memberIds == resource.data.memberIds.removeAll([me()])
+        && request.resource.data.leads == resource.data.leads.removeAll([me()])
+        && request.resource.data.planners == resource.data.planners.removeAll([me()])
+        && request.resource.data.names.diff(resource.data.names).affectedKeys() == [me()].toSet();
+    }
+    // With an invitation, as somebody who only looks.
+    function joins(g) {
+      let invite = get(/databases/$(db)/documents/invites/$(request.resource.data.joinedWith)).data;
+      return !(me() in resource.data.memberIds)
+        && invite.group == g && invite.expires > request.time
+        && changed().hasOnly(['memberIds', 'names', 'joinedWith'])
+        && request.resource.data.memberIds == resource.data.memberIds.concat([me()])
+        && request.resource.data.names.diff(resource.data.names).affectedKeys() == [me()].toSet()
+        && request.resource.data.names[me()] is string && request.resource.data.names[me()].size() <= 80;
+    }
+
+    match /groups/{g} {
+      allow read: if request.auth != null && me() in resource.data.memberIds;
+      allow create: if request.auth != null && isGroup(request.resource.data)
+        && request.resource.data.memberIds == [me()] && !('joinedWith' in request.resource.data)
+        // Nobody may take the id that somebody else's own devices need.
+        && (g == me() || g.size() == 20);
+      allow update: if request.auth != null && isGroup(request.resource.data) && (leadChanges() || leaves() || joins(g));
+      allow delete: if request.auth != null && me() in resource.data.leads;
+
+      match /camps/{c} {
+        allow read: if isMember(g);
+        allow create, update: if request.auth != null && mayPlan(g)
+          && request.resource.data.keys().hasOnly(['rev']) && request.resource.data.rev is int;
+        allow delete: if isLead(g);
+
+        match /parts/{part} {
+          allow read: if isMember(g);
+          allow create, update: if request.auth != null && mayPlan(g) && request.resource.data.size() <= 60;
+          allow delete: if request.auth != null && mayPlan(g);
+        }
+      }
+    }
+
+    match /invites/{code} {
+      // Knowing the code is the key to it; only leads see the codes of their group.
+      allow get: if request.auth != null;
+      allow list, delete: if request.auth != null && isLead(resource.data.group);
+      allow create: if isLead(request.resource.data.group)
+        && request.resource.data.keys().hasOnly(['group', 'expires']) && code.size() >= 10
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires <= request.time + duration.value(8, 'd');
+    }
+  }
+}

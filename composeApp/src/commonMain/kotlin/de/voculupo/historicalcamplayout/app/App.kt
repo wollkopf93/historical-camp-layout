@@ -95,6 +95,9 @@ import lagerplaner.composeapp.generated.resources.site_tight_keep
 import lagerplaner.composeapp.generated.resources.site_tight_rearrange
 import lagerplaner.composeapp.generated.resources.site_tight_text
 import lagerplaner.composeapp.generated.resources.site_tight_title
+import lagerplaner.composeapp.generated.resources.sync_no_longer_shared
+import lagerplaner.composeapp.generated.resources.sync_part_removed
+import lagerplaner.composeapp.generated.resources.sync_view_only
 import lagerplaner.composeapp.generated.resources.undo
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -517,6 +520,9 @@ private val Notice.text: StringResource
             Notice.EXPORT_FAILED -> Res.string.export_failed
             Notice.SAVE_FAILED -> Res.string.save_failed
             Notice.DELETE_FAILED -> Res.string.delete_failed
+            Notice.VIEW_ONLY -> Res.string.sync_view_only
+            Notice.CHANGED_PART_REMOVED -> Res.string.sync_part_removed
+            Notice.NO_LONGER_SHARED -> Res.string.sync_no_longer_shared
         }
 
 /** Desktop shortcuts; true when [event] was one. */

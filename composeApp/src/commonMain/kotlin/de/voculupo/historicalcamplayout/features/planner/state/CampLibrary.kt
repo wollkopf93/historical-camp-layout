@@ -16,6 +16,7 @@ import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.readCampFile
 import de.voculupo.historicalcamplayout.toJson
 import de.voculupo.historicalcamplayout.withoutPeople
+import de.voculupo.historicalcamplayout.sync.sameForGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
@@ -52,13 +53,23 @@ class CampLibrary internal constructor(
     }
 
     private fun store(camp: PlannerProject) {
+        if (mayStore(camp)) put(camp) else uiState.tell(Notice.VIEW_ONLY)
+    }
+
+    private fun mayStore(camp: PlannerProject): Boolean {
+        val before = uiState.value.camps.firstOrNull { it.id == camp.id }
+        return before == null || camp.id !in uiState.value.viewOnlyCampIds || sameForGroup(before, camp)
+    }
+
+    /** Saves a camp as it came from the group. */
+    internal fun put(camp: PlannerProject) {
         if (!write(camp)) uiState.tell(Notice.SAVE_FAILED)
     }
 
     /** Changes and saves the camps and templates that are not open. */
     internal fun editOthers(transform: PlannerProject.() -> PlannerProject) {
         val state = uiState.value
-        state.camps.filter { it.id != state.project.id }.forEach { camp -> camp.transform().takeIf { it != camp }?.let(::store) }
+        state.camps.filter { it.id != state.project.id }.forEach { camp -> camp.transform().takeIf { it != camp && mayStore(it) }?.let(::put) }
     }
 
     /** Changes one camp, as an undo step when it is the open one. */

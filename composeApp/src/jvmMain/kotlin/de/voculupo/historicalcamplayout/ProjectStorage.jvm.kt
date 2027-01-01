@@ -2,6 +2,7 @@
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -51,6 +52,12 @@ internal class JvmProjectStorage(
         // Import must not move the user's chosen file aside, so it doesn't go through SafeFiles.read.
         onImported(runCatching { file.readText() }.getOrNull())
     }
+
+    override fun loadSyncedCamps() = store.loadSyncedCamps()
+
+    override fun saveSyncedCamp(camp: SyncedCamp) = store.saveSyncedCamp(camp)
+
+    override fun deleteSyncedCamp(campId: String) = store.deleteSyncedCamp(campId)
 
     override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)
 

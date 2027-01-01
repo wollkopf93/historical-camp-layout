@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout
 
 import androidx.compose.ui.graphics.ImageBitmap
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import java.util.concurrent.ConcurrentHashMap
 
 /** Test double for [ProjectStorage]: keeps the "saved" project in memory so a second ViewModel can reload it. */
@@ -49,7 +50,12 @@ class InMemoryStorage : ProjectStorage {
         importText?.let(onImported) ?: importResult?.let { onImported(it.getOrNull()?.toJson()) }
     }
 
-    override fun saveInventory(presets: List<TentPreset>) = Unit
+    /** The user's own tent types, as saved last. */
+    var types: List<TentPreset> = emptyList()
+
+    override fun saveInventory(presets: List<TentPreset>) {
+        types = presets.filter { it.userModified }
+    }
 
     override fun loadInventory(): List<TentPreset>? = null
 
@@ -86,5 +92,17 @@ class InMemoryStorage : ProjectStorage {
         onFailed: () -> Unit,
     ) {
         exportedPdf = fileName to pdf
+    }
+
+    private val syncedCamps = ConcurrentHashMap<String, SyncedCamp>()
+
+    override fun loadSyncedCamps(): List<SyncedCamp> = syncedCamps.values.toList()
+
+    override fun saveSyncedCamp(camp: SyncedCamp) {
+        syncedCamps[camp.campId] = camp
+    }
+
+    override fun deleteSyncedCamp(campId: String) {
+        syncedCamps.remove(campId)
     }
 }

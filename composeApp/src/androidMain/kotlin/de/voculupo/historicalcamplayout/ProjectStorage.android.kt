@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -109,6 +110,12 @@ class AndroidProjectStorage(
             onImported(text)
         }
     }
+
+    override fun loadSyncedCamps() = store.loadSyncedCamps()
+
+    override fun saveSyncedCamp(camp: SyncedCamp) = store.saveSyncedCamp(camp)
+
+    override fun deleteSyncedCamp(campId: String) = store.deleteSyncedCamp(campId)
 
     override fun saveInventory(presets: List<TentPreset>) = store.saveTentTypes(presets)
 

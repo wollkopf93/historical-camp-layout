@@ -9,6 +9,8 @@ import de.voculupo.historicalcamplayout.database.toPreset
 import de.voculupo.historicalcamplayout.database.toProject
 import de.voculupo.historicalcamplayout.database.toRow
 import de.voculupo.historicalcamplayout.database.toRows
+import de.voculupo.historicalcamplayout.database.toSyncedCamp
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -56,6 +58,13 @@ internal class CampStore(
             ?.ifEmpty { null }
 
     fun saveTentTypes(types: List<TentPreset>) = query { saveTentTypes(types.toRows()) }
+
+    fun loadSyncedCamps(): List<SyncedCamp> =
+        runCatching { query { syncedCamps() }.mapNotNull { it.toSyncedCamp() } }.getOrDefault(emptyList())
+
+    fun saveSyncedCamp(camp: SyncedCamp) = query { saveSyncedCamp(camp.toRow()) }
+
+    fun deleteSyncedCamp(campId: String) = query { deleteSyncedCamp(campId) }
 
     override fun close() {
         if (opened.isInitialized()) opened.value.close()

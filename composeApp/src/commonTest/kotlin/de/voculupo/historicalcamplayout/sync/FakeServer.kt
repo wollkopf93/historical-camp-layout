@@ -1,0 +1,172 @@
+package de.voculupo.historicalcamplayout.sync
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+
+/** A server in memory with the rules of a real one; every device gets its own [FakeCloud]. */
+internal class FakeServer {
+    data class Camp(
+        val rev: Long,
+        val parts: CampParts,
+    )
+
+    data class Data(
+        val groups: List<CloudGroup> = emptyList(),
+        val camps: Map<CloudCamp, Camp> = emptyMap(),
+        val invites: Map<String, String> = emptyMap(),
+    )
+
+    val data = MutableStateFlow(Data())
+    var ids = 0
+
+    fun camp(camp: CloudCamp) = data.value.camps[camp.copy(rev = 0)]
+}
+
+internal class FakeCloud(
+    private val server: FakeServer,
+    private val user: CloudAccount,
+    signedIn: Boolean = true,
+) : CampCloud {
+    override val account = MutableStateFlow(user.takeIf { signedIn })
+
+    /** What a device without a connection still sees is nothing new; calls wait. */
+    val online = MutableStateFlow(true)
+
+    private suspend fun connected() = online.first { it }
+
+    private fun <T : Any> live(read: (FakeServer.Data) -> T?): Flow<T> =
+        combine(server.data, online) { data, online -> if (online) read(data) else null }.filterNotNull().distinctUntilChanged()
+
+    private fun role(groupId: String) =
+        server.data.value.groups
+            .firstOrNull { it.id == groupId }
+            ?.roleOf(user.id) ?: throw CloudException(CloudProblem.DENIED)
+
+    private suspend fun require(
+        groupId: String,
+        allowed: (GroupRole) -> Boolean,
+    ) {
+        connected()
+        if (!allowed(role(groupId))) throw CloudException(CloudProblem.DENIED)
+    }
+
+    override suspend fun signIn(): Boolean {
+        account.value = user
+        return true
+    }
+
+    override suspend fun signOut() {
+        account.value = null
+    }
+
+    override suspend fun deleteAccount() = signOut()
+
+    override fun groups() = live { data -> data.groups.filter { it.roleOf(user.id) != null } }
+
+    override suspend fun createGroup(name: String) {
+        connected()
+        val group = CloudGroup("g${server.ids++}", name, listOf(GroupMember(user.id, user.name, GroupRole.LEAD)))
+        server.data.update { it.copy(groups = it.groups + group) }
+    }
+
+    override suspend fun createOwnGroup() {
+        connected()
+        val group = CloudGroup(user.id, "", listOf(GroupMember(user.id, user.name, GroupRole.LEAD)), personal = true)
+        server.data.update { data -> if (data.groups.any { it.id == user.id }) data else data.copy(groups = data.groups + group) }
+    }
+
+    private fun changeMembers(
+        groupId: String,
+        change: (List<GroupMember>) -> List<GroupMember>,
+    ) = server.data.update { data ->
+        data.copy(groups = data.groups.map { if (it.id == groupId) it.copy(members = change(it.members)) else it })
+    }
+
+    private fun keepLead(
+        group: CloudGroup,
+        memberId: String,
+    ) {
+        if (group.isOnlyLead(memberId)) throw CloudException(CloudProblem.LAST_LEAD)
+    }
+
+    override suspend fun setRole(
+        group: CloudGroup,
+        memberId: String,
+        role: GroupRole,
+    ) {
+        require(group.id) { it == GroupRole.LEAD }
+        if (role != GroupRole.LEAD) keepLead(group, memberId)
+        changeMembers(group.id) { members -> members.map { if (it.id == memberId) it.copy(role = role) else it } }
+    }
+
+    override suspend fun removeMember(
+        group: CloudGroup,
+        memberId: String,
+    ) {
+        require(group.id) { it == GroupRole.LEAD || memberId == user.id }
+        keepLead(group, memberId)
+        changeMembers(group.id) { members -> members.filterNot { it.id == memberId } }
+    }
+
+    override suspend fun deleteGroup(groupId: String) {
+        require(groupId) { it == GroupRole.LEAD }
+        server.data.update { data ->
+            data.copy(groups = data.groups.filterNot { it.id == groupId }, camps = data.camps.filterKeys { it.groupId != groupId })
+        }
+    }
+
+    override suspend fun invite(groupId: String): String {
+        require(groupId) { it == GroupRole.LEAD }
+        val code = "code${server.ids++}"
+        server.data.update { data -> data.copy(invites = data.invites.filterValues { it != groupId } + (code to groupId)) }
+        return code
+    }
+
+    override suspend fun join(code: String) {
+        connected()
+        val groupId = server.data.value.invites[code] ?: throw CloudException(CloudProblem.BAD_INVITE)
+        changeMembers(groupId) { it + GroupMember(user.id, user.name, GroupRole.VIEWER) }
+    }
+
+    override fun camps(groupId: String) =
+        live { data -> data.camps.filterKeys { it.groupId == groupId }.map { (camp, content) -> camp.copy(rev = content.rev) } }
+
+    override suspend fun addCamp(
+        camp: CloudCamp,
+        parts: CampParts,
+    ) {
+        require(camp.groupId) { it.canPlan }
+        server.data.update { it.copy(camps = it.camps + (camp.copy(rev = 0) to FakeServer.Camp(1, parts))) }
+    }
+
+    override suspend fun removeCamp(camp: CloudCamp) {
+        require(camp.groupId) { it == GroupRole.LEAD }
+        server.data.update { it.copy(camps = it.camps - camp.copy(rev = 0)) }
+    }
+
+    override fun watch(camp: CloudCamp): Flow<CampParts> =
+        live { data -> data.camps[camp.copy(rev = 0)]?.parts.orEmpty() }
+
+    override suspend fun fetch(camp: CloudCamp): CampParts {
+        connected()
+        role(camp.groupId)
+        return server.camp(camp)?.parts.orEmpty()
+    }
+
+    override suspend fun push(
+        camp: CloudCamp,
+        changes: List<PartChange>,
+    ) {
+        require(camp.groupId) { it.canPlan }
+        val there = server.camp(camp) ?: throw CloudException(CloudProblem.OUTDATED)
+        if (changes.any { it is PartChange.Change && it.id !in there.parts }) throw CloudException(CloudProblem.OUTDATED)
+        server.data.update {
+            it.copy(camps = it.camps + (camp.copy(rev = 0) to FakeServer.Camp(there.rev + 1, there.parts.with(changes))))
+        }
+    }
+}

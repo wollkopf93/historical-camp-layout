@@ -607,4 +607,7 @@
         <item>Saturday</item>
         <item>Sunday</item>
     </string-array>
+    <string name="sync_view_only">In this group you can look at the camp but not change it.</string>
+    <string name="sync_part_removed">Somebody in the group removed what you were changing. It is gone here as well now.</string>
+    <string name="sync_no_longer_shared">A camp is no longer shared with you. Your copy stays here and is yours alone.</string>
 </resources>

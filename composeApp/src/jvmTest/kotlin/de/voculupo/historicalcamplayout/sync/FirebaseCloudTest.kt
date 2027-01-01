@@ -1,0 +1,204 @@
+package de.voculupo.historicalcamplayout.sync
+
+import de.voculupo.historicalcamplayout.sync.firebase.EMULATOR_OPTIONS
+import de.voculupo.historicalcamplayout.sync.firebase.FirebaseCloud
+import de.voculupo.historicalcamplayout.sync.firebase.emulatorToken
+import de.voculupo.historicalcamplayout.sync.firebase.firebaseApp
+import de.voculupo.historicalcamplayout.sync.firebase.prepareFirebase
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.firestore.firestore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.nio.file.Files
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The real libraries and access rules against a local server. Runs only inside
+ * `firebase emulators:exec --project demo-lager "./gradlew …"`, called in the folder firebase.
+ */
+class FirebaseCloudTest {
+    @Before
+    fun onlyWithAnEmulator() = assumeTrue(System.getenv("FIRESTORE_EMULATOR_HOST") != null)
+
+    private companion object {
+        val ready by lazy { prepareFirebase(Files.createTempDirectory("firebase").toFile()) }
+    }
+
+    /** The groups and camps of one test belong to users nobody else has. */
+    private val run = Random.nextInt(1_000_000)
+
+    private inner class User(
+        name: String,
+    ) {
+        private val app = ready.let { firebaseApp(EMULATOR_OPTIONS, "$name$run") }
+        val cloud = FirebaseCloud(app, { emulatorToken("$name$run") }, "127.0.0.1")
+        val db get() = Firebase.firestore(app)
+
+        suspend fun id() = cloud.account.first { it != null }!!.id
+
+        suspend fun group() = cloud.groups().await { it.any { group -> !group.personal } }.first { !it.personal }
+    }
+
+    private suspend fun <T> Flow<T>.await(condition: (T) -> Boolean) = withTimeout(10.seconds) { first(condition) }
+
+    private suspend fun user(name: String) = User(name).also { assertTrue(it.cloud.signIn()) }
+
+    private suspend fun denied(block: suspend () -> Unit) = assertEquals(CloudProblem.DENIED, assertFailsWith<CloudException> { block() }.problem)
+
+    private val parts: CampParts = mapOf(CAMP_PART to mapOf("name" to "\"Markt\""), "tent:t1" to mapOf("color" to "\"RED\"", "label" to "\"\""))
+
+    /** Anna leads, Ben plans and Carl looks at [camp]. */
+    private fun group(block: suspend (anna: User, ben: User, carl: User, camp: CloudCamp) -> Unit) =
+        runBlocking {
+            val (anna, ben, carl) = listOf("anna", "ben", "carl").map { user(it) }
+            anna.cloud.createGroup("Sippe")
+            val id = anna.group().id
+            val code = anna.cloud.invite(id)
+            ben.cloud.join(code)
+            carl.cloud.join(code.lowercase())
+            anna.cloud.setRole(anna.group(), ben.id(), GroupRole.PLANNER)
+            val camp = CloudCamp(id, "camp$run")
+            anna.cloud.addCamp(camp, parts)
+            block(anna, ben, carl, camp)
+        }
+
+    @Test
+    fun changesReachTheOthers() =
+        group { anna, ben, carl, camp ->
+            assertEquals(listOf(GroupRole.LEAD, GroupRole.PLANNER, GroupRole.VIEWER), carl.group().members.map { it.role })
+            assertEquals(parts, carl.cloud.fetch(camp))
+            val rev = ben.cloud.camps(camp.groupId).await { it.isNotEmpty() }.single().rev
+            val changes =
+                listOf(
+                    PartChange.Change("tent:t1", mapOf("color" to "\"BLUE\"")),
+                    PartChange.Add("zone:a/b%", mapOf("label" to "\"Feuer\"")),
+                )
+            ben.cloud.push(camp, changes)
+            carl.cloud.watch(camp).await { it == parts.with(changes) }
+            assertEquals(rev + 1, anna.cloud.camps(camp.groupId).await { it.single().rev != rev }.single().rev)
+            ben.cloud.push(camp, listOf(PartChange.Remove("tent:t1")))
+            anna.cloud.watch(camp).await { "tent:t1" !in it }
+            val late = listOf(PartChange.Change("tent:t1", mapOf("color" to "\"RED\"")), PartChange.Change(CAMP_PART, mapOf("name" to "\"X\"")))
+            assertEquals(CloudProblem.OUTDATED, assertFailsWith<CloudException> { anna.cloud.push(camp, late) }.problem)
+            assertEquals("\"Markt\"", carl.cloud.fetch(camp).getValue(CAMP_PART)["name"])
+        }
+
+    @Test
+    fun rolesLimitWhatSomebodyCanDo() =
+        group { anna, ben, carl, camp ->
+            val change = listOf(PartChange.Change("tent:t1", mapOf("color" to "\"BLUE\"")))
+            denied { carl.cloud.push(camp, change) }
+            denied { carl.cloud.addCamp(camp.copy(id = "other"), parts) }
+            denied { ben.cloud.removeCamp(camp) }
+            denied { ben.cloud.invite(camp.groupId) }
+            denied { ben.cloud.setRole(ben.group(), ben.id(), GroupRole.LEAD) }
+            denied { carl.cloud.removeMember(carl.group(), ben.id()) }
+            denied { ben.cloud.deleteGroup(camp.groupId) }
+            assertEquals(CloudProblem.LAST_LEAD, assertFailsWith<CloudException> { anna.cloud.removeMember(anna.group(), anna.id()) }.problem)
+
+            val stranger = user("dora")
+            denied { stranger.cloud.fetch(camp) }
+            denied { stranger.cloud.push(camp, change) }
+            denied { stranger.cloud.camps(camp.groupId).await { true } }
+            assertEquals(emptyList(), stranger.cloud.groups().await { true })
+            assertEquals(parts, ben.cloud.fetch(camp))
+        }
+
+    /** What the app never sends, but somebody else could. */
+    @Test
+    fun theRulesDontTrustTheApp() =
+        group { anna, ben, _, camp ->
+            val stranger = user("eve")
+            val eve = stranger.id()
+            val doc = stranger.db.collection("groups").document(camp.groupId)
+            assertFailsWith<Exception> { doc.get() }
+            assertFailsWith<Exception> { doc.updateFields { "memberIds" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve) } }
+            assertFailsWith<Exception> { stranger.db.collection("invites").get() }
+            val own = mapOf("memberIds" to listOf(eve), "leads" to listOf(eve), "planners" to emptyList())
+            val whole = { ids: Map<String, List<String>> -> GroupContent("X", ids.getValue("memberIds"), ids.getValue("leads"), ids.getValue("planners"), mapOf(eve to "Eve")) }
+            // The id of Ben's own devices.
+            assertFailsWith<Exception> { stranger.db.collection("groups").document(ben.id()).set(GroupContent.serializer(), whole(own)) }
+            stranger.db.collection("groups").document.set(GroupContent.serializer(), whole(own))
+            val code = anna.cloud.invite(camp.groupId).filter { it != '-' }
+            // An invitation makes a viewer, not a lead.
+            assertFailsWith<Exception> {
+                doc.updateFields {
+                    "memberIds" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve)
+                    "leads" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve)
+                    dev.gitlive.firebase.firestore.FieldPath("names", eve) to "Eve"
+                    "joinedWith" to code
+                }
+            }
+            stranger.cloud.join(code)
+            assertEquals(GroupRole.VIEWER, stranger.group().let { anna.group() }.roleOf(eve))
+        }
+
+    @kotlinx.serialization.Serializable
+    private data class GroupContent(
+        val name: String,
+        val memberIds: List<String>,
+        val leads: List<String>,
+        val planners: List<String>,
+        val names: Map<String, String>,
+    )
+
+    @Test
+    fun aNewInvitationEndsTheOldOne() =
+        group { anna, _, _, camp ->
+            val old = anna.cloud.invite(camp.groupId)
+            val new = anna.cloud.invite(camp.groupId)
+            val dora = user("dora")
+            listOf(old, "ABCD", "ABCDEFGHJKMN").forEach {
+                assertEquals(CloudProblem.BAD_INVITE, assertFailsWith<CloudException> { dora.cloud.join(it) }.problem)
+            }
+            dora.cloud.join(new)
+            assertEquals(4, anna.cloud.groups().await { it.single().members.size == 4 }.single().members.size)
+        }
+
+    @Test
+    fun whoeverLeavesSeesNothingMore() =
+        group { anna, ben, carl, camp ->
+            ben.cloud.removeMember(ben.group(), ben.id())
+            denied { ben.cloud.fetch(camp) }
+            anna.cloud.removeMember(anna.group(), carl.id())
+            carl.cloud.groups().await { it.isEmpty() }
+            denied { carl.cloud.watch(camp).await { true } }
+            anna.cloud.removeCamp(camp)
+            anna.cloud.camps(camp.groupId).await { it.isEmpty() }
+            assertEquals(emptyMap(), anna.cloud.fetch(camp))
+            anna.cloud.addCamp(camp, parts)
+            anna.cloud.deleteGroup(camp.groupId)
+            anna.cloud.groups().await { it.isEmpty() }
+        }
+
+    @Test
+    fun ownDevicesAreAGroupForOneself() =
+        runBlocking<Unit> {
+            val anna = user("anna")
+            anna.cloud.createOwnGroup()
+            anna.cloud.createOwnGroup()
+            val own = anna.cloud.groups().await { it.isNotEmpty() }.single()
+            assertTrue(own.personal)
+            // More parts than one batch takes.
+            val many = parts + (1..900).associate { "tent:m$it" to mapOf("color" to "1") }
+            val camp = CloudCamp(own.id, "big")
+            anna.cloud.addCamp(camp, many)
+            assertEquals(many, anna.cloud.fetch(camp))
+            anna.cloud.deleteGroup(own.id)
+            anna.cloud.deleteAccount()
+            assertEquals(null, anna.cloud.account.await { it == null })
+        }
+
+    @Test
+    fun signingInCanBeCalledOff() = runBlocking { assertFalse(FirebaseCloud(firebaseApp(EMULATOR_OPTIONS.also { ready }, "off$run"), { null }, "127.0.0.1").signIn()) }
+}
