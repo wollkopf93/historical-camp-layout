@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,9 +16,14 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.CampCloud
 import de.voculupo.historicalcamplayout.sync.CloudAccount
 import de.voculupo.historicalcamplayout.sync.FakeCloud
 import de.voculupo.historicalcamplayout.sync.FakeServer
+import de.voculupo.historicalcamplayout.sync.GroupRole
+import de.voculupo.historicalcamplayout.sync.OpenedInvitation
+import de.voculupo.historicalcamplayout.sync.inviteLink
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,6 +42,7 @@ class SyncUiTest {
     private fun app(
         width: Int,
         offered: Boolean = true,
+        cloud: CampCloud = this.cloud,
         block: suspend ComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(width = width, height = 900) {
         val planner = PlannerViewModel(storage)
@@ -62,22 +69,24 @@ class SyncUiTest {
             onNodeWithText("Gruppe anlegen").performScrollTo().performClick()
             onNode(hasSetTextAction()).performTextInput("Sippe")
             onAllNodesWithText("Gruppe anlegen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+            waitForText("Leute: 1, Lager: 0")
+            onNodeWithText("Sippe").performScrollTo().performClick()
             waitForText("Anna (du)")
-            onNodeWithText("Einladen").performScrollTo().performClick()
-            waitForText("code")
-            onNodeWithContentDescription("Schließen").performClick()
+            onNodeWithText("Jemanden einladen").performScrollTo().performClick()
+            waitForText("join.html#")
+            onNodeWithText("Link kopieren").assertExists()
+            repeat(3) { onAllNodesWithContentDescription("Schließen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick() }
 
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
             onNodeWithText("In Gruppe teilen").performClick()
-            onNodeWithText("Sippe").performClick()
+            onNodeWithText("Teilen").performClick()
             waitUntil(timeoutMillis = 10_000) {
                 server.data.value.camps
                     .isNotEmpty()
             }
             waitForText("Sippe")
-            // A camp of the group is taken out of it before it can be deleted.
             onNodeWithContentDescription("Mehr zu Burgfest").performClick()
-            onNode(hasText("Löschen")).assertDoesNotExist()
+            onNode(hasText("Löschen")).assertExists()
             onNodeWithText("Nicht mehr teilen").performClick()
             waitUntil(timeoutMillis = 10_000) {
                 server.data.value.camps
@@ -101,8 +110,57 @@ class SyncUiTest {
             onNodeWithText("Gruppe beitreten").performScrollTo().performClick()
             onNode(hasSetTextAction()).performTextInput("falsch")
             onAllNodesWithText("Gruppe beitreten").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
-            waitForText("Der Code stimmt nicht")
+            waitForText("Der Link stimmt nicht")
         }
+
+    @Test
+    fun anOpenedLinkAsksBeforeJoining() =
+        app(width = 400) {
+            val ben = FakeCloud(server, CloudAccount("ben", "Ben"))
+            ben.createGroup("Sippe")
+            val group =
+                server.data.value.groups
+                    .single()
+            OpenedInvitation.open(inviteLink(ben.invite(group.id), isTest = true))
+            waitForText("Du bist in eine Gruppe eingeladen")
+            assertEquals(
+                1,
+                server.data.value.groups
+                    .single()
+                    .members.size,
+            )
+            onNodeWithText("Anmelden und beitreten").performClick()
+            waitForText("Leute: 2, Lager: 0")
+            onNodeWithText("Sippe").performScrollTo().performClick()
+            waitForText("Anna (du)")
+            assertEquals(
+                listOf(GroupRole.LEAD, GroupRole.VIEWER),
+                server.data.value.groups
+                    .single()
+                    .members
+                    .map { it.role },
+            )
+        }
+
+    /** The account arrives a moment after the start; until then the button could say the wrong thing. */
+    @Test
+    fun anOpenedLinkWaitsForTheAccount() {
+        val accounts = MutableSharedFlow<CloudAccount?>(replay = 1)
+        val slow =
+            object : CampCloud by cloud {
+                override val account = accounts
+            }
+        app(width = 400, cloud = slow) {
+            OpenedInvitation.open("https://example.org/join.html#ABC")
+            waitForIdle()
+            onNodeWithText("Du bist in eine Gruppe eingeladen").assertDoesNotExist()
+            accounts.emit(CloudAccount("anna", "Anna"))
+            waitForText("Du bist in eine Gruppe eingeladen")
+            onNodeWithText("Beitreten").assertExists()
+            onNodeWithText("Anmelden und beitreten").assertDoesNotExist()
+            OpenedInvitation.done()
+        }
+    }
 
     @Test
     fun whereSyncIsNotOfferedNothingShows() =

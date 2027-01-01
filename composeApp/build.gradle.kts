@@ -193,6 +193,17 @@ compose.desktop {
             macOS {
                 bundleID = "de.voculupo.historicalcamplayout"
                 iconFile.set(project.file("branding/macos/lagerplaner.icns"))
+                // For the button on the page of an invitation link, docs/join.html.
+                infoPlist {
+                    extraKeysRawXml =
+                        """
+                        <key>CFBundleURLTypes</key>
+                        <array><dict>
+                          <key>CFBundleURLName</key><string>de.voculupo.historicalcamplayout.join</string>
+                          <key>CFBundleURLSchemes</key><array><string>lagerplaner</string></array>
+                        </dict></array>
+                        """.trimIndent()
+                }
             }
 
             linux {

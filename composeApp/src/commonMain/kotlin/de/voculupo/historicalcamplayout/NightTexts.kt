@@ -4,11 +4,18 @@ import androidx.compose.runtime.Composable
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.calendar_people
+import lagerplaner.composeapp.generated.resources.calendar_people_one
 import lagerplaner.composeapp.generated.resources.date_short
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.night_between
 import lagerplaner.composeapp.generated.resources.night_title
+import lagerplaner.composeapp.generated.resources.people_adults
+import lagerplaner.composeapp.generated.resources.people_adults_one
+import lagerplaner.composeapp.generated.resources.people_children
+import lagerplaner.composeapp.generated.resources.people_children_one
 import lagerplaner.composeapp.generated.resources.people_coming
+import lagerplaner.composeapp.generated.resources.people_heads_kids
 import lagerplaner.composeapp.generated.resources.people_homeless
 import lagerplaner.composeapp.generated.resources.people_homeless_one
 import lagerplaner.composeapp.generated.resources.people_not_coming
@@ -89,6 +96,22 @@ internal fun nightsText(
         nights.size > MAX_LISTED_NIGHTS -> stringResource(Res.string.person_nights_count, nights.size, count)
         else -> nights.map { nightShort(camp, it) }.joinToString(", ")
     }
+}
+
+/** "4 Erwachsene, 2 Kinder", or only "6 Leute" while nobody is a child. */
+@Composable
+internal fun headsText(
+    people: Int,
+    children: Int,
+): String {
+    val adults = people - children
+    if (children == 0) {
+        return if (people == 1) stringResource(Res.string.calendar_people_one) else stringResource(Res.string.calendar_people, people)
+    }
+    val kids = if (children == 1) stringResource(Res.string.people_children_one) else stringResource(Res.string.people_children, children)
+    if (adults == 0) return kids
+    val grown = if (adults == 1) stringResource(Res.string.people_adults_one) else stringResource(Res.string.people_adults, adults)
+    return stringResource(Res.string.people_heads_kids, grown, kids)
 }
 
 /** "Svea hat noch kein Zelt". */

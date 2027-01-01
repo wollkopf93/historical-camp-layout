@@ -60,6 +60,7 @@ internal class FirebaseCloud(
     private val login: GoogleLogin,
     /** Host of a local emulator instead of the real server. */
     emulator: String? = null,
+    override val isTest: Boolean = false,
 ) : CampCloud {
     private val auth = Firebase.auth(app)
     private val db = Firebase.firestore(app)
@@ -155,7 +156,12 @@ internal class FirebaseCloud(
             }
     }
 
-    override suspend fun createGroup(name: String) = request { create(db.collection("groups").document, name) }
+    override suspend fun createGroup(name: String): String =
+        request {
+            val group = db.collection("groups").document
+            create(group, name)
+            group.id
+        }
 
     override suspend fun createOwnGroup() =
         request {
@@ -226,7 +232,7 @@ internal class FirebaseCloud(
     ) {
         keepLead(group, memberId)
         request {
-            if (memberId != me.id) invites(group.id).forEach { it.delete() }
+            if (memberId != me.id) invites(group.id).forEach { it.reference.delete() }
             group(group.id).updateFields {
                 listOf("memberIds", "leads", "planners").forEach { it to FieldValue.arrayRemove(memberId) }
                 FieldPath("names", memberId) to FieldValue.delete
@@ -244,7 +250,7 @@ internal class FirebaseCloud(
 
     override suspend fun deleteGroup(groupId: String) =
         request {
-            invites(groupId).forEach { it.delete() }
+            invites(groupId).forEach { it.reference.delete() }
             group(groupId)
                 .collection("camps")
                 .get(Source.SERVER)
@@ -260,16 +266,23 @@ internal class FirebaseCloud(
             .where { "group" equalTo groupId }
             .get(Source.SERVER)
             .documents
-            .map { it.reference }
 
     override suspend fun invite(groupId: String): String =
         request {
-            invites(groupId).forEach { it.delete() }
-            val code = newCode()
-            val expires = Clock.System.now() + 7.days
-            db.collection("invites").document(code).set(InviteDoc.serializer(), InviteDoc(groupId, Timestamp(expires.epochSeconds, 0)))
+            val there = invites(groupId)
+            // A link the user sent before must not stop working because they send it to somebody else.
+            val usable = Clock.System.now() + 1.days
+            val open = there.firstOrNull { it.data(InviteDoc.serializer()).expires.seconds > usable.epochSeconds }
+            val code = open?.id ?: newCode()
+            if (open == null) {
+                there.forEach { it.reference.delete() }
+                val expires = Clock.System.now() + 7.days
+                db.collection("invites").document(code).set(InviteDoc.serializer(), InviteDoc(groupId, Timestamp(expires.epochSeconds, 0)))
+            }
             code.chunked(CODE_LENGTH / 2).joinToString("-")
         }
+
+    override suspend fun endInvitations(groupId: String) = request { invites(groupId).forEach { it.reference.delete() } }
 
     /** From a random UUID, which nobody can guess; its bytes 6 to 9 are not all random. */
     @OptIn(ExperimentalUuidApi::class)
@@ -278,6 +291,15 @@ internal class FirebaseCloud(
             .filterIndexed { i, _ -> i % 16 !in 6..9 }
             .take(CODE_LENGTH)
             .joinToString("") { CODE_LETTERS[it.toUByte().toInt() % CODE_LETTERS.length].toString() }
+
+    /** Only members may read a group. */
+    private suspend fun isMember(groupId: String): Boolean =
+        try {
+            request { group(groupId).get(Source.SERVER).exists }
+        } catch (e: CloudException) {
+            if (e.problem != CloudProblem.DENIED) throw e
+            false
+        }
 
     override suspend fun join(code: String) {
         val clean = code.uppercase().filter { it in CODE_LETTERS }
@@ -292,6 +314,7 @@ internal class FirebaseCloud(
                     ?.data(InviteDoc.serializer())
             }
         if (invite == null || invite.expires.seconds <= Clock.System.now().epochSeconds) throw CloudException(CloudProblem.BAD_INVITE)
+        if (isMember(invite.group)) return
         val me = me
         request {
             group(invite.group).updateFields {

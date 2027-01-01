@@ -63,7 +63,7 @@ internal class CampImport(
     private fun takeCamp(camp: PlannerProject): PlannerProject {
         val here = camps.firstOrNull { it.id == camp.id }
         // The names were left out of the file; that must not empty the list here.
-        if (camp.withoutNames) return takeCamp(camp.copy(campers = here?.campers.orEmpty(), withoutNames = false))
+        if (camp.withoutNames) return takeCamp(withNamesOf(here, camp))
         // Files of the first versions have no id: then only the content can tell.
         if (here == null && camp.id.isNotBlank()) return add(camp)
         if (here != null && PlannerDomainOps.sameIgnoringZoom(sanitized(here), camp)) return here
@@ -72,6 +72,28 @@ internal class CampImport(
         if (here == null) return add(camp.copy(id = newId()))
         campConflicts += here.name
         return add(if (replace) camp else camp.copy(id = newId(), name = "${camp.name} $copySuffix"))
+    }
+
+    /** The people and the owners of the tents as they are [here]. */
+    private fun withNamesOf(
+        here: PlannerProject?,
+        camp: PlannerProject,
+    ): PlannerProject {
+        val owned =
+            here
+                ?.assets
+                .orEmpty()
+                .filter { it.own != null }
+                .associateBy { it.id }
+        return camp.copy(
+            campers = here?.campers.orEmpty(),
+            withoutNames = false,
+            assets =
+                camp.assets.map { asset ->
+                    val mine = owned[asset.id]?.takeIf { it.presetId == asset.presetId } ?: return@map asset
+                    asset.copy(own = mine.own, label = asset.label.ifBlank { mine.label })
+                },
+        )
     }
 
     private fun isCopy(

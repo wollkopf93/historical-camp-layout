@@ -12,12 +12,20 @@ implementation of that interface.
 
 ## Names of people
 
-`SealedNames.kt` encrypts the names of the people at a camp (AES-GCM) before they reach any `CampCloud`, so nobody who looks at
-the camps in the Firebase console reads them by accident. Each group, and everybody's own devices, has its own key, in
-`groups/{group}/keys/names`. Devices get it by themselves, and the access rules give it only to members. Whoever runs the
-project can still decrypt the names with that key. So they are not hidden from the admin, and no text may say so.
+`SealedNames.kt` encrypts the names of the people at a camp, of the tents and of their owners (AES-GCM) before they
+reach any `CampCloud`, so nobody who looks at the camps in the Firebase console reads them by accident. Each group, and
+everybody's own devices, has its own key, in `groups/{group}/keys/names`. Devices get it by themselves, and the access
+rules give it only to members. Whoever runs the project can still decrypt the names with that key. So they are not
+hidden from the admin, and no text may say so.
 
-Not encrypted are tent names, notes, the rest of the plan, and the account names of the members.
+Not encrypted are notes, the rest of the plan, and the account names of the members.
+
+## Invitation links
+
+An invitation is a link to `docs/join.html` with the code behind the `#`. Android opens the app right away once
+`https://wollkopf93.github.io/.well-known/assetlinks.json` names the app and its signing key. That address belongs to a repository
+of its own, `wollkopf93.github.io`. Without it the page opens, and its button opens the app. The installed app for macOS
+knows the button as well. On Windows and Linux, and in debug builds on a computer, the link is pasted under "Join group".
 
 ## Few accesses
 

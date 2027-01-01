@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 data class SyncRequest(
     val running: Boolean = false,
     val problem: CloudProblem? = null,
-    /** The newest invitation, by its group. */
+    /** The link of the newest invitation, by its group. */
     val invitation: Pair<String, String>? = null,
 )
 
@@ -59,15 +59,44 @@ class SyncViewModel internal constructor(
 
     fun syncOwnCamps(on: Boolean) = sync.syncOwnCamps(on)
 
+    /** See [SyncState.deletedElsewhere]. */
+    fun endDeleted(
+        campId: String,
+        keep: Boolean,
+    ) = sync.endDeleted(campId, keep)
+
     fun createGroup(name: String) = ask { cloud.createGroup(name.trim()) }
 
-    fun join(code: String) = ask { cloud.join(code) }
+    fun join(link: String) = ask { cloud.join(inviteCode(link)) }
+
+    /** What came with a link the user opened. Nobody joins before they agreed. */
+    val opened: StateFlow<String?> = OpenedInvitation.code
+
+    fun dismissOpened() = OpenedInvitation.done()
+
+    fun joinOpened() {
+        val code = opened.value ?: return
+        ask {
+            if (state.value.account != null || cloud.signIn()) {
+                OpenedInvitation.done()
+                cloud.join(code)
+            }
+        }
+    }
 
     fun invite(groupId: String) =
         ask {
             val code = cloud.invite(groupId)
-            _request.update { it.copy(invitation = groupId to code) }
+            _request.update { it.copy(invitation = groupId to inviteLink(code, cloud.isTest)) }
         }
+
+    fun endInvitations(groupId: String) =
+        ask {
+            cloud.endInvitations(groupId)
+            dismissInvitation()
+        }
+
+    fun dismissInvitation() = _request.update { it.copy(invitation = null) }
 
     fun setRole(
         group: CloudGroup,
@@ -88,6 +117,13 @@ class SyncViewModel internal constructor(
         campId: String,
         groupId: String,
     ) = ask { sync.share(campId, groupId) }
+
+    fun shareWithNew(
+        campId: String,
+        name: String,
+    ) = ask { sync.shareWithNew(campId, name.trim()) }
+
+    fun deleteShared(campId: String) = ask { sync.deleteShared(campId) }
 
     fun unshare(campId: String) = ask { sync.unshare(campId) }
 

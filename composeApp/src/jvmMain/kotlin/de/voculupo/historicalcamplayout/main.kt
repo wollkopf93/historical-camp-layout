@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.di.startAppKoin
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.OpenedInvitation
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import de.voculupo.historicalcamplayout.sync.firebase.desktopCloud
 import de.voculupo.historicalcamplayout.update.InstalledApp
@@ -34,12 +35,24 @@ import java.awt.Desktop
 import java.net.URI
 import javax.swing.JOptionPane
 
+/** Only macOS hands links to a running app, and only to an installed one. Elsewhere the user pastes them. */
+private fun receiveLinks() {
+    if (!Desktop.isDesktopSupported()) return
+    val desktop = Desktop.getDesktop()
+    if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) return
+    desktop.setOpenURIHandler {
+        OpenedInvitation.open(it.uri.toString())
+        if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) desktop.requestForeground(true)
+    }
+}
+
 fun main() {
     if (!AppLock.claim(campFolder)) {
         val message = runBlocking { getString(Res.string.already_running) }
         JOptionPane.showMessageDialog(null, message, "Lagerplaner", JOptionPane.INFORMATION_MESSAGE)
         return
     }
+    receiveLinks()
     startAppKoin()
     val koin = KoinPlatform.getKoin()
     application {

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Lagerplaner</title>
+  <link rel="stylesheet" href="style.css">
+  <style>html[lang=de] [lang=en], html[lang=en] [lang=de] { display: none; }</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><span class="brand">⛺ Lagerplaner</span></header>
+
+  <!-- The apps open links to this page themselves where they can. It only shows when they can't. -->
+  <section class="hero" lang="de">
+    <h1>Du bist in eine Gruppe eingeladen</h1>
+    <p>Öffne die Einladung im Lagerplaner. Dort entscheidest du, ob du beitrittst.</p>
+    <a class="btn open" href="#">Im Lagerplaner öffnen</a>
+    <a class="btn secondary" href="de/">Lagerplaner holen</a>
+    <p>Passiert nichts? Kopiere die Adresse dieser Seite und füge sie im Lagerplaner unter „Geräte und Gruppen“,
+      „Gruppe beitreten“ ein.</p>
+  </section>
+  <section class="hero" lang="en">
+    <h1>You are invited to a group</h1>
+    <p>Open the invitation in Lagerplaner. There you decide whether to join.</p>
+    <a class="btn open" href="#">Open in Lagerplaner</a>
+    <a class="btn secondary" href="./">Get Lagerplaner</a>
+    <p>Nothing happens? Copy the address of this page and paste it in Lagerplaner under "Devices and groups",
+      "Join group".</p>
+  </section>
+</div>
+<script>
+  if (!navigator.language.startsWith('de')) document.documentElement.lang = 'en'
+  // "test-" stands in front of invitations from debug builds, see Invitations.kt.
+  const code = location.hash.slice(1)
+  const valid = /^(test-)?[A-Z0-9-]+$/.test(code)
+  for (const a of document.querySelectorAll('.open')) {
+    if (valid) a.href = (code.startsWith('test-') ? 'lagerplaner-test' : 'lagerplaner') + '://join#' + code
+    else a.remove()
+  }
+</script>
+</body>
+</html>

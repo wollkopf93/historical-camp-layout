@@ -285,6 +285,7 @@ internal fun ExpandedLayout(
                             onPresetDrag = presetDrag::move,
                             onPresetDragEnd = presetDrag::end,
                             onPresetDragCancel = presetDrag::cancel,
+                            onOwnTent = actions.onOwnTent,
                         )
                     }
                 }
@@ -308,8 +309,8 @@ internal fun ExpandedLayout(
                             personId,
                             onPerson = { personId = it },
                             onEditCrew = actions.onEditCrew,
+                            onOpenTent = { viewModel.setSelection(setOf(it)) },
                             modifier = Modifier.weight(1f),
-                            table = true,
                         )
                     }
                 }

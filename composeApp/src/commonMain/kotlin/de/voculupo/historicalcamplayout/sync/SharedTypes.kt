@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.sync
 
+import de.voculupo.historicalcamplayout.OwnTent
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 
@@ -19,11 +20,12 @@ internal fun takeTypes(
     incoming: List<TentPreset>,
     shared: Set<String>,
     otherCamps: List<PlannerProject>,
+    ownTents: List<OwnTent>,
     newId: () -> String,
 ): TakenTypes {
     val types = presets.associateBy { it.id }.toMutableMap()
     val moved = mutableMapOf<String, String>()
-    val used by lazy { otherCamps.flatMap { it.typesInUse() }.toSet() }
+    val used by lazy { (otherCamps.flatMap { it.typesInUse() } + ownTents.map { it.presetId }).toSet() }
     incoming.forEach { type ->
         val own = types[type.id]
         if (own != null && own.copy(userModified = true) != type && type.id !in shared && (own.userModified || own.id in used)) {
@@ -43,7 +45,9 @@ private fun PlannerProject.typesInUse() =
 internal fun PlannerProject.withTypeIds(moved: Map<String, String>): PlannerProject {
     fun id(old: String) = moved[old] ?: old
     return copy(
-        assets = assets.map { it.copy(presetId = id(it.presetId)) },
+        assets = assets.map { it.copy(presetId = id(it.presetId), own = it.own?.withTypeIds(moved)) },
         autoSetup = autoSetup?.copy(tentPresetIds = autoSetup.tentPresetIds.map(::id), sailPresetIds = autoSetup.sailPresetIds.map(::id)),
     )
 }
+
+internal fun OwnTent.withTypeIds(moved: Map<String, String>): OwnTent = copy(presetId = moved[presetId] ?: presetId)

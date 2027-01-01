@@ -63,18 +63,40 @@ fun rememberPresetNames(presets: List<TentPreset>): Map<String, String> {
     return remember(presets, names) { presets.map { it.id }.zip(names).toMap() }
 }
 
-/** "Julians Zelt" for each tent that has people and no name of its own, by the tent's id. */
+/** "Julians Zelt" or "Julian & Mara" for each tent without a name of its own, after its owners or else its people, by the tent's id. */
 @Composable
 fun rememberTentNames(
     camp: PlannerProject,
     presets: List<TentPreset>,
 ): Map<String, String> {
     val namesakes = remember(camp.campers, camp.assets, camp.startDate, camp.endDate, presets) { CampPeople.namesakes(camp, presets) }
-    return namesakes.mapValues { (_, name) ->
-        // "Max’ Zelt": German has no second s after one that is heard already.
-        stringResource(if (name.last().lowercaseChar() in "sßxz") Res.string.tent_of_s else Res.string.tent_of, name)
-    }
+    val owners = remember(camp.assets, presets) { CampPeople.ownerNames(camp, presets) }
+    val single = namesakes + owners.filterValues { it.size == 1 }.mapValues { (_, names) -> names.single() }
+    val shared = owners.filterValues { it.size > 1 }.mapValues { (_, names) -> listedNames(names) }
+    return shared + single.mapValues { (_, name) -> tentOf(name) }
 }
+
+/** "Julian & Mara". */
+internal fun listedNames(names: List<String>): String =
+    if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " & " + names.last()
+
+/** What one of the group's tents is called where it is not on a plan. */
+@Composable
+internal fun ownTentName(
+    tent: OwnTent,
+    presetNames: Map<String, String>,
+): String =
+    when {
+        tent.name.isNotBlank() -> tent.name
+        tent.ownerNames.size == 1 -> tentOf(tent.ownerNames.single())
+        tent.owners.isNotEmpty() -> listedNames(tent.ownerNames)
+        else -> presetNames[tent.presetId].orEmpty()
+    }
+
+@Composable
+private fun tentOf(name: String): String =
+    // "Max’ Zelt": German has no second s after one that is heard already.
+    stringResource(if (name.last().lowercaseChar() in "sßxz") Res.string.tent_of_s else Res.string.tent_of, name)
 
 /** What every tent and sail of [camp] is called, by id: its own name, else that of its people, else its type. */
 @Composable
@@ -88,6 +110,19 @@ fun rememberAssetNames(
         val typed = { presetNames[asset.presetId]?.let { assetDisplayLabel(asset, it) } ?: asset.label }
         asset.id to (tentNames[asset.id] ?: typed())
     }
+}
+
+/** The type, "Sachsenzelt 2×4 mit Vordach", by id for everything in [camp] that is called something else. */
+@Composable
+fun rememberHiddenTypes(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): Map<String, String> {
+    val presetNames = rememberPresetNames(presets)
+    val names = rememberAssetNames(camp, presets)
+    return camp.assets
+        .mapNotNull { asset -> presetNames[asset.presetId]?.takeIf { it != names[asset.id] }?.let { asset.id to it } }
+        .toMap()
 }
 
 /** True when [asset] still carries its preset's built-in name, which placing a tent stores as its label. */

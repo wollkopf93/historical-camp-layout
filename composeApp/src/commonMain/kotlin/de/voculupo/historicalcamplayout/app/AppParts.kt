@@ -68,6 +68,7 @@ import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.presetDisplayName
 import de.voculupo.historicalcamplayout.rememberAssetNames
+import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
@@ -586,6 +587,9 @@ internal fun SelectionCard(
                             }
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (selected.size == 1 && preset != null) {
+                            rememberHiddenTypes(state.project, state.presets)[first.id]?.let {
+                                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             Text(
                                 "${"%.1f".format(
                                     preset.widthMeters,

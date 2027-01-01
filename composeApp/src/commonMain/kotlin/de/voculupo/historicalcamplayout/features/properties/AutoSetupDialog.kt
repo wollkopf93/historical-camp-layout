@@ -166,6 +166,8 @@ internal fun AutoSetupDialog(
     onDismiss: () -> Unit,
     rearrange: Boolean = false,
     camps: List<PlannerProject> = emptyList(),
+    /** What a first setup begins with: the tents of the people who come. */
+    startTents: List<String> = emptyList(),
 ) {
     val often = remember(camps) { mostUsed(camps) }
     val presetsById = remember(presets) { presets.associateBy { it.id } }
@@ -202,6 +204,7 @@ internal fun AutoSetupDialog(
                     userZones,
                     rearrange,
                     compareShapes = desktop || page == SetupPage.PLACE || page == SetupPage.RESULT || page == SetupPage.DETAILS,
+                    startTents = startTents,
                 )
             val scope =
                 SetupScope(

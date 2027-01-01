@@ -248,6 +248,13 @@ internal fun SheetDialog(
     title: StringResource,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
+) = SheetDialog(stringResource(title), onDismiss, content)
+
+@Composable
+internal fun SheetDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -266,7 +273,7 @@ internal fun SheetDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close))
                         }
-                        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+                        Text(title, style = MaterialTheme.typography.titleLarge)
                     }
                     Column(
                         modifier =

@@ -47,7 +47,9 @@ class CampSyncTest {
             CampSession(storage).apply {
                 val camps = storage.loadProjects()
                 val types = defaultPresets() + storage.types
-                state.update { it.copy(camps = camps, presets = types, project = camps.firstOrNull() ?: PlannerProject(id = "blank$user")) }
+                val tents = storage.loadSettings()?.tents.orEmpty()
+                val first = camps.firstOrNull() ?: PlannerProject(id = "blank$user")
+                state.update { it.copy(camps = camps, presets = types, ownTents = tents, project = first) }
                 resetHistory(state.value.project)
             }
         val sync = CampSync(session, storage, cloud) { scope.testScheduler.currentTime }
@@ -270,7 +272,8 @@ class CampSyncTest {
             anna.sync.unshare("c")
             settle()
             assertEquals(listOf(2, 2), listOf(anna, ben).map { it.open.assets.size })
-            assertEquals(listOf(null, Notice.NO_LONGER_SHARED), listOf(anna, ben).map { it.notice })
+            assertEquals(mapOf(ben.open.id to "Markt"), ben.sync.state.value.deletedElsewhere)
+            ben.sync.endDeleted(ben.open.id, keep = true)
             assertEquals(1, anna.session.state.value.camps.size)
             // It can be shared again, and is then a new camp for Ben.
             anna.sync.share("c", anna.group.id)
@@ -308,6 +311,7 @@ class CampSyncTest {
                     InMemoryStorage().also {
                         it.types = listOf(own.copy(name = "Carls"))
                         it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
+                        it.saveSettings(AppSettings(tents = listOf(OwnTent("o", own.id))))
                     },
                 ).start()
             carl.cloud.join(anna.cloud.invite(anna.group.id))
@@ -319,6 +323,12 @@ class CampSyncTest {
             assertEquals(
                 kept.id,
                 carl.open.assets
+                    .single()
+                    .presetId,
+            )
+            assertEquals(
+                kept.id,
+                carl.session.state.value.ownTents
                     .single()
                     .presetId,
             )
@@ -376,8 +386,51 @@ class CampSyncTest {
             )
             phone.session.camps.delete(there.id)
             settle()
-            assertEquals(listOf("Vom Handy"), pc.camps.map { it.name })
-            assertNull(pc.notice)
+            // Nothing goes away before the user has decided, not even by a restart.
+            assertEquals(2, pc.camps.size)
+            pc.stop()
+            val again = device("anna", pc.storage).start()
+            settle()
+            val gone =
+                again.sync.state.value.deletedElsewhere.keys
+                    .single()
+            again.sync.endDeleted(gone, keep = false)
+            settle()
+            assertEquals(listOf("Vom Handy"), again.camps.map { it.name })
+            assertNull(again.notice)
+            assertEquals(1, server.data.value.camps.size)
+        }
+
+    @Test
+    fun aKeptCopyStaysOnItsDevice() =
+        ownDevices { pc, phone ->
+            phone.session.camps.delete(phone.camps.first { it.name == camp.name }.id)
+            settle()
+            pc.sync.endDeleted(
+                pc.sync.state.value.deletedElsewhere.keys
+                    .single(),
+                keep = true,
+            )
+            settleLong()
+            assertTrue(pc.camps.any { it.name == camp.name })
+            assertFalse(phone.camps.any { it.name == camp.name })
+            assertEquals(emptyMap(), pc.sync.state.value.deletedElsewhere)
+        }
+
+    @Test
+    fun aNameThatCannotBeReadKeepsWhatWasKnown() =
+        test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, _ ->
+            server.data.update { data ->
+                data.copy(
+                    camps =
+                        data.camps.mapValues { (_, content) ->
+                            content.copy(parts = content.parts + ("person:p" to content.parts.getValue("person:p") + ("name" to "~1.x")))
+                        },
+                )
+            }
+            anna.edit { copy(name = "Neu") }
+            settle()
+            assertEquals(listOf("Erika"), anna.open.campers.map { it.name })
         }
 
     @Test
@@ -538,5 +591,76 @@ class CampSyncTest {
             val again = device("ben", ben.storage).start()
             assertEquals(listOf("Hilde"), again.open.campers.map { it.name })
             ben.edit { copy(campers = campers.take(1).map { it.copy(name = "Hilde") }) }
+        }
+
+    @Test
+    fun theTentsOnTheServerDoNotSayWhoseTheyAre() =
+        test { anna, ben ->
+            val weber = OwnTent("o", tent("t1").presetId, "Familie Weber", listOf(CrewMember("p", "Erika", child = true)))
+
+            fun Device.first() = open.assets.first { it.id == "t1" }
+            ben.edit { copy(assets = assets.map { if (it.id == "t1") it.copy(own = weber, label = weber.name) else it }) }
+            settle()
+            assertEquals(weber, anna.first().own)
+            assertEquals("Familie Weber", anna.first().label)
+            listOf("Weber", "Erika").forEach { assertFalse(it in server.data.value.toString()) }
+            anna.edit { copy(assets = assets.map { it.copy(own = null, label = "") }) }
+            settle()
+            assertNull(ben.first().own)
+            assertEquals("", ben.first().label)
+        }
+
+    @Test
+    fun aCampForANewGroupIsDeletedForAllAndAskedAbout() =
+        test { anna, ben ->
+            anna.sync.unshare("c")
+            settle()
+            ben.session.camps.open(ben.open.id)
+            assertFalse(ben.session.state.value.showCamps)
+            ben.sync.endDeleted(ben.open.id, keep = false)
+            assertTrue(ben.session.state.value.showCamps)
+            anna.sync.shareWithNew("c", "Bogenschützen")
+            settle()
+            val team =
+                anna.sync.state.value
+                    .teamOf("c")
+            assertEquals("Bogenschützen", team?.name)
+            ben.cloud.join(anna.cloud.invite(team!!.id))
+            settle()
+            assertEquals(
+                2,
+                ben.camps
+                    .first { it.name == "Markt" }
+                    .assets.size,
+            )
+            anna.sync.deleteShared("c")
+            settle()
+            assertFalse(anna.camps.any { it.name == "Markt" })
+            val asked =
+                ben.sync.state.value.deletedElsewhere.keys
+                    .single()
+            ben.sync.endDeleted(asked, keep = false)
+            assertFalse(ben.camps.any { it.name == "Markt" })
+        }
+
+    /** With a slow or missing connection, the camp was removed again and again at the same time. */
+    @Test
+    fun deletingOfflineWaitsForTheConnection() =
+        ownDevices { pc, phone ->
+            pc.cloud.online.value = false
+            pc.session.camps.delete("c")
+            settleLong()
+            assertEquals(1, server.data.value.camps.size)
+            pc.stop()
+            val again = device("anna", pc.storage).start()
+            settleLong()
+            assertTrue(
+                server.data.value.camps
+                    .isEmpty(),
+            )
+            // Once for each start, and not over and over.
+            assertEquals(2, server.removals)
+            assertTrue(again.storage.loadSyncedCamps().isEmpty())
+            assertEquals(1, phone.sync.state.value.deletedElsewhere.size)
         }
 }

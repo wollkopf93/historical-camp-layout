@@ -179,13 +179,14 @@ internal fun rememberAutoSetupState(
     userZones: List<BlockZone>,
     rearrange: Boolean,
     compareShapes: Boolean,
+    startTents: List<String> = emptyList(),
 ): AutoSetupState {
     // Saveable so rotating the device keeps the half-done setup.
     val request =
         rememberSaveable(
             stateSaver = jsonSaver<AutoSetupRequest>(),
         ) {
-            val new = AutoSetupRequest(project.parcel, emptyList(), emptyList(), VisitorSide.BOTTOM, shape = RingShape.U_SHAPE)
+            val new = AutoSetupRequest(project.parcel, startTents, emptyList(), VisitorSide.BOTTOM, shape = RingShape.U_SHAPE)
             val last = project.autoSetup ?: new
             // Spots picked for another site mean nothing on this one.
             val onSite = if (last.parcel == project.parcel) last else last.copy(parcel = project.parcel).withoutPins()

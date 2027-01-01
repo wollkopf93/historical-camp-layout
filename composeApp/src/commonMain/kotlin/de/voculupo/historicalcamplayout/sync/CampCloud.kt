@@ -78,6 +78,9 @@ class CloudException(
  * throw a [CloudException]. Without a connection a call may also wait until there is one.
  */
 internal interface CampCloud {
+    /** Not the server of the released app. */
+    val isTest: Boolean get() = false
+
     /** Null while nobody is signed in. Stays signed in over a restart, also without a connection. */
     val account: Flow<CloudAccount?>
 
@@ -97,8 +100,8 @@ internal interface CampCloud {
     /** The groups the user is in. */
     fun groups(): Flow<List<CloudGroup>>
 
-    /** The user is its lead. */
-    suspend fun createGroup(name: String)
+    /** The user is its lead. Returns the id of the group. */
+    suspend fun createGroup(name: String): String
 
     /** The [CloudGroup.personal] one. Does nothing when there is one. */
     suspend fun createOwnGroup()
@@ -130,8 +133,11 @@ internal interface CampCloud {
     /** With all its camps; for leads. */
     suspend fun deleteGroup(groupId: String)
 
-    /** A code to join with, valid for a few days. The one before stops working. */
+    /** A code to join with, valid for a few days; the same one again while it is. */
     suspend fun invite(groupId: String): String
+
+    /** Nobody can join with a code from before any more. */
+    suspend fun endInvitations(groupId: String)
 
     /** Joins as a [GroupRole.VIEWER]. */
     suspend fun join(code: String)

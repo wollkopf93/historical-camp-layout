@@ -25,10 +25,13 @@ import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.cancel
 import lagerplaner.composeapp.generated.resources.export_file
 import lagerplaner.composeapp.generated.resources.export_png
+import lagerplaner.composeapp.generated.resources.setup_export
+import lagerplaner.composeapp.generated.resources.setup_share
 import lagerplaner.composeapp.generated.resources.share_file
 import lagerplaner.composeapp.generated.resources.share_names
 import lagerplaner.composeapp.generated.resources.share_names_file
 import lagerplaner.composeapp.generated.resources.share_names_image
+import lagerplaner.composeapp.generated.resources.share_names_setup
 import lagerplaner.composeapp.generated.resources.share_png
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -36,49 +39,58 @@ import org.jetbrains.compose.resources.stringResource
 /** The ways a plan leaves the app that could carry the names of the people along. */
 internal enum class Handover(
     val title: StringResource,
-    val isImage: Boolean,
+    /** What leaving the names out means. */
+    val text: StringResource,
 ) {
-    SHARE_IMAGE(Res.string.share_png, true),
-    EXPORT_IMAGE(Res.string.export_png, true),
-    SHARE_FILE(Res.string.share_file, false),
-    EXPORT_FILE(Res.string.export_file, false),
+    SHARE_IMAGE(Res.string.share_png, Res.string.share_names_image),
+    EXPORT_IMAGE(Res.string.export_png, Res.string.share_names_image),
+    SHARE_FILE(Res.string.share_file, Res.string.share_names_file),
+    EXPORT_FILE(Res.string.export_file, Res.string.share_names_file),
+
+    /** Everything there is, mostly for another device of the same person: here the names go along unless switched off. */
+    SHARE_SETUP(Res.string.setup_share, Res.string.share_names_setup),
+    EXPORT_SETUP(Res.string.setup_export, Res.string.share_names_setup),
 }
 
-/** Asked while there are people on the plan; their names only go along when the user says so each time. */
+/** Asked while there are people on the plan; the user decides each time whether their names go along. */
 @Composable
 internal fun ShareNamesDialog(
     handover: Handover,
     onConfirm: (withNames: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var withNames by remember { mutableStateOf(false) }
+    var withNames by remember { mutableStateOf(handover == Handover.SHARE_SETUP || handover == Handover.EXPORT_SETUP) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(handover.title)) },
         text = {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(withNames, role = Role.Switch, onValueChange = { withNames = it })
-                        .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text(
-                        stringResource(Res.string.share_names),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        stringResource(if (handover.isImage) Res.string.share_names_image else Res.string.share_names_file),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Switch(checked = withNames, onCheckedChange = null, colors = appSwitchColors())
-            }
+            SwitchRow(stringResource(Res.string.share_names), stringResource(handover.text), withNames, onChange = { withNames = it })
         },
         confirmButton = { Button(onClick = { onConfirm(withNames) }) { Text(stringResource(handover.title)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
+}
+
+/** A switch with what it does below its name; the whole row can be tapped. */
+@Composable
+internal fun SwitchRow(
+    title: String,
+    text: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+                .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = null, colors = appSwitchColors())
+    }
 }
