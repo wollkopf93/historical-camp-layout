@@ -1,4 +1,4 @@
-# Builds "Lagerplaner Test" for macOS, with syncing switched on (see firebase/README.md). Nothing is published on a release.
+# Builds "Lagerplaner Test" for macOS and Android, with syncing switched on (see firebase/README.md). Nothing is published on a release.
 name: Test version
 
 on:
@@ -48,4 +48,35 @@ jobs:
         with:
           name: lagerplaner-test-macos-${{ matrix.arch }}
           path: installers/*
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # Signed like a release, as Google's sign-in knows that key.
+      - name: Build the APK
+        env:
+          LAGERPLANER_TEST: "1"
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          export VERSION_CODE="$GITHUB_RUN_NUMBER"
+          ./gradlew :androidApp:assembleRelease
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk Lagerplaner-Test.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs Lagerplaner-Test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lagerplaner-test-android
+          path: Lagerplaner-Test.apk
           if-no-files-found: error

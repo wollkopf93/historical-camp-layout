@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -84,15 +86,21 @@ internal class FirebaseCloud(
                 .take(MAX_NAME),
         )
 
+    /** Null when the app started with somebody signed in. */
+    private var signedIn: TimeSource.Monotonic.ValueTimeMark? = null
+
     private val me get() = auth.currentUser?.toAccount() ?: throw CloudException(CloudProblem.DENIED)
 
     override suspend fun signIn(): Boolean {
         val token = login.idToken() ?: return false
         request { auth.signInWithCredential(GoogleAuthProvider.credential(token, null)) }
+        signedIn = TimeSource.Monotonic.markNow()
         return true
     }
 
     override suspend fun signOut() = request { auth.signOut() }
+
+    override fun canDeleteAccount() = signedIn?.let { it.elapsedNow() < FRESH } == true
 
     override suspend fun deleteAccount() = request { auth.currentUser?.delete() ?: Unit }
 
@@ -440,6 +448,9 @@ internal class FirebaseCloud(
 
     private companion object {
         const val MAX_NAME = 80
+
+        /** Firebase deletes an account for 5 minutes after signing in. */
+        val FRESH = 4.minutes
 
         const val CODE_LENGTH = 12
 

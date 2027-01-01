@@ -94,6 +94,9 @@ internal interface CampCloud {
     /** Deletes the account of the one signed in, who must have left all groups before. */
     suspend fun deleteAccount()
 
+    /** Whether the sign-in is fresh enough for [deleteAccount], so nothing else is deleted before that fails. */
+    fun canDeleteAccount(): Boolean
+
     // --- Groups
 
     /** The groups the user is in. */

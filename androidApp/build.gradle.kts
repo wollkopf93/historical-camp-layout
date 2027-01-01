@@ -12,6 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "de.voculupo.historicalcamplayout"
+        // An app of its own next to the released one, with syncing switched on (see firebase/README.md).
+        val testVersion = System.getenv("LAGERPLANER_TEST") == "1"
+        if (testVersion) applicationIdSuffix = ".test"
+        manifestPlaceholders["appLabel"] = if (testVersion) "Lagerplaner Test" else "@string/app_name"
         minSdk =
             libs.versions.android.minSdk
                 .get()

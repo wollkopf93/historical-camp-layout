@@ -7,18 +7,6 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-/** For the test version only, see firebase/README.md. */
-internal val TEST_PROJECT =
-    FirebaseProject(
-        projectId = "lagerplaner-ece98",
-        apiKey = "AIzaSyDl6Dl-kHKDM_O0-cvKgIcBILCFWfSG1CU",
-        androidAppId = "1:576801294848:android:afa780938e431b64e426e5",
-        desktopAppId = "1:576801294848:web:4ee3c080c153e0b7e426e5",
-        webClientId = "576801294848-ghh3bq2m97q91q5ecjagegvub0mnhqi4.apps.googleusercontent.com",
-        desktopClientId = "576801294848-g883bha1idgkkaren1g40hhphktu6o15.apps.googleusercontent.com",
-        desktopClientSecret = null,
-    )
-
 /**
  * Lets the tester pick the file with the client secret that Google offered as a download. It is read for this one
  * sign-in and not kept. Null when they cancel.

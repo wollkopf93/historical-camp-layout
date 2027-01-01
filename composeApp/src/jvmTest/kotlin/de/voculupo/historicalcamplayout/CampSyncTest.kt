@@ -332,6 +332,10 @@ class CampSyncTest {
             ben.sync.deleteAccount()
             settle()
             assertEquals(1, anna.group.members.size)
+            anna.cloud.freshSignIn = false
+            assertEquals(CloudProblem.SIGN_IN_AGAIN, assertFailsWith<CloudException> { anna.sync.deleteAccount() }.problem)
+            assertEquals(1, server.data.value.camps.size)
+            anna.cloud.freshSignIn = true
             anna.sync.deleteAccount()
             assertTrue(
                 server.data.value.groups

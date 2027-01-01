@@ -336,7 +336,13 @@ internal class CampSync(
     suspend fun deleteAccount() {
         val me = _state.value.account ?: return
         val groups = _state.value.groups ?: throw CloudException(CloudProblem.OFFLINE)
-        if (groups.any { it.members.size > 1 && it.isOnlyLead(me.id) }) throw CloudException(CloudProblem.LAST_LEAD)
+        val problem =
+            when {
+                groups.any { it.members.size > 1 && it.isOnlyLead(me.id) } -> CloudProblem.LAST_LEAD
+                !cloud.canDeleteAccount() -> CloudProblem.SIGN_IN_AGAIN
+                else -> null
+            }
+        if (problem != null) throw CloudException(problem)
         groups.forEach { if (it.members.size == 1) deleteGroup(it) else leave(it) }
         syncOwnCamps(false)
         cloud.deleteAccount()

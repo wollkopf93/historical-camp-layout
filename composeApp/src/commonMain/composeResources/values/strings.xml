@@ -615,7 +615,7 @@
     <string name="sync_sign_in">Mit Google anmelden</string>
     <string name="sync_connecting">Verbindung wird aufgebaut …</string>
     <string name="sync_own">Meine Lager auf allen Geräten</string>
-    <string name="sync_own_hint">Schalte das auf jedem Gerät ein. Dann bleiben Pläne und Leute überall gleich.</string>
+    <string name="sync_own_hint">Schalte das auf jedem Gerät ein. Dann bleiben Pläne und Leute überall gleich. Ausschalten beendet nur den Abgleich und löscht nichts vom Server.</string>
     <string name="sync_groups">Gruppen</string>
     <string name="sync_groups_hint">In einer Gruppe seht ihr dieselben Lager. Wer planen darf, entscheidet die Leitung.</string>
     <string name="sync_group_create">Gruppe anlegen</string>
@@ -636,7 +636,7 @@
     <string name="sync_signed_in">Angemeldet als %1$s</string>
     <string name="sync_sign_out">Abmelden</string>
     <string name="sync_account_delete">Konto löschen</string>
-    <string name="sync_account_delete_text">Du verlässt alle Gruppen, und deine Daten werden vom Server gelöscht. Die Lager auf diesem Gerät bleiben.</string>
+    <string name="sync_account_delete_text">Du verlässt alle Gruppen. Dein Konto, deine eigenen Lager und Gruppen ohne andere Mitglieder werden vom Server gelöscht. Was du mit anderen teilst, bleibt bei ihnen, und die Lager auf diesem Gerät bleiben auch.</string>
     <string name="sync_share">In Gruppe teilen</string>
     <string name="sync_share_text">Alle in der Gruppe sehen dann „%1$s“ mit Plan, Notizen und den Namen der Leute. Frag sie vorher, ob das für sie in Ordnung ist.</string>
     <string name="sync_unshare">Nicht mehr teilen</string>

@@ -70,6 +70,10 @@ internal class FakeCloud(
         account.value = null
     }
 
+    var freshSignIn = true
+
+    override fun canDeleteAccount() = freshSignIn
+
     override suspend fun deleteAccount() = signOut()
 
     override fun groups() = live { data -> data.groups.filter { it.roleOf(user.id) != null } }

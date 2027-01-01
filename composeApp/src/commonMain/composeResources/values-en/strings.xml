@@ -615,7 +615,7 @@
     <string name="sync_sign_in">Sign in with Google</string>
     <string name="sync_connecting">Connecting …</string>
     <string name="sync_own">My camps on all devices</string>
-    <string name="sync_own_hint">Turn this on on every device. Plans and people then stay the same everywhere.</string>
+    <string name="sync_own_hint">Turn this on on every device. Plans and people then stay the same everywhere. Turning it off only ends the syncing and deletes nothing from the server.</string>
     <string name="sync_groups">Groups</string>
     <string name="sync_groups_hint">In a group you all see the same camps. The lead decides who may plan.</string>
     <string name="sync_group_create">Create group</string>
@@ -636,7 +636,7 @@
     <string name="sync_signed_in">Signed in as %1$s</string>
     <string name="sync_sign_out">Sign out</string>
     <string name="sync_account_delete">Delete account</string>
-    <string name="sync_account_delete_text">You leave all groups, and your data is deleted from the server. The camps on this device stay.</string>
+    <string name="sync_account_delete_text">You leave all groups. Your account, your own camps and groups without other members are deleted from the server. What you share with others stays with them, and the camps on this device stay as well.</string>
     <string name="sync_share">Share with group</string>
     <string name="sync_share_text">Everybody in the group then sees "%1$s" with its plan, notes and the names of the people. Ask them first whether that is all right with them.</string>
     <string name="sync_unshare">Stop sharing</string>

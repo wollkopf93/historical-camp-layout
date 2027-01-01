@@ -43,9 +43,10 @@ start it again with another home folder (`-Duser.home=…`) and the same name, o
 
 ## Test version
 
-`.github/workflows/test-app.yml` builds "Lagerplaner Test" for macOS. It uses the real Firebase project, keeps its camps in
+`.github/workflows/test-app.yml` builds "Lagerplaner Test" for macOS and Android. It uses a Firebase project of its own
+(`TEST_PROJECT`), never the one for releases. On Android its package name ends in `.test`. On the desktop it keeps its camps in
 `Lagerplaner Test` in the user's home folder, and looks for no updates, so the installed app and its camps stay as they are.
-Signing in asks for the file `client_secret_….json` that Google offers when a desktop client is made. That file belongs
+Signing in there asks for the file `client_secret_….json` that Google offers when a desktop client is made. That file belongs
 neither in this repository nor in a build.
 
 ## Tests
