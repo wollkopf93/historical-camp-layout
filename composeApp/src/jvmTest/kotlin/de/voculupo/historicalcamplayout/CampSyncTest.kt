@@ -3,11 +3,13 @@ package de.voculupo.historicalcamplayout
 import de.voculupo.historicalcamplayout.features.planner.state.CampSession
 import de.voculupo.historicalcamplayout.sync.CampSync
 import de.voculupo.historicalcamplayout.sync.CloudAccount
+import de.voculupo.historicalcamplayout.sync.CloudCamp
 import de.voculupo.historicalcamplayout.sync.CloudException
 import de.voculupo.historicalcamplayout.sync.CloudProblem
 import de.voculupo.historicalcamplayout.sync.FakeCloud
 import de.voculupo.historicalcamplayout.sync.FakeServer
 import de.voculupo.historicalcamplayout.sync.GroupRole
+import de.voculupo.historicalcamplayout.sync.toParts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
@@ -469,6 +471,104 @@ class CampSyncTest {
             assertEquals(listOf(id), phone.camps.map { it.id })
             assertEquals(6f to 1, phone.x("t1") to phone.open.campers.size)
             assertEquals(1, pc.camps.size)
+        }
+
+    /** What the app never sends, but somebody else could: they know the id, and their own group lets them use it. */
+    @Test
+    fun aCampWithTheSameIdInAnotherGroupTakesNothingOver() =
+        test { anna, ben ->
+            val original =
+                server.data.value.camps.keys
+                    .single()
+            ben.cloud.createGroup("Falle")
+            settle()
+            val trap =
+                ben.sync.state.value.teams
+                    .first { it.name == "Falle" }
+            anna.cloud.join(ben.cloud.invite(trap.id))
+            ben.cloud.setRole(trap, "anna", GroupRole.PLANNER)
+            settle()
+            val copy = CloudCamp(trap.id, original.id)
+            ben.cloud.addCamp(copy, PlannerProject(name = "Falle").toParts(emptyList()))
+            settle()
+            anna.move("t1", 6f)
+            settle()
+            assertEquals(
+                original.groupId,
+                anna.sync.state.value.shared
+                    .getValue("c")
+                    .groupId,
+            )
+            assertEquals("Markt" to 6f, anna.open.name to anna.x("t1"))
+            assertEquals(1L, server.camp(copy)?.rev)
+        }
+
+    /** Anna took the camp back from a group, and somebody there puts one with its id into the group again. */
+    @Test
+    fun aCampTakenBackFromAGroupStaysOnTheOwnDevices() =
+        ownDevices { pc, phone ->
+            val group = pc.cloud.createGroup("Sippe")
+            settle()
+            val ben = device("ben").start()
+            ben.cloud.join(pc.cloud.invite(group))
+            val team =
+                pc.sync.state.value.teams
+                    .single()
+            pc.cloud.setRole(team, "ben", GroupRole.PLANNER)
+            pc.sync.share("c", group)
+            settle()
+            val id = phone.camps.single().id
+            val shared =
+                server.data.value.camps.keys
+                    .single()
+            pc.sync.unshare("c")
+            settle()
+            ben.cloud.addCamp(shared, PlannerProject(name = "Falle").toParts(emptyList()))
+            settle()
+            // What a device was just leaving is forgotten by a restart.
+            pc.stop()
+            val again = device("anna", pc.storage).start()
+            settle()
+            listOf(again to "c", phone to id).forEach { (device, camp) ->
+                assertEquals(
+                    "anna",
+                    device.sync.state.value.shared
+                        .getValue(camp)
+                        .groupId,
+                )
+                assertEquals("Markt", device.camps.single().name)
+            }
+        }
+
+    /** The server answers late when the camp is taken out of the old place. */
+    @Test
+    fun aCampThatMovesSlowlyIsStillTheSame() =
+        ownDevices { pc, phone ->
+            val id = phone.camps.single().id
+            val group = pc.cloud.createGroup("Sippe")
+            settle()
+            val (old, content) =
+                server.data.value.camps.entries
+                    .single()
+            pc.stop()
+            pc.cloud.addCamp(CloudCamp(group, old.id), content.parts)
+            advanceTimeBy(60_000)
+            assertEquals(
+                "anna",
+                phone.sync.state.value.shared
+                    .getValue(id)
+                    .groupId,
+            )
+            pc.cloud.removeCamp(old)
+            settle()
+            assertEquals(
+                group,
+                phone.sync.state.value.shared
+                    .getValue(id)
+                    .groupId,
+            )
+            assertEquals(emptyMap(), phone.sync.state.value.deletedElsewhere)
+            assertEquals(1, phone.camps.size)
         }
 
     @Test

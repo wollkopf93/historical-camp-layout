@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names, joinedWith
+// groups/{group}                  name, memberIds, leads, planners (who is in neither may only look), names,
+//                                 joinedWith (code:account of whoever joined last)
 // groups/{group}/keys/names       key: what the names of people in the camps are sealed with
 // groups/{group}/camps/{camp}     rev, here (the devices that have it open, with the time),
 //                                 parts: each tent, zone, person, tent type and the camp itself, every field as JSON text
@@ -43,10 +44,13 @@ service cloud.firestore {
         && request.resource.data.planners == resource.data.planners.removeAll([me()])
         && request.resource.data.names.diff(resource.data.names).affectedKeys() == [me()].toSet();
     }
-    // With an invitation, as somebody who only looks.
+    // With an invitation, as somebody who only looks. What the last one joined with stays in the group, so it has the
+    // code and the account in one text: nobody else gets in with it.
     function joins(g) {
-      let invite = get(/databases/$(db)/documents/invites/$(request.resource.data.joinedWith)).data;
+      let proof = request.resource.data.joinedWith.split(':');
+      let invite = get(/databases/$(db)/documents/invites/$(proof[0])).data;
       return !(me() in resource.data.memberIds)
+        && proof.size() == 2 && proof[1] == me()
         && invite.group == g && invite.expires > request.time
         && changed().hasOnly(['memberIds', 'names', 'joinedWith'])
         && request.resource.data.memberIds == resource.data.memberIds.concat([me()])
@@ -86,7 +90,7 @@ service cloud.firestore {
     }
 
     match /invites/{code} {
-      // Knowing the code is the key to it; only leads see the codes of their group.
+      // Knowing the code is the key to it; only leads can list those of their group.
       allow get: if request.auth != null;
       allow list, delete: if request.auth != null && isLead(resource.data.group);
       allow create: if isLead(request.resource.data.group)
