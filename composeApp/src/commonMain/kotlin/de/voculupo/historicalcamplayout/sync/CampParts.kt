@@ -150,9 +150,7 @@ internal fun changesSince(
     base: CampParts,
     local: PlannerProject,
     presets: List<TentPreset>,
-): List<PartChange> {
-    return changesBetween(base.readable(), local.toParts(presets), base)
-}
+): List<PartChange> = changesBetween(base.readable(), local.toParts(presets), base)
 
 /** Only what this version of the app understands. */
 internal fun CampParts.readable(): CampParts = toProject(PlannerProject()).let { it.toParts(it.customPresets) }

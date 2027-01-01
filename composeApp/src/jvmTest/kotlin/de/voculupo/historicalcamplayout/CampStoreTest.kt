@@ -1,5 +1,9 @@
 package de.voculupo.historicalcamplayout
 
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import de.voculupo.historicalcamplayout.sync.GroupRole
+import de.voculupo.historicalcamplayout.sync.SyncedCamp
 import kotlinx.datetime.LocalDate
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -44,6 +48,24 @@ class CampStoreTest {
         name: String,
         text: String,
     ) = File(folder, name).apply { parentFile.mkdirs() }.writeText(text)
+
+    @Test
+    fun aDatabaseFromBeforeSyncingIsUpgraded() {
+        restart().saveCamp(camp)
+        stores.forEach { it.close() }
+        BundledSQLiteDriver().open(File(folder, "lagerplaner.db").path).apply {
+            execSQL("DROP TABLE synced_camps")
+            execSQL("UPDATE room_master_table SET identity_hash = '2ed1a5318632480858a3d3dac0dc7dbe'")
+            execSQL("PRAGMA user_version = 1")
+            close()
+        }
+        val synced = SyncedCamp("a", "g", "x", GroupRole.PLANNER, 7, mapOf("camp" to mapOf("name" to "\"Markt\"")))
+        restart().saveSyncedCamp(synced)
+        val store = restart()
+        assertEquals(listOf(camp) to listOf(synced), store.loadCamps() to store.loadSyncedCamps())
+        store.deleteSyncedCamp("a")
+        assertTrue(store.loadSyncedCamps().isEmpty())
+    }
 
     @Test
     fun campsSurviveARestart_andDeletedOnesDoNot() {

@@ -68,6 +68,7 @@ internal val COMPONENTS =
         Component("Material Icons", APACHE, APACHE_FILE),
         Component("Koin, Stately", APACHE, APACHE_FILE),
         Component("JSpecify", APACHE, APACHE_FILE),
+        Component("Firebase, Firebase Kotlin SDK, gRPC", APACHE, APACHE_FILE),
         Component("Skiko", APACHE, APACHE_FILE, desktopOnly = true),
         Component("Ktor", APACHE, APACHE_FILE, desktopOnly = true),
         Component("OkHttp, Okio", APACHE, APACHE_FILE, desktopOnly = true),

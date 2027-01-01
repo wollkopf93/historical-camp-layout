@@ -1,0 +1,113 @@
+package de.voculupo.historicalcamplayout
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.lifecycle.viewmodel.compose.viewModel
+import de.voculupo.historicalcamplayout.app.App
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.CloudAccount
+import de.voculupo.historicalcamplayout.sync.FakeCloud
+import de.voculupo.historicalcamplayout.sync.FakeServer
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class SyncUiTest {
+    private val server = FakeServer()
+    private val cloud = FakeCloud(server, CloudAccount("anna", "Anna"), signedIn = false)
+    private val storage =
+        InMemoryStorage().apply {
+            saveProject(PlannerProject(id = "a", name = "Maimarkt", startDate = LocalDate(2027, 5, 1)))
+            saveProject(PlannerProject(id = "b", name = "Burgfest", startDate = LocalDate(2027, 6, 1)))
+        }
+
+    private fun app(
+        width: Int,
+        offered: Boolean = true,
+        block: suspend ComposeUiTest.() -> Unit,
+    ) = runDesktopComposeUiTest(width = width, height = 900) {
+        val planner = PlannerViewModel(storage)
+        setContent {
+            App(
+                viewModel = planner,
+                sync = { if (offered) viewModel { it.syncWith(cloud) } else null },
+                today = LocalDate(2027, 4, 1),
+                isAndroid = width < 600,
+            )
+        }
+        block()
+    }
+
+    private fun ComposeUiTest.waitForText(text: String) =
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun fromSigningInToASharedCamp() =
+        app(width = 1400) {
+            onNodeWithText("Geräte und Gruppen").performClick()
+            onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Angemeldet als Anna")
+            onNodeWithText("Gruppe anlegen").performScrollTo().performClick()
+            onNode(hasSetTextAction()).performTextInput("Sippe")
+            onAllNodesWithText("Gruppe anlegen").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+            waitForText("Anna (du)")
+            onNodeWithText("Einladen").performScrollTo().performClick()
+            waitForText("code")
+            onNodeWithContentDescription("Schließen").performClick()
+
+            onNodeWithContentDescription("Mehr zu Burgfest").performClick()
+            onNodeWithText("In Gruppe teilen").performClick()
+            onNodeWithText("Sippe").performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                server.data.value.camps
+                    .isNotEmpty()
+            }
+            waitForText("Sippe")
+            // A camp of the group is taken out of it before it can be deleted.
+            onNodeWithContentDescription("Mehr zu Burgfest").performClick()
+            onNode(hasText("Löschen")).assertDoesNotExist()
+            onNodeWithText("Nicht mehr teilen").performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                server.data.value.camps
+                    .isEmpty()
+            }
+            assertEquals(2, storage.loadProjects().size)
+        }
+
+    @Test
+    fun onePhoneSwitchSendsAllCamps() =
+        app(width = 400) {
+            onNodeWithContentDescription("Geräte und Gruppen").performClick()
+            onNodeWithText("Mit Google anmelden").performClick()
+            waitForText("Meine Lager auf allen Geräten")
+            assertTrue(
+                server.data.value.camps
+                    .isEmpty(),
+            )
+            onNodeWithText("Meine Lager auf allen Geräten").performClick()
+            waitUntil(timeoutMillis = 10_000) { server.data.value.camps.size == 2 }
+            onNodeWithText("Gruppe beitreten").performScrollTo().performClick()
+            onNode(hasSetTextAction()).performTextInput("falsch")
+            onAllNodesWithText("Gruppe beitreten").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+            waitForText("Der Code stimmt nicht")
+        }
+
+    @Test
+    fun whereSyncIsNotOfferedNothingShows() =
+        app(width = 1400, offered = false) {
+            onNodeWithText("Alles exportieren").assertIsDisplayed()
+            onNodeWithText("Geräte und Gruppen").assertDoesNotExist()
+        }
+}

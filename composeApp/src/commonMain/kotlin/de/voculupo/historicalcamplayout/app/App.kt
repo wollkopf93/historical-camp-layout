@@ -70,6 +70,7 @@ import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.platform.SystemBarIcons
 import de.voculupo.historicalcamplayout.rememberPresetNames
 import de.voculupo.historicalcamplayout.rememberTentNames
+import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -135,11 +136,14 @@ fun App(
     modifier: Modifier = Modifier,
     viewModel: PlannerViewModel = koinViewModel(),
     campsViewModel: CampsViewModel = viewModel { CampsViewModel(viewModel.session) },
+    /** Null where syncing isn't offered. */
+    sync: @Composable (PlannerViewModel) -> SyncViewModel? = { null },
     today: LocalDate? = null,
     isAndroid: Boolean = remember { getPlatform().name.startsWith("Android") },
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val syncViewModel = sync(viewModel)
     val presetNames = rememberPresetNames(state.presets)
     val tentNames = rememberTentNames(state.project, state.presets)
     val shownToday = today ?: Clock.System.todayIn(TimeZone.currentSystemDefault())
@@ -169,6 +173,7 @@ fun App(
     // Waits for the answer whether the names of the people may go along.
     var handover by rememberSaveable { mutableStateOf<Handover?>(null) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showSync by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
     // A sheet lies over the plan and dims it (phones).
@@ -291,6 +296,8 @@ fun App(
                                 },
                                 onOpenInfo = { showInfo = true },
                                 onEditCrew = { showCrew = true },
+                                sync = syncViewModel,
+                                onOpenSync = { showSync = true },
                             )
                         }
                         entry<Screen.Plan> {
@@ -411,6 +418,10 @@ fun App(
                 val camps = state.camps.filter { it.id != state.project.id } + state.project
                 CrewPane(state.crew, camps, viewModel.campers, year = (state.project.startDate ?: shownToday).year)
             }
+        }
+        if (syncViewModel != null) {
+            if (showSync) SyncDialog(syncViewModel, onDismiss = { showSync = false })
+            SyncProblemDialog(syncViewModel)
         }
         if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
         if (state.siteTooTight) {

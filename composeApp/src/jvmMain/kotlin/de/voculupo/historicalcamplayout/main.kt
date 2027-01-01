@@ -14,9 +14,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voculupo.historicalcamplayout.app.App
 import de.voculupo.historicalcamplayout.di.startAppKoin
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.firebase.desktopCloud
 import de.voculupo.historicalcamplayout.update.InstalledApp
 import de.voculupo.historicalcamplayout.update.UpdateNotice
 import de.voculupo.historicalcamplayout.update.Updater
@@ -41,6 +43,7 @@ fun main() {
     application {
         // Created here (not inside App) so the close handler can flush the last edits to disk.
         val viewModel = remember { koin.get<PlannerViewModel>() }
+        val cloud = remember { desktopCloud(campFolder) }
         var warnedUnsaved by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val updater = remember { InstalledApp.current()?.let { app -> koin.get<Updater> { parametersOf(app, scope) } } }
@@ -58,7 +61,7 @@ fun main() {
                     height = 1200.dp,
                 ),
         ) {
-            App(viewModel = viewModel) {
+            App(viewModel = viewModel, sync = { planner -> cloud?.let { viewModel { planner.syncWith(it) } } }) {
                 if (updater != null) {
                     val updateState by updater.state.collectAsState()
                     UpdateNotice(

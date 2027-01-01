@@ -21,3 +21,6 @@ node_modules/
 # Signing keys must never be committed
 *.jks
 *.keystore
+
+# The Firebase emulator
+firebase/*-debug.log

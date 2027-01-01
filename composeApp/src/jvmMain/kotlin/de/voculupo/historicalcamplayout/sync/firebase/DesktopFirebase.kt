@@ -2,10 +2,15 @@ package de.voculupo.historicalcamplayout.sync.firebase
 
 import android.app.Application
 import com.google.firebase.FirebasePlatform
+import de.voculupo.historicalcamplayout.sync.CampCloud
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.FirebaseApp
 import dev.gitlive.firebase.FirebaseOptions
 import dev.gitlive.firebase.initialize
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.sync_browser_done
+import org.jetbrains.compose.resources.getString
+import java.awt.Desktop
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -22,7 +27,12 @@ private class FirebaseFiles(
         folder.mkdirs()
         // It lets whoever has it act as the user, so only their own system account may read it.
         runCatching {
-            if (!file.exists()) Files.createFile(file.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+            if (!file.exists()) {
+                Files.createFile(
+                    file.toPath(),
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+                )
+            }
         }
         file.outputStream().use { values.store(it, null) }
     }
@@ -62,3 +72,26 @@ internal val EMULATOR_OPTIONS = FirebaseOptions(applicationId = "1:1:android:1",
 
 /** The emulator takes this instead of a token from Google. */
 internal fun emulatorToken(name: String) = """{"sub":"$name","email":"$name@example.com","email_verified":true,"name":"$name"}"""
+
+/**
+ * The server to sync with, or null when the app offers none. For trying it out, LAGERPLANER_SYNC=emulator:Anna uses the
+ * local emulator (see the folder firebase) and signs in as Anna without Google.
+ */
+internal fun desktopCloud(folder: File): CampCloud? {
+    val tester = System.getenv("LAGERPLANER_SYNC")?.takeIf { it.startsWith("emulator") }
+    if (tester != null) {
+        prepareFirebase(folder)
+        val name = tester.substringAfter(':', "Anna")
+        return FirebaseCloud(firebaseApp(EMULATOR_OPTIONS), { emulatorToken(name) }, emulator = "127.0.0.1")
+    }
+    val project = RELEASED_PROJECT ?: return null
+    prepareFirebase(folder)
+    val login =
+        DesktopGoogleLogin(
+            project.desktopClientId,
+            project.desktopClientSecret,
+            goodbye = { getString(Res.string.sync_browser_done) },
+            openBrowser = { Desktop.getDesktop().browse(it) },
+        )
+    return FirebaseCloud(firebaseApp(FirebaseOptions(project.desktopAppId, project.apiKey, projectId = project.projectId)), login)
+}

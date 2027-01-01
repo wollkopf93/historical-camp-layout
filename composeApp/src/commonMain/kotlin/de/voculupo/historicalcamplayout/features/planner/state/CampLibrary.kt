@@ -14,9 +14,9 @@ import de.voculupo.historicalcamplayout.Screen
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.readCampFile
+import de.voculupo.historicalcamplayout.sync.sameForGroup
 import de.voculupo.historicalcamplayout.toJson
 import de.voculupo.historicalcamplayout.withoutPeople
-import de.voculupo.historicalcamplayout.sync.sameForGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
@@ -69,7 +69,9 @@ class CampLibrary internal constructor(
     /** Changes and saves the camps and templates that are not open. */
     internal fun editOthers(transform: PlannerProject.() -> PlannerProject) {
         val state = uiState.value
-        state.camps.filter { it.id != state.project.id }.forEach { camp -> camp.transform().takeIf { it != camp && mayStore(it) }?.let(::put) }
+        state.camps.filter { it.id != state.project.id }.forEach { camp ->
+            camp.transform().takeIf { it != camp && mayStore(it) }?.let(::put)
+        }
     }
 
     /** Changes one camp, as an undo step when it is the open one. */

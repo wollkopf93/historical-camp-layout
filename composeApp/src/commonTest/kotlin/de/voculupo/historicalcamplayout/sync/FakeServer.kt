@@ -149,8 +149,7 @@ internal class FakeCloud(
         server.data.update { it.copy(camps = it.camps - camp.copy(rev = 0)) }
     }
 
-    override fun watch(camp: CloudCamp): Flow<CampParts> =
-        live { data -> data.camps[camp.copy(rev = 0)]?.parts.orEmpty() }
+    override fun watch(camp: CloudCamp): Flow<CampParts> = live { data -> data.camps[camp.copy(rev = 0)]?.parts.orEmpty() }
 
     override suspend fun fetch(camp: CloudCamp): CampParts {
         connected()

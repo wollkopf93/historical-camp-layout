@@ -33,6 +33,8 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.hasDefaultLabel
 import de.voculupo.historicalcamplayout.resized
+import de.voculupo.historicalcamplayout.sync.CampCloud
+import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +110,9 @@ class PlannerViewModel(
                 }
         }
     }
+
+    /** Keeps the camps the same as on [cloud] for as long as the result lives. */
+    internal fun syncWith(cloud: CampCloud) = SyncViewModel(session, storage, cloud)
 
     // --- Tools and selection
 

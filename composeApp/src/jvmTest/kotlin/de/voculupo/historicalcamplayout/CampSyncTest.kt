@@ -55,12 +55,15 @@ class CampSyncTest {
 
         val open get() = session.state.value.project
         val notice get() = session.state.value.notice
-        val group get() = sync.state.value.groups!!.single()
+        val group get() =
+            sync.state.value.groups!!
+                .single()
 
-        fun start() = apply {
-            job = scope.backgroundScope.launch { sync.run() }
-            scope.settle()
-        }
+        fun start() =
+            apply {
+                job = scope.backgroundScope.launch { sync.run() }
+                scope.settle()
+            }
 
         fun stop() = job?.cancel()
 
@@ -71,7 +74,11 @@ class CampSyncTest {
             x: Float,
         ) = edit { copy(assets = assets.map { if (it.id == id) it.copy(position = Vec2(x, 4f)) else it }) }
 
-        fun x(id: String) = open.assets.firstOrNull { it.id == id }?.position?.x
+        fun x(id: String) =
+            open.assets
+                .firstOrNull { it.id == id }
+                ?.position
+                ?.x
     }
 
     private fun TestScope.settle() = advanceTimeBy(8_000)
@@ -88,7 +95,14 @@ class CampSyncTest {
         shared: PlannerProject = camp,
         block: suspend TestScope.(Device, Device) -> Unit,
     ) = runTest {
-        val anna = device("anna", InMemoryStorage().also { it.saveProject(shared); it.types = presets }).start()
+        val anna =
+            device(
+                "anna",
+                InMemoryStorage().also {
+                    it.saveProject(shared)
+                    it.types = presets
+                },
+            ).start()
         val ben = device("ben").start()
         anna.cloud.createGroup("Sippe")
         settle()
@@ -97,12 +111,18 @@ class CampSyncTest {
         if (role != GroupRole.VIEWER) anna.cloud.setRole(anna.group, "ben", role)
         anna.sync.share("c", anna.group.id)
         settle()
-        val there = ben.session.state.value.camps.single()
+        val there =
+            ben.session.state.value.camps
+                .single()
         ben.session.camps.open(there.id)
         settle()
         block(anna, ben)
         settle()
-        if (ben.sync.state.value.shared.isNotEmpty() && anna.sync.state.value.shared.isNotEmpty()) {
+        if (ben.sync.state.value.shared
+                .isNotEmpty() &&
+            anna.sync.state.value.shared
+                .isNotEmpty()
+        ) {
             assertEquals(anna.open.assets, ben.open.assets)
             assertEquals(anna.open.name, ben.open.name)
         }
@@ -113,8 +133,17 @@ class CampSyncTest {
         test(shared = camp.copy(campers = listOf(Camper("p", "Erika")))) { anna, ben ->
             assertEquals(camp.assets, ben.open.assets)
             assertTrue(ben.open.campers.isEmpty())
-            assertEquals("Erika", anna.open.campers.single().name)
-            assertFalse(server.data.value.toString().contains("Erika"))
+            assertEquals(
+                "Erika",
+                anna.open.campers
+                    .single()
+                    .name,
+            )
+            assertFalse(
+                server.data.value
+                    .toString()
+                    .contains("Erika"),
+            )
         }
 
     @Test
@@ -186,7 +215,14 @@ class CampSyncTest {
             settle()
             anna.move("t1", 6f)
             settle()
-            assertEquals(6f, ben.session.state.value.camps.first { it.id == id }.assets.first().position.x)
+            assertEquals(
+                6f,
+                ben.session.state.value.camps
+                    .first { it.id == id }
+                    .assets
+                    .first()
+                    .position.x,
+            )
             ben.session.camps.edit(id) { copy(place = "Ronneburg") }
             settle()
             assertEquals("Ronneburg", anna.open.place)
@@ -249,20 +285,46 @@ class CampSyncTest {
     @Test
     fun anOwnTentTypeComesAlongAndDoesNotReplaceAnother() =
         test(presets = listOf(own), shared = camp.copy(assets = listOf(tent("t1", type = own.id)))) { anna, ben ->
-            fun Device.type() = session.state.value.presets.first { it.id == own.id }
+            fun Device.type() =
+                session.state.value.presets
+                    .first { it.id == own.id }
             assertEquals(own, ben.type())
-            anna.session.state.update { state -> state.copy(presets = state.presets.map { if (it.id == own.id) it.copy(widthMeters = 7f) else it }) }
+            anna.session.state.update { state ->
+                state.copy(
+                    presets =
+                        state.presets.map {
+                            if (it.id ==
+                                own.id
+                            ) {
+                                it.copy(widthMeters = 7f)
+                            } else {
+                                it
+                            }
+                        },
+                )
+            }
             settle()
             assertEquals(7f, ben.type().widthMeters)
-            val carl = device("carl", InMemoryStorage().also {
-                it.types = listOf(own.copy(name = "Carls"))
-                it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
-            }).start()
+            val carl =
+                device(
+                    "carl",
+                    InMemoryStorage().also {
+                        it.types = listOf(own.copy(name = "Carls"))
+                        it.saveProject(PlannerProject(id = "k", assets = listOf(tent("k1", type = own.id))))
+                    },
+                ).start()
             carl.cloud.join(anna.cloud.invite(anna.group.id))
             settle()
             assertEquals(7f, carl.type().widthMeters)
-            val kept = carl.session.state.value.presets.single { it.name == "Carls" }
-            assertEquals(kept.id, carl.open.assets.single().presetId)
+            val kept =
+                carl.session.state.value.presets
+                    .single { it.name == "Carls" }
+            assertEquals(
+                kept.id,
+                carl.open.assets
+                    .single()
+                    .presetId,
+            )
         }
 
     @Test
@@ -274,7 +336,10 @@ class CampSyncTest {
             settle()
             assertEquals(1, anna.group.members.size)
             anna.sync.deleteAccount()
-            assertTrue(server.data.value.groups.isEmpty())
+            assertTrue(
+                server.data.value.groups
+                    .isEmpty(),
+            )
             assertEquals(2, anna.open.assets.size)
         }
 
@@ -302,7 +367,12 @@ class CampSyncTest {
             pc.move("t1", 6f)
             settle()
             val there = phone.camps.first { it.name == "Markt" }
-            assertEquals(6f, there.assets.first().position.x)
+            assertEquals(
+                6f,
+                there.assets
+                    .first()
+                    .position.x,
+            )
             phone.session.camps.delete(there.id)
             settle()
             assertEquals(listOf("Vom Handy"), pc.camps.map { it.name })
@@ -310,7 +380,13 @@ class CampSyncTest {
         }
 
     @Test
-    fun aCampBroughtAlongAsAFileIsNotThereTwice() = ownDevices(onPhone = camp) { pc, phone -> assertEquals(1 to 1, pc.camps.size to phone.camps.size) }
+    fun aCampBroughtAlongAsAFileIsNotThereTwice() =
+        ownDevices(onPhone = camp) { pc, phone ->
+            assertEquals(
+                1 to 1,
+                pc.camps.size to phone.camps.size,
+            )
+        }
 
     @Test
     fun aCampMovesToAGroupAndBackOnAllOwnDevices() =
@@ -321,10 +397,17 @@ class CampSyncTest {
             settle()
             pc.cloud.createGroup("Sippe")
             settle()
-            val team = pc.sync.state.value.teams.single()
+            val team =
+                pc.sync.state.value.teams
+                    .single()
             pc.sync.share("c", team.id)
             settle()
-            assertEquals(team.id, phone.sync.state.value.teamOf(id)?.id)
+            assertEquals(
+                team.id,
+                phone.sync.state.value
+                    .teamOf(id)
+                    ?.id,
+            )
             pc.sync.unshare("c")
             settle()
             pc.move("t1", 6f)
@@ -341,10 +424,24 @@ class CampSyncTest {
             settle()
             pc.move("t1", 6f)
             settle()
-            assertEquals(3f, phone.camps.single().assets.first().position.x)
+            assertEquals(
+                3f,
+                phone.camps
+                    .single()
+                    .assets
+                    .first()
+                    .position.x,
+            )
             phone.sync.syncOwnCamps(true)
             settle()
-            assertEquals(6f, phone.camps.single().assets.first().position.x)
+            assertEquals(
+                6f,
+                phone.camps
+                    .single()
+                    .assets
+                    .first()
+                    .position.x,
+            )
         }
 
     @Test
@@ -355,6 +452,9 @@ class CampSyncTest {
             anna.start()
             anna.move("t1", 5f)
             settle()
-            assertTrue(server.data.value.camps.isEmpty())
+            assertTrue(
+                server.data.value.camps
+                    .isEmpty(),
+            )
         }
 }

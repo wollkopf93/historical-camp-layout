@@ -1,0 +1,33 @@
+package de.voculupo.historicalcamplayout.sync.firebase
+
+import android.app.Activity
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.sync.SyncViewModel
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.FirebaseOptions
+import dev.gitlive.firebase.initialize
+import java.lang.ref.WeakReference
+
+/** [register] in onCreate (again after every rotation): signing in needs the activity of the moment. */
+object AndroidSync {
+    private var activity = WeakReference<Activity>(null)
+
+    fun register(activity: Activity) {
+        this.activity = WeakReference(activity)
+    }
+
+    /** Null while syncing isn't offered. */
+    @Composable
+    fun viewModel(planner: PlannerViewModel): SyncViewModel? {
+        val project = RELEASED_PROJECT ?: return null
+        return viewModel { planner.syncWith(cloud(project)) }
+    }
+
+    private fun cloud(project: FirebaseProject): FirebaseCloud {
+        val context = activity.get()?.applicationContext
+        val options = FirebaseOptions(project.androidAppId, project.apiKey, projectId = project.projectId)
+        return FirebaseCloud(Firebase.initialize(context, options, "sync"), AndroidGoogleLogin(project.webClientId) { activity.get() })
+    }
+}

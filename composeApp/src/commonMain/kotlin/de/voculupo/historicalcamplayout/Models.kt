@@ -352,7 +352,19 @@ data class PendingImport(
 )
 
 /** Something happened with a file; the UI tells the user until [PlannerViewModel] dismisses it. */
-enum class Notice { IMPORT_DONE, IMPORT_FAILED, IMPORT_MISSING_TYPES, EXPORT_FAILED, SAVE_FAILED, DELETE_FAILED, VIEW_ONLY, CHANGED_PART_REMOVED, NO_LONGER_SHARED }
+enum class Notice {
+    IMPORT_DONE,
+    IMPORT_FAILED,
+    IMPORT_MISSING_TYPES,
+    EXPORT_FAILED,
+    SAVE_FAILED,
+    DELETE_FAILED,
+
+    /** In a group the user may only look at the camp. */
+    VIEW_ONLY,
+    CHANGED_PART_REMOVED,
+    NO_LONGER_SHARED,
+}
 
 /** The app's screens, as keys for Navigation 3. The overview is always at the bottom, so Back leads there. */
 @Serializable

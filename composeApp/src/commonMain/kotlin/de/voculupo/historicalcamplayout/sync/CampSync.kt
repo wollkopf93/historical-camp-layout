@@ -98,9 +98,10 @@ internal class CampSync(
                     launch { cloud.groups().keepTrying().collect { onGroups(it, account) } }
                     launch { planner.map { it.camps.map(PlannerProject::id) }.distinctUntilChanged().collect { checkOwn.send(Unit) } }
                     launch { addOwnCamps() }
-                    _state.map { it.activeGroups()?.map(CloudGroup::id)?.toSet() }.distinctUntilChanged().filterNotNull().collectLatest { ids ->
+                    val ids = _state.map { it.activeGroups()?.map(CloudGroup::id)?.toSet() }.distinctUntilChanged().filterNotNull()
+                    ids.collectLatest { groupIds ->
                         coroutineScope {
-                            ids.forEach { id -> launch { cloud.camps(id).keepTrying().collect { onCamps(id, it) } } }
+                            groupIds.forEach { id -> launch { cloud.camps(id).keepTrying().collect { onCamps(id, it) } } }
                         }
                     }
                 }
@@ -131,7 +132,10 @@ internal class CampSync(
     ) {
         session.camps.saveOpen()
         val account = _state.value.account ?: throw CloudException(CloudProblem.DENIED)
-        val role = _state.value.groups?.firstOrNull { it.id == groupId }?.roleOf(account.id)
+        val role =
+            _state.value.groups
+                ?.firstOrNull { it.id == groupId }
+                ?.roleOf(account.id)
         if (role?.canPlan != true || _state.value.teamOf(campId) != null) throw CloudException(CloudProblem.DENIED)
         move(campId, groupId, role)
     }
@@ -175,12 +179,21 @@ internal class CampSync(
             val own = state.groups?.firstOrNull { it.personal }
             runCatchingCloud {
                 when {
-                    state.groups == null -> Unit
+                    state.groups == null -> {
+                        Unit
+                    }
 
-                    own == null -> cloud.createOwnGroup()
+                    own == null -> {
+                        cloud.createOwnGroup()
+                    }
 
                     // First what the other devices have, or the same camp would be there twice.
-                    own.id in lists && adding.isEmpty() -> planner.value.camps.filter { it.id !in _state.value.shared }.forEach { move(it.id, own.id, GroupRole.LEAD) }
+                    own.id in lists && adding.isEmpty() -> {
+                        planner.value.camps
+                            .filter {
+                                it.id !in _state.value.shared
+                            }.forEach { move(it.id, own.id, GroupRole.LEAD) }
+                    }
                 }
             }.onFailure {
                 delay(RETRY_MS)
@@ -263,7 +276,11 @@ internal class CampSync(
     private fun startWorkers() {
         checkOwn.trySend(Unit)
         val scope = running ?: return
-        val groups = _state.value.activeGroups().orEmpty().map { it.id }
+        val groups =
+            _state.value
+                .activeGroups()
+                .orEmpty()
+                .map { it.id }
         _state.value.shared.values.forEach { camp ->
             val known = camp.groupId in groups
             if (known && camp.campId !in workers) workers[camp.campId] = Worker(camp.campId, scope).also { it.start() }
@@ -286,7 +303,9 @@ internal class CampSync(
                 // The list may be from before this device added it.
                 remote in adding -> Unit
 
-                _state.value.groups.orEmpty().any { it.id == groupId && it.personal } -> running?.launch { goneFromOwn(camp) }
+                _state.value.groups
+                    .orEmpty()
+                    .any { it.id == groupId && it.personal } -> running?.launch { goneFromOwn(camp) }
 
                 else -> unlink(camp, tell = remote !in leaving && camp.rev != SyncedCamp.NEW)
             }
@@ -548,7 +567,13 @@ internal class CampSync(
                         .toProject(version)
 
                 val next = merged(local)
-                takeTypes(next, shared = camp.base.keys.mapNotNull { it.removePrefix("type:").takeIf { id -> id != it } }.toSet())
+                takeTypes(
+                    next,
+                    shared =
+                        camp.base.keys
+                            .mapNotNull { it.removePrefix("type:").takeIf { id -> id != it } }
+                            .toSet(),
+                )
                 // The camp before its base: the other way round, a crash in between would send the old plan back.
                 if (isOpen) {
                     session.takeIn { merged(it).copy(customPresets = it.customPresets) }
@@ -582,7 +607,13 @@ internal class CampSync(
 
         /** The user deleted the camp here; that goes for their other devices, but not for other people. */
         private fun deleted(camp: SyncedCamp) {
-            if (camp.groupId == _state.value.groups?.firstOrNull { it.personal }?.id) running?.launch { runCatchingCloud { unshare(campId) } }
+            if (camp.groupId ==
+                _state.value.groups
+                    ?.firstOrNull { it.personal }
+                    ?.id
+            ) {
+                running?.launch { runCatchingCloud { unshare(campId) } }
+            }
         }
 
         private suspend fun onPushed(event: Event.Pushed) {

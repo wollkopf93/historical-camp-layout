@@ -23,7 +23,8 @@ navigation3 = "1.2.0"
 room3 = "3.0.3"
 sqlite = "2.7.1"
 firebase = "3.0.0"
-firebaseJava = "0.8.6"
+credentials = "1.6.0"
+googleid = "1.2.1"
 ksp = "2.3.16"
 
 [libraries]
@@ -56,7 +57,9 @@ androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref 
 androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "firebase" }
 firebase-firestore = { module = "dev.gitlive:firebase-firestore", version.ref = "firebase" }
-firebase-java = { module = "dev.gitlive:firebase-java-sdk", version.ref = "firebaseJava" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
 [plugins]

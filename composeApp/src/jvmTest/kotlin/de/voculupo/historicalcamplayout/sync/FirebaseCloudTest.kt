@@ -1,5 +1,11 @@
 package de.voculupo.historicalcamplayout.sync
 
+import de.voculupo.historicalcamplayout.ClothColor
+import de.voculupo.historicalcamplayout.InMemoryStorage
+import de.voculupo.historicalcamplayout.PlacedAsset
+import de.voculupo.historicalcamplayout.Vec2
+import de.voculupo.historicalcamplayout.defaultPresets
+import de.voculupo.historicalcamplayout.features.planner.state.CampSession
 import de.voculupo.historicalcamplayout.sync.firebase.EMULATOR_OPTIONS
 import de.voculupo.historicalcamplayout.sync.firebase.FirebaseCloud
 import de.voculupo.historicalcamplayout.sync.firebase.emulatorToken
@@ -7,8 +13,11 @@ import de.voculupo.historicalcamplayout.sync.firebase.firebaseApp
 import de.voculupo.historicalcamplayout.sync.firebase.prepareFirebase
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.firestore.firestore
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
@@ -53,9 +62,19 @@ class FirebaseCloudTest {
 
     private suspend fun user(name: String) = User(name).also { assertTrue(it.cloud.signIn()) }
 
-    private suspend fun denied(block: suspend () -> Unit) = assertEquals(CloudProblem.DENIED, assertFailsWith<CloudException> { block() }.problem)
+    private suspend fun denied(block: suspend () -> Unit) =
+        assertEquals(
+            CloudProblem.DENIED,
+            assertFailsWith<CloudException> {
+                block()
+            }.problem,
+        )
 
-    private val parts: CampParts = mapOf(CAMP_PART to mapOf("name" to "\"Markt\""), "tent:t1" to mapOf("color" to "\"RED\"", "label" to "\"\""))
+    private val parts: CampParts =
+        mapOf(
+            CAMP_PART to mapOf("name" to "\"Markt\""),
+            "tent:t1" to mapOf("color" to "\"RED\"", "label" to "\"\""),
+        )
 
     /** Anna leads, Ben plans and Carl looks at [camp]. */
     private fun group(block: suspend (anna: User, ben: User, carl: User, camp: CloudCamp) -> Unit) =
@@ -77,7 +96,12 @@ class FirebaseCloudTest {
         group { anna, ben, carl, camp ->
             assertEquals(listOf(GroupRole.LEAD, GroupRole.PLANNER, GroupRole.VIEWER), carl.group().members.map { it.role })
             assertEquals(parts, carl.cloud.fetch(camp))
-            val rev = ben.cloud.camps(camp.groupId).await { it.isNotEmpty() }.single().rev
+            val rev =
+                ben.cloud
+                    .camps(camp.groupId)
+                    .await { it.isNotEmpty() }
+                    .single()
+                    .rev
             val changes =
                 listOf(
                     PartChange.Change("tent:t1", mapOf("color" to "\"BLUE\"")),
@@ -85,10 +109,24 @@ class FirebaseCloudTest {
                 )
             ben.cloud.push(camp, changes)
             carl.cloud.watch(camp).await { it == parts.with(changes) }
-            assertEquals(rev + 1, anna.cloud.camps(camp.groupId).await { it.single().rev != rev }.single().rev)
+            assertEquals(
+                rev + 1,
+                anna.cloud
+                    .camps(camp.groupId)
+                    .await { it.single().rev != rev }
+                    .single()
+                    .rev,
+            )
             ben.cloud.push(camp, listOf(PartChange.Remove("tent:t1")))
             anna.cloud.watch(camp).await { "tent:t1" !in it }
-            val late = listOf(PartChange.Change("tent:t1", mapOf("color" to "\"RED\"")), PartChange.Change(CAMP_PART, mapOf("name" to "\"X\"")))
+            val late =
+                listOf(
+                    PartChange.Change("tent:t1", mapOf("color" to "\"RED\"")),
+                    PartChange.Change(
+                        CAMP_PART,
+                        mapOf("name" to "\"X\""),
+                    ),
+                )
             assertEquals(CloudProblem.OUTDATED, assertFailsWith<CloudException> { anna.cloud.push(camp, late) }.problem)
             assertEquals("\"Markt\"", carl.cloud.fetch(camp).getValue(CAMP_PART)["name"])
         }
@@ -104,7 +142,10 @@ class FirebaseCloudTest {
             denied { ben.cloud.setRole(ben.group(), ben.id(), GroupRole.LEAD) }
             denied { carl.cloud.removeMember(carl.group(), ben.id()) }
             denied { ben.cloud.deleteGroup(camp.groupId) }
-            assertEquals(CloudProblem.LAST_LEAD, assertFailsWith<CloudException> { anna.cloud.removeMember(anna.group(), anna.id()) }.problem)
+            assertEquals(
+                CloudProblem.LAST_LEAD,
+                assertFailsWith<CloudException> { anna.cloud.removeMember(anna.group(), anna.id()) }.problem,
+            )
 
             val stranger = user("dora")
             denied { stranger.cloud.fetch(camp) }
@@ -122,20 +163,47 @@ class FirebaseCloudTest {
             val eve = stranger.id()
             val doc = stranger.db.collection("groups").document(camp.groupId)
             assertFailsWith<Exception> { doc.get() }
-            assertFailsWith<Exception> { doc.updateFields { "memberIds" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve) } }
+            assertFailsWith<Exception> {
+                doc.updateFields {
+                    "memberIds" to
+                        dev.gitlive.firebase.firestore.FieldValue
+                            .arrayUnion(eve)
+                }
+            }
             assertFailsWith<Exception> { stranger.db.collection("invites").get() }
             val own = mapOf("memberIds" to listOf(eve), "leads" to listOf(eve), "planners" to emptyList())
-            val whole = { ids: Map<String, List<String>> -> GroupContent("X", ids.getValue("memberIds"), ids.getValue("leads"), ids.getValue("planners"), mapOf(eve to "Eve")) }
+            val whole = { ids: Map<String, List<String>> ->
+                GroupContent(
+                    "X",
+                    ids.getValue("memberIds"),
+                    ids.getValue("leads"),
+                    ids.getValue("planners"),
+                    mapOf(eve to "Eve"),
+                )
+            }
             // The id of Ben's own devices.
-            assertFailsWith<Exception> { stranger.db.collection("groups").document(ben.id()).set(GroupContent.serializer(), whole(own)) }
-            stranger.db.collection("groups").document.set(GroupContent.serializer(), whole(own))
+            assertFailsWith<Exception> {
+                stranger.db
+                    .collection("groups")
+                    .document(ben.id())
+                    .set(GroupContent.serializer(), whole(own))
+            }
+            stranger.db
+                .collection("groups")
+                .document
+                .set(GroupContent.serializer(), whole(own))
             val code = anna.cloud.invite(camp.groupId).filter { it != '-' }
             // An invitation makes a viewer, not a lead.
             assertFailsWith<Exception> {
                 doc.updateFields {
-                    "memberIds" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve)
-                    "leads" to dev.gitlive.firebase.firestore.FieldValue.arrayUnion(eve)
-                    dev.gitlive.firebase.firestore.FieldPath("names", eve) to "Eve"
+                    "memberIds" to
+                        dev.gitlive.firebase.firestore.FieldValue
+                            .arrayUnion(eve)
+                    "leads" to
+                        dev.gitlive.firebase.firestore.FieldValue
+                            .arrayUnion(eve)
+                    dev.gitlive.firebase.firestore
+                        .FieldPath("names", eve) to "Eve"
                     "joinedWith" to code
                 }
             }
@@ -162,7 +230,14 @@ class FirebaseCloudTest {
                 assertEquals(CloudProblem.BAD_INVITE, assertFailsWith<CloudException> { dora.cloud.join(it) }.problem)
             }
             dora.cloud.join(new)
-            assertEquals(4, anna.cloud.groups().await { it.single().members.size == 4 }.single().members.size)
+            assertEquals(
+                4,
+                anna.cloud
+                    .groups()
+                    .await { it.single().members.size == 4 }
+                    .single()
+                    .members.size,
+            )
         }
 
     @Test
@@ -187,7 +262,11 @@ class FirebaseCloudTest {
             val anna = user("anna")
             anna.cloud.createOwnGroup()
             anna.cloud.createOwnGroup()
-            val own = anna.cloud.groups().await { it.isNotEmpty() }.single()
+            val own =
+                anna.cloud
+                    .groups()
+                    .await { it.isNotEmpty() }
+                    .single()
             assertTrue(own.personal)
             // More parts than one batch takes.
             val many = parts + (1..900).associate { "tent:m$it" to mapOf("color" to "1") }
@@ -199,6 +278,52 @@ class FirebaseCloudTest {
             assertEquals(null, anna.cloud.account.await { it == null })
         }
 
+    /** The whole way: two plans, the sync of each, and the server between them. */
     @Test
-    fun signingInCanBeCalledOff() = runBlocking { assertFalse(FirebaseCloud(firebaseApp(EMULATOR_OPTIONS.also { ready }, "off$run"), { null }, "127.0.0.1").signIn()) }
+    fun twoPlansFollowEachOther() =
+        group { anna, ben, _, camp ->
+            coroutineScope {
+                val devices =
+                    listOf(anna, ben).map { user ->
+                        val storage = InMemoryStorage()
+                        val session = CampSession(storage)
+                        launch { CampSync(session, storage, user.cloud).run() }
+                        session
+                    }
+                devices.forEach { session ->
+                    session.state.await { it.camps.isNotEmpty() }
+                    session.camps.open(
+                        session.state.value.camps
+                            .single()
+                            .id,
+                    )
+                }
+                val (a, b) = devices
+                a.mutateProject {
+                    copy(
+                        name = "Burgfest",
+                        assets = listOf(PlacedAsset("new", defaultPresets().first().id, position = Vec2(3f, 4f))),
+                    )
+                }
+                b.state.await { it.project.name == "Burgfest" && it.project.assets.size == 1 }
+                // Both at once, in the same tent.
+                a.mutateProject { copy(assets = assets.map { it.copy(position = Vec2(6f, 7f)) }) }
+                b.mutateProject { copy(assets = assets.map { it.copy(color = ClothColor.BLUE) }) }
+                listOf(a, b).forEach { session ->
+                    session.state.await { state ->
+                        state.project.assets
+                            .single()
+                            .run { position == Vec2(6f, 7f) && color == ClothColor.BLUE }
+                    }
+                }
+                assertEquals("\"Burgfest\"", anna.cloud.fetch(camp).getValue(CAMP_PART)["name"])
+                coroutineContext.cancelChildren()
+            }
+        }
+
+    @Test
+    fun signingInCanBeCalledOff() =
+        runBlocking {
+            assertFalse(FirebaseCloud(firebaseApp(EMULATOR_OPTIONS.also { ready }, "off$run"), { null }, "127.0.0.1").signIn())
+        }
 }

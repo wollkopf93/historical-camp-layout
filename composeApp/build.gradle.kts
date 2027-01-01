@@ -49,6 +49,10 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.koin.android)
+            // Signing in with Google, for sync.firebase.
+            implementation(libs.androidx.credentials)
+            implementation(libs.androidx.credentials.play)
+            implementation(libs.googleid)
         }
         commonMain.dependencies {
             api(libs.compose.runtime)

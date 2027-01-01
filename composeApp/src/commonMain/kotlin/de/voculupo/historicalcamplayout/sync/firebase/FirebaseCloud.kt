@@ -70,7 +70,16 @@ internal class FirebaseCloud(
 
     override val account: Flow<CloudAccount?> = auth.authStateChanged.map { it?.toAccount() }.distinctUntilChanged()
 
-    private fun FirebaseUser.toAccount() = CloudAccount(uid, displayName.orEmpty().ifBlank { email?.substringBefore('@') }.orEmpty().take(MAX_NAME))
+    private fun FirebaseUser.toAccount() =
+        CloudAccount(
+            uid,
+            displayName
+                .orEmpty()
+                .ifBlank {
+                    email?.substringBefore('@')
+                }.orEmpty()
+                .take(MAX_NAME),
+        )
 
     private val me get() = auth.currentUser?.toAccount() ?: throw CloudException(CloudProblem.DENIED)
 
@@ -117,7 +126,14 @@ internal class FirebaseCloud(
                 doc.data(GroupDoc.serializer()).run {
                     val members =
                         memberIds.map {
-                            val role = if (it in leads) GroupRole.LEAD else if (it in planners) GroupRole.PLANNER else GroupRole.VIEWER
+                            val role =
+                                if (it in leads) {
+                                    GroupRole.LEAD
+                                } else if (it in planners) {
+                                    GroupRole.PLANNER
+                                } else {
+                                    GroupRole.VIEWER
+                                }
                             GroupMember(it, names[it].orEmpty(), role)
                         }
                     CloudGroup(doc.id, name, members, personal = doc.id == id)
@@ -144,7 +160,18 @@ internal class FirebaseCloud(
     private suspend fun create(
         group: DocumentReference,
         name: String,
-    ) = me.let { group.set(GroupDoc.serializer(), GroupDoc(name.take(MAX_NAME), listOf(it.id), listOf(it.id), emptyList(), mapOf(it.id to it.name))) }
+    ) = me.let {
+        group.set(
+            GroupDoc.serializer(),
+            GroupDoc(
+                name.take(MAX_NAME),
+                listOf(it.id),
+                listOf(it.id),
+                emptyList(),
+                mapOf(it.id to it.name),
+            ),
+        )
+    }
 
     override suspend fun setRole(
         group: CloudGroup,
@@ -184,12 +211,21 @@ internal class FirebaseCloud(
     override suspend fun deleteGroup(groupId: String) =
         request {
             invites(groupId).forEach { it.delete() }
-            group(groupId).collection("camps").get(Source.SERVER).documents.forEach { remove(CloudCamp(groupId, it.id)) }
+            group(groupId)
+                .collection("camps")
+                .get(Source.SERVER)
+                .documents
+                .forEach { remove(CloudCamp(groupId, it.id)) }
             group(groupId).delete()
         }
 
     private suspend fun invites(groupId: String) =
-        db.collection("invites").where { "group" equalTo groupId }.get(Source.SERVER).documents.map { it.reference }
+        db
+            .collection("invites")
+            .where { "group" equalTo groupId }
+            .get(Source.SERVER)
+            .documents
+            .map { it.reference }
 
     override suspend fun invite(groupId: String): String =
         request {
@@ -213,7 +249,12 @@ internal class FirebaseCloud(
         if (clean.length != CODE_LENGTH) throw CloudException(CloudProblem.BAD_INVITE)
         val invite =
             request {
-                db.collection("invites").document(clean).get(Source.SERVER).takeIf { it.exists }?.data(InviteDoc.serializer())
+                db
+                    .collection("invites")
+                    .document(clean)
+                    .get(Source.SERVER)
+                    .takeIf { it.exists }
+                    ?.data(InviteDoc.serializer())
             }
         if (invite == null || invite.expires.seconds <= Clock.System.now().epochSeconds) throw CloudException(CloudProblem.BAD_INVITE)
         val me = me
@@ -256,7 +297,13 @@ internal class FirebaseCloud(
     override suspend fun removeCamp(camp: CloudCamp) = request { remove(camp) }
 
     private suspend fun remove(camp: CloudCamp) {
-        val parts = camp.parts().get(Source.SERVER).documents.map { it.reference }.sortedByDescending { it.id == CAMP_PART }
+        val parts =
+            camp
+                .parts()
+                .get(Source.SERVER)
+                .documents
+                .map { it.reference }
+                .sortedByDescending { it.id == CAMP_PART }
         // Without its first part the others know that the camp went, and not its tents one by one.
         parts.chunked(MAX_WRITES).ifEmpty { listOf(emptyList()) }.forEachIndexed { i, chunk ->
             val batch = db.batch()
@@ -266,10 +313,21 @@ internal class FirebaseCloud(
         }
     }
 
-    override fun watch(camp: CloudCamp): Flow<CampParts> = camp.parts().confirmed { it.partId to it.data<Map<String, String>>() }.map { it.toMap() }
+    override fun watch(camp: CloudCamp): Flow<CampParts> =
+        camp
+            .parts()
+            .confirmed {
+                it.partId to it.data<Map<String, String>>()
+            }.map { it.toMap() }
 
     override suspend fun fetch(camp: CloudCamp): CampParts =
-        request { camp.parts().get(Source.SERVER).documents.associate { it.partId to it.data<Map<String, String>>() } }
+        request {
+            camp
+                .parts()
+                .get(Source.SERVER)
+                .documents
+                .associate { it.partId to it.data<Map<String, String>>() }
+        }
 
     private val dev.gitlive.firebase.firestore.DocumentSnapshot.partId get() = id.replace("%2F", "/").replace("%25", "%")
 

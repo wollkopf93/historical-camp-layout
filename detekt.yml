@@ -28,6 +28,15 @@ complexity:
     allowedFunctionsPerEnum: 79
 
 style:
+  # Another server can replace Firebase only if nothing else knows about it.
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'dev.gitlive.firebase.*'
+        reason: 'Use CampCloud; only sync/firebase knows which server it is.'
+      - value: 'com.google.firebase.*'
+        reason: 'Use CampCloud; only sync/firebase knows which server it is.'
+    excludes: ['**/sync/firebase/**', '**/FirebaseCloudTest.kt']
   MagicNumber:
     active: false
   MaxLineLength:
