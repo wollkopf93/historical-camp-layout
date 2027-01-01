@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
@@ -36,7 +37,12 @@ import de.voculupo.historicalcamplayout.features.planner.state.zoomIn
 import de.voculupo.historicalcamplayout.features.planner.state.zoomOut
 import de.voculupo.historicalcamplayout.platform.platformScrollZoom
 import de.voculupo.historicalcamplayout.rememberPresetNames
+import de.voculupo.historicalcamplayout.rememberTentNames
 import kotlinx.coroutines.flow.first
+import lagerplaner.composeapp.generated.resources.Res
+import lagerplaner.composeapp.generated.resources.people_of
+import lagerplaner.composeapp.generated.resources.tent_empty
+import org.jetbrains.compose.resources.stringResource
 
 /** The plan: draws the camp and turns taps, drags, pinches and preset drops into view model calls. */
 @Composable
@@ -57,6 +63,8 @@ internal fun PlannerCanvas(
 ) {
     val presetsById = remember(state.presets) { state.presets.associateBy { it.id } }
     val presetNames = rememberPresetNames(state.presets)
+    val tentNames = rememberTentNames(state.project, state.presets)
+    val occupancy = occupancyOf(state)
     val grassBrush = remember { newGrassBrush() }
     val planText = rememberPlanText()
     val backdrop = rememberBackdrop()
@@ -200,6 +208,8 @@ internal fun PlannerCanvas(
                 scenery = scenery,
                 paths = paths,
                 backdrop = backdrop,
+                tentNames = tentNames,
+                occupancy = occupancy,
             )
             val ppm = state.project.pixelsPerMeter
             state.selectedZone?.let { drawZoneSelection(it, ppm, origin, planText) }
@@ -224,6 +234,20 @@ internal fun PlannerCanvas(
                 }
             }
         }
+    }
+}
+
+/** Empty unless the plan shows who sleeps where. */
+@Composable
+private fun occupancyOf(state: PlannerUiState): Map<String, Occupancy> {
+    val view = state.nightView ?: return emptyMap()
+    val camp = state.project
+    return CampPeople.tents(camp, state.presets).associate { (_, asset, preset) ->
+        val places = CampPeople.placesIn(asset, preset)
+        val sleepers = if (view.night == null) CampPeople.peak(camp, asset.id) else CampPeople.sleepers(camp, asset.id, view.night).size
+        val text =
+            if (sleepers == 0) stringResource(Res.string.tent_empty) else stringResource(Res.string.people_of, sleepers, places)
+        asset.id to Occupancy(text, isUsed = sleepers > 0, isOverfull = sleepers > places)
     }
 }
 

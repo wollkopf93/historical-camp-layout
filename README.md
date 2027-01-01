@@ -24,6 +24,9 @@ as a list and a calendar. Runs on **Android** and **desktop** (Windows, macOS, L
 
 Every camp of the season, as a list and a calendar, with place, dates and notes. The next camp is counted down.
 
+Enter who comes along: your regular group and guests, for all nights or just one, each in a tent. The calendar shows who is at
+which camp, and on the desktop a table has the whole year. Names stay out of shared plans unless you include them.
+
 ![Desktop: overview of all camps as a list and a calendar](docs/screenshots/desktop-camps.png)
 
 - Camps go from draft to applied to settled (or declined).

@@ -7,6 +7,7 @@ import de.voculupo.historicalcamplayout.AppSettings
 import de.voculupo.historicalcamplayout.AssetRope
 import de.voculupo.historicalcamplayout.AutoSetupRequest
 import de.voculupo.historicalcamplayout.BlockZone
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.ClothColor
 import de.voculupo.historicalcamplayout.DragHints
 import de.voculupo.historicalcamplayout.GeometryEngine
@@ -63,6 +64,9 @@ class PlannerViewModel(
     /** What the application dialog keeps and exports. */
     val applicant = Applicant(session, storage)
 
+    /** Who comes along and sleeps where. */
+    val campers = session.campers
+
     private val presetsById: Map<String, TentPreset> get() = _uiState.value.presets.associateBy { it.id }
 
     init {
@@ -70,9 +74,9 @@ class PlannerViewModel(
         val saved = storage.loadProjects().map { PlannerDomainOps.sanitized(it, presets.associateBy { p -> p.id }) }
         // One camp opens right away; with several the user picks.
         val only = saved.filterNot { it.template }.singleOrNull()
-        val project = only ?: PlannerProject(id = newId())
         val seen = storage.loadSeenHints().orEmpty()
         val settings = storage.loadSettings() ?: AppSettings()
+        val project = only ?: PlannerProject(id = newId(), campers = CampPeople.everybody(settings.crew))
         _uiState.update {
             it.copy(
                 presets = presets,
@@ -84,6 +88,7 @@ class PlannerViewModel(
                 showWarningLegend = OnboardingHint.WARNING_LEGEND !in seen,
                 darkTheme = settings.darkTheme,
                 contact = settings.contact,
+                crew = settings.crew,
             )
         }
         session.resetHistory(project)
@@ -351,7 +356,7 @@ class PlannerViewModel(
             if (rearrange) {
                 PlannerDomainOps.moveToSpots(result.assets, replaced)
             } else {
-                PlannerDomainOps.withLooksOf(replaced, result.assets)
+                PlannerDomainOps.withLooksOf(replaced, result.assets, inUse = CampPeople.tentsInUse(project))
             }
         return project.copy(
             parcel = request.parcel,

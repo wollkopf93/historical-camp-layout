@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import de.voculupo.historicalcamplayout.IssueKind
+import de.voculupo.historicalcamplayout.NightView
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.inventory.InventoryPane
@@ -95,6 +98,7 @@ import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_info
 import lagerplaner.composeapp.generated.resources.ic_map
 import lagerplaner.composeapp.generated.resources.ic_more
+import lagerplaner.composeapp.generated.resources.ic_people
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_share
 import lagerplaner.composeapp.generated.resources.ic_tent
@@ -106,6 +110,7 @@ import lagerplaner.composeapp.generated.resources.inventory
 import lagerplaner.composeapp.generated.resources.labels_title
 import lagerplaner.composeapp.generated.resources.more
 import lagerplaner.composeapp.generated.resources.nav_plan
+import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.properties
 import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.section_file
@@ -123,7 +128,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class CompactSheet { Properties, More }
+private enum class CompactSheet { Properties, More, People }
 
 /** Space the bottom navigation takes above the system bar; sheets keep their last rows clear of it. */
 private val NavClearance = 96.dp
@@ -134,7 +139,7 @@ private val SheetCorner = 28.dp
 private val SheetCloseDistance = 80.dp
 
 /**
- * Phones: the plan fills the screen. Below it a navigation (Plan · Tents · Auto setup · More); the tent list is a
+ * Phones: the plan fills the screen. Below it a navigation (Plan · Tents · People · Auto setup · More); the tent list is a
  * sheet that closes with the next touch of the plan or tent picked, properties and the more menu are modal sheets.
  */
 @Composable
@@ -148,6 +153,7 @@ internal fun CompactLayout(
 ) {
     var sheet by remember { mutableStateOf<CompactSheet?>(null) }
     // Keeps the sheet's content visible while it slides out.
+    var personId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSheet by remember { mutableStateOf(CompactSheet.Properties) }
     LaunchedEffect(sheet) { sheet?.let { lastSheet = it } }
     val currentOnDim by rememberUpdatedState(onDim)
@@ -167,12 +173,14 @@ internal fun CompactLayout(
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
     // With nothing open here, Back is the navigation's and leads to the overview.
-    PlatformBackHandler(enabled = sheet != null || showWarnings || tentsOpen || hasSelection) {
+    PlatformBackHandler(enabled = sheet != null || showWarnings || tentsOpen || hasSelection || state.nightView != null) {
         when {
+            sheet == CompactSheet.People && personId != null -> personId = null
             sheet != null -> sheet = null
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
-            else -> viewModel.setSelection(emptySet())
+            hasSelection -> viewModel.setSelection(emptySet())
+            else -> viewModel.campers.showNights(null)
         }
     }
 
@@ -241,23 +249,7 @@ internal fun CompactLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                FloatingSurface(modifier = Modifier.weight(1f, fill = false)) {
-                    Row(modifier = Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CampsButton(viewModel)
-                        TextButton(onClick = actions.onEditCamp) {
-                            Text(
-                                state.project.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
-            }
+            CampRow(state, viewModel, actions.onEditCamp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 MapTools(state, viewModel)
                 StatusPill(
@@ -281,7 +273,12 @@ internal fun CompactLayout(
                     onIssueClick = {
                         showWarnings = false
                         tentsOpen = false
-                        viewModel.setSelection(it.assetIds.toSet())
+                        if (it.kind == IssueKind.NO_TENT) {
+                            personId = null
+                            sheet = CompactSheet.People
+                        } else {
+                            viewModel.setSelection(it.assetIds.toSet())
+                        }
                     },
                     onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                 )
@@ -348,10 +345,13 @@ internal fun CompactLayout(
             SnackbarHost(snackbar)
             val free = sheet == null && !tentsOpen
             AnimatedValue(
-                state.project.notes.takeIf { it.isNotBlank() && !hasSelection && free && !state.showStartCard },
+                state.project.notes.takeIf { it.isNotBlank() && !hasSelection && state.nightView == null && free && !state.showStartCard },
                 enter = Motion.fromBottom,
                 exit = Motion.toBottom,
             ) { NotesCard(it, actions.onEditCamp, Modifier.fillMaxWidth()) }
+            AnimatedValue(state.nightView.takeIf { !hasSelection && free }, enter = Motion.fromBottom, exit = Motion.toBottom) {
+                NightCard(state, it, onPick = viewModel.campers::showNights)
+            }
             AnimatedValue(state.takeIf { hasSelection && free }, enter = Motion.fromBottom, exit = Motion.toBottom) { shown ->
                 val zone = shown.selectedZone
                 if (zone == null) {
@@ -365,6 +365,7 @@ internal fun CompactLayout(
             BottomNavigation(
                 planActive = sheet == null && !tentsOpen,
                 tentsOpen = tentsOpen,
+                peopleOpen = sheet == CompactSheet.People,
                 moreOpen = sheet == CompactSheet.More,
                 onPlan = {
                     sheet = null
@@ -374,6 +375,11 @@ internal fun CompactLayout(
                 onTents = {
                     sheet = null
                     tentsOpen = !tentsOpen
+                },
+                onPeople = {
+                    tentsOpen = false
+                    personId = null
+                    sheet = if (sheet == CompactSheet.People) null else CompactSheet.People
                 },
                 onAutoSetup = actions.onOpenAutoSetup,
                 onMore = {
@@ -407,7 +413,13 @@ internal fun CompactLayout(
         ) {
             val shown = sheet ?: lastSheet
             ModalSheet(
-                title = if (shown == CompactSheet.Properties) Res.string.properties else Res.string.more,
+                title = {
+                    when (shown) {
+                        CompactSheet.Properties -> SheetTitle(stringResource(Res.string.properties))
+                        CompactSheet.More -> SheetTitle(stringResource(Res.string.more))
+                        CompactSheet.People -> PeopleTitle(state.project)
+                    }
+                },
                 onClose = { sheet = null },
             ) {
                 if (shown == CompactSheet.Properties) {
@@ -418,6 +430,19 @@ internal fun CompactLayout(
                         onEditPreset = actions.onEditPreset,
                         onDelete = deleteWithUndo,
                         fillWidth = true,
+                    )
+                } else if (shown == CompactSheet.People) {
+                    PeoplePane(
+                        state,
+                        viewModel.campers,
+                        personId,
+                        onPerson = { personId = it },
+                        onEditCrew = actions.onEditCrew,
+                        onShowOnPlan = { night ->
+                            sheet = null
+                            viewModel.setSelection(emptySet())
+                            viewModel.campers.showNights(NightView(night))
+                        },
                     )
                 } else {
                     MoreSheetContent(
@@ -444,13 +469,41 @@ internal fun CompactLayout(
     }
 }
 
+/** The way back, the name of the camp, undo and redo. */
+@Composable
+private fun CampRow(
+    state: PlannerUiState,
+    viewModel: PlannerViewModel,
+    onEditCamp: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FloatingSurface(modifier = Modifier.weight(1f, fill = false)) {
+            Row(modifier = Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CampsButton(viewModel)
+                TextButton(onClick = onEditCamp) {
+                    Text(
+                        state.project.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        FloatingSurface { Row(modifier = Modifier.padding(horizontal = 4.dp)) { UndoRedoButtons(state, viewModel) } }
+    }
+}
+
 @Composable
 private fun BottomNavigation(
     planActive: Boolean,
     tentsOpen: Boolean,
+    peopleOpen: Boolean,
     moreOpen: Boolean,
     onPlan: () -> Unit,
     onTents: () -> Unit,
+    onPeople: () -> Unit,
     onAutoSetup: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -463,6 +516,7 @@ private fun BottomNavigation(
         NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp, modifier = Modifier.height(72.dp)) {
             NavItem(planActive, Res.drawable.ic_map, Res.string.nav_plan, onPlan)
             NavItem(tentsOpen, Res.drawable.ic_tent, Res.string.inventory, onTents)
+            NavItem(peopleOpen, Res.drawable.ic_people, Res.string.people, onPeople)
             NavItem(false, Res.drawable.ic_auto_setup, Res.string.auto_setup_short, onAutoSetup)
             NavItem(moreOpen, Res.drawable.ic_more, Res.string.more, onMore)
         }
@@ -554,7 +608,7 @@ private fun DragHandle(onClose: () -> Unit) {
 
 @Composable
 private fun ModalSheet(
-    title: StringResource,
+    title: @Composable () -> Unit,
     onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -588,15 +642,20 @@ private fun ModalSheet(
                     ),
             ) {
                 DragHandle(onClose)
-                Text(
-                    stringResource(title),
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                title()
             }
             content()
         }
     }
+}
+
+@Composable
+private fun SheetTitle(text: String) {
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        style = MaterialTheme.typography.titleLarge,
+    )
 }
 
 /** Phone "More": project, file actions, the less frequent tools and settings. */
@@ -620,13 +679,13 @@ private fun MoreSheetContent(
         actions.onSharePng?.let { onSharePng ->
             MenuHeading(Res.string.section_share)
             MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
-            MenuRow(Res.drawable.ic_share, Res.string.share_file, run(viewModel.camps::shareFile))
+            MenuRow(Res.drawable.ic_share, Res.string.share_file, run(actions.onShareFile))
         }
         MenuHeading(Res.string.section_file)
         if (state.project.assets.isNotEmpty()) {
             MenuRow(Res.drawable.ic_application, Res.string.application, run(actions.onOpenApplication))
         }
-        MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
+        MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(actions.onExportFile))
         MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
         MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
         MenuHeading(Res.string.section_plan)

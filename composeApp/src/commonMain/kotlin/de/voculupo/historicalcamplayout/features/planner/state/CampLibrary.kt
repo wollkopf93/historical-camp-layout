@@ -1,8 +1,10 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampSetup
 import de.voculupo.historicalcamplayout.CampStatus
+import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.Notice
 import de.voculupo.historicalcamplayout.PendingImport
 import de.voculupo.historicalcamplayout.PlannerProject
@@ -13,6 +15,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.
 import de.voculupo.historicalcamplayout.fileName
 import de.voculupo.historicalcamplayout.readCampFile
 import de.voculupo.historicalcamplayout.toJson
+import de.voculupo.historicalcamplayout.withoutPeople
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
@@ -36,7 +39,10 @@ class CampLibrary internal constructor(
     /** A new camp is written only once there is something in it. */
     internal fun writeOpen(): Boolean {
         val state = uiState.value
-        val untouched = state.project.copy(id = "", pixelsPerMeter = PlannerDomainOps.DEFAULT_PIXELS_PER_METER) == PlannerProject()
+        // A new camp starts with the group on its list, which alone is nothing to keep.
+        val campers = if (state.project.campers == CampPeople.everybody(state.crew)) emptyList() else state.project.campers
+        val blank = state.project.copy(id = "", pixelsPerMeter = PlannerDomainOps.DEFAULT_PIXELS_PER_METER, campers = campers)
+        val untouched = blank == PlannerProject()
         return (untouched && state.camps.none { it.id == state.project.id }) || write(state.project)
     }
 
@@ -54,6 +60,23 @@ class CampLibrary internal constructor(
         val state = uiState.value
         state.camps.filter { it.id != state.project.id }.forEach { camp -> camp.transform().takeIf { it != camp }?.let(::store) }
     }
+
+    /** Changes one camp, as an undo step when it is the open one. */
+    internal fun edit(
+        id: String,
+        transform: PlannerProject.() -> PlannerProject,
+    ) {
+        val state = uiState.value
+        if (id == state.project.id) {
+            editOpen(transform)
+            store(uiState.value.project)
+        } else {
+            state.camps.firstOrNull { it.id == id }?.let { camp -> camp.transform().takeIf { it != camp }?.let(::store) }
+        }
+    }
+
+    /** An empty camp with the whole group. */
+    internal fun newCamp() = PlannerProject(id = newId(), campers = CampPeople.everybody(uiState.value.crew))
 
     /** When writing fails the camp still stays in the overview, so its edits last until the app closes. */
     private fun write(camp: PlannerProject): Boolean {
@@ -101,7 +124,7 @@ class CampLibrary internal constructor(
             "" -> {
                 saveOpen()
                 val source = uiState.value.camps.firstOrNull { it.id == planFromId }
-                val blank = PlannerProject(id = newId()).withDetails(clean)
+                val blank = newCamp().withDetails(clean)
                 val camp = if (source == null) blank else CampPlans.withPlanOf(blank, source)
                 store(camp)
                 open(camp.id)
@@ -144,8 +167,13 @@ class CampLibrary internal constructor(
         val camp = uiState.value.camps.firstOrNull { it.id == id } ?: return
         store(
             camp
-                .copy(id = newId(), name = "${camp.name} $copySuffix", startDate = null, endDate = null)
-                .withStatus(CampStatus.DRAFT),
+                .copy(
+                    id = newId(),
+                    name = "${camp.name} $copySuffix",
+                    startDate = null,
+                    endDate = null,
+                    campers = CampPeople.nextTime(camp, uiState.value.crew),
+                ).withStatus(CampStatus.DRAFT),
         )
     }
 
@@ -157,25 +185,28 @@ class CampLibrary internal constructor(
             return uiState.tell(Notice.DELETE_FAILED)
         }
         uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == id }) }
-        if (id == uiState.value.project.id) show(PlannerProject(id = newId()))
+        if (id == uiState.value.project.id) show(newCamp())
     }
 
     private fun PlannerProject.withDetails(from: PlannerProject) =
-        copy(
+        CampPeople.withDates(this, from.startDate, from.endDate).copy(
             name = from.name,
             place = from.place,
-            startDate = from.startDate,
-            endDate = from.endDate,
             draft = from.draft,
             application = from.application,
             notes = from.notes,
         )
 
-    private fun openCampFile() = uiState.value.let { PlannerDomainOps.withCustomPresets(it.project, it.presets) }
+    private fun openCampFile(withNames: Boolean) =
+        uiState.value
+            .let { PlannerDomainOps.withCustomPresets(it.project, it.presets) }
+            .let { if (withNames) it else it.withoutPeople() }
 
-    fun exportFile() = storage.exportProjectFile(CAMP_FILE, openCampFile().toJson(), ::exportFailed)
+    /** Without names the list of people is left out. */
+    fun exportFile(withNames: Boolean = false) = storage.exportProjectFile(CAMP_FILE, openCampFile(withNames).toJson(), ::exportFailed)
 
-    fun shareFile() = openCampFile().let { storage.shareProjectFile("${it.fileName()}.json", it.toJson(), ::exportFailed) }
+    fun shareFile(withNames: Boolean = false) =
+        openCampFile(withNames).let { storage.shareProjectFile("${it.fileName()}.json", it.toJson(), ::exportFailed) }
 
     val canShare: Boolean get() = storage.canShare
 
@@ -187,7 +218,7 @@ class CampLibrary internal constructor(
     private fun setupFile(): String {
         saveOpen()
         val state = uiState.value
-        return CampSetup(state.camps, state.presets.filter { it.userModified }).toJson()
+        return CampSetup(state.camps, state.presets.filter { it.userModified }, state.crew).toJson()
     }
 
     private fun exportFailed() = uiState.tell(Notice.EXPORT_FAILED)
@@ -229,6 +260,7 @@ class CampLibrary internal constructor(
             uiState.update { it.copy(presets = result.presets.sortedBy { type -> type.name }) }
             saveInventory()
         }
+        takeCrew(file.crew)
         // The open plan first, or saving it would undo its replacement.
         result.camps.firstOrNull { it.id == before.project.id }?.let { if (newTypes || it != before.project) show(it) }
         // A camp that was deleted here may come back from a file.
@@ -242,6 +274,15 @@ class CampLibrary internal constructor(
         }
         // Files from before the types were exported along.
         if (result.missesTypes) uiState.tell(Notice.IMPORT_MISSING_TYPES)
+    }
+
+    /** Adds who is not in the group here yet. */
+    private fun takeCrew(members: List<CrewMember>) {
+        val here = uiState.value.crew
+        val added = members.filter { member -> here.none { it.id == member.id } }
+        if (added.isEmpty()) return
+        uiState.update { it.copy(crew = here + added) }
+        storage.changeSettings { copy(crew = here + added) }
     }
 
     private companion object {

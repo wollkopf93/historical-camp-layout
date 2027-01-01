@@ -8,12 +8,22 @@ that part its version number.
 
 ### Deutsch
 
+- Neu: Leute. Trag ein, wer mitkommt, für welche Nächte und in welches Zelt, auch jede Nacht in ein anderes. Deine feste Gruppe steht bei jedem neuen Lager gleich mit drin, Gäste nur bei einem.
+- Zelte heißen nach den Leuten darin, zum Beispiel „Julians Zelt“. Jedes Zelt hat Schlafplätze, und der Plan zeigt dir für jede Nacht, wo etwas frei oder zu voll ist.
+- Der Kalender zeigt, wer bei welchem Markt dabei ist. Am Computer gibt es dazu eine Tabelle für das ganze Jahr.
+- Teilst du einen Plan, bleiben die Namen weg, solange du sie nicht mitgibst.
+- Ein Zelt darf halb unter einem Sonnensegel stehen. Ist es höher als die Segelkante, bekommst du einen Hinweis statt einer Kollision.
 - Der Plan lässt sich nur noch so weit verkleinern, dass der ganze Platz mit etwas Umgebung zu sehen ist. Auch beim Verschieben bleibst du im Gelände.
 - Handy: Uhrzeit, Akku und die Android-Tasten sind jetzt auf jeder Seite gut lesbar, auch im dunklen Design.
 - Namen von Sperrzonen auf dem Plan und kleine graue Texte im dunklen Design sind besser lesbar.
 
 ### English
 
+- New: people. Enter who comes along, for which nights and into which tent, a different one each night if you like. Your regular group is on the list of every new camp, guests only at one.
+- Tents are called after the people in them, for example "Julian's tent". Every tent has sleeping places, and the plan shows for each night where there is room or too many people.
+- The calendar shows who is at which market. On the computer there is a table of the whole year as well.
+- When you share a plan, names are left out unless you choose to include them.
+- A tent may stand half under a sun sail. If it is higher than the edge of the sail, you get a hint instead of a collision.
 - Zooming out now stops once the whole site and a little of its surroundings are in view. Moving the plan never leaves the landscape either.
 - Phone: the clock, the battery and the Android buttons are now easy to read on every page, in the dark theme too.
 - Names of blocked zones on the plan and small grey texts in the dark theme are easier to read.

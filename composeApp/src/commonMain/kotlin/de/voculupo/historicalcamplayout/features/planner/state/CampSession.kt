@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.PlanChecker
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerToolMode
@@ -28,6 +29,9 @@ class CampSession internal constructor(
     /** The saved camps, their templates and files. */
     val camps = CampLibrary(state, storage, show = ::show, editOpen = { mutateProject(transform = it) })
 
+    /** The fixed group, and who is at the camps. */
+    val campers = Campers(this, storage)
+
     internal val lastCommitted: PlannerProject? get() = history.lastCommitted
 
     /** Opens [project] with a clean slate: nothing selected, no undo steps. */
@@ -40,6 +44,7 @@ class CampSession internal constructor(
                 selectedAssetIds = emptySet(),
                 selectedRopeIndex = null,
                 selectedZoneId = null,
+                nightView = null,
                 dragHints = null,
                 currentTool = PlannerToolMode.Select,
                 activePresetId = null,
@@ -135,10 +140,11 @@ class CampSession internal constructor(
 
     internal fun recomputeWarnings() {
         val report = state.value.let { PlanChecker.evaluate(it.project, it.presets) }
+        val people = state.value.let { CampPeople.issues(it.project, it.presets) }
         state.update {
             it.copy(
-                warnings = report.issues,
-                warningAssetIds = report.warningCollisions,
+                warnings = report.issues + people,
+                warningAssetIds = report.warningCollisions + people.flatMap { issue -> issue.assetIds },
                 hardCollisionAssetIds = report.hardCollisions,
                 hiddenRopeIndices = report.hiddenRopeIndices,
             )

@@ -89,7 +89,7 @@ object CampPlans {
         )
     }
 
-    /** Site, tents, zones and gaps of [source]; name, place, dates and notes stay, and so does the number of people if it is known. */
+    /** Site, tents, zones and gaps of [source]; name, place, dates, notes and people stay, and so does their number if it is known. */
     fun withPlanOf(
         camp: PlannerProject,
         source: PlannerProject,
@@ -101,7 +101,21 @@ object CampPlans {
             autoSetup = source.autoSetup,
             spacing = source.spacing,
             people = camp.people ?: source.people,
+            campers = if (camp.template) source.campers else intoTentsOf(camp.campers, source),
         )
+
+    /** Whoever had a tent in the plan of [source] gets it again. */
+    private fun intoTentsOf(
+        campers: List<Camper>,
+        source: PlannerProject,
+    ): List<Camper> {
+        val tents = source.assets.map { it.id }.toSet()
+        val before = source.campers.associateBy { it.id }
+        return campers.map { camper ->
+            val old = before[camper.id]
+            if (camper.tentId in tents || old == null) camper else camper.copy(tentId = old.tentId, tentSince = old.tentSince)
+        }
+    }
 
     /** Every saved camp with something on its plan, except the open one. Templates first, then the latest camps. */
     fun sources(

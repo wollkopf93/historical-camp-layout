@@ -58,10 +58,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import de.voculupo.historicalcamplayout.CalendarBar
 import de.voculupo.historicalcamplayout.CalendarWeek
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.CampSchedule
 import de.voculupo.historicalcamplayout.CampStatus
+import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.PlannerProject
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -117,7 +120,11 @@ internal fun CampCalendar(
     today: LocalDate,
     onOpen: (id: String) -> Unit,
     listMonth: Boolean,
+    crew: List<CrewMember> = emptyList(),
 ) {
+    val people = remember(camps, crew) { calendarPeople(camps, crew) }
+    var personId by rememberSaveable { mutableStateOf<String?>(null) }
+    val person = people.firstOrNull { it.id == personId }
     val firstMonth = remember(camps, today) { CampSchedule.firstMonth(camps, today) }
     // Opens where the next camp is, not on an empty month. In months since year 0, as pages shift with the oldest camp.
     var shown by rememberSaveable { mutableStateOf((CampSchedule.overview(camps, today).next?.startDate ?: today).monthNumber()) }
@@ -158,7 +165,7 @@ internal fun CampCalendar(
                         val first = LocalDate(month.year, m, 1)
                         MonthButton(
                             name = monthNames.name(first),
-                            camps = CampSchedule.inMonth(camps, first),
+                            camps = CampSchedule.inMonth(camps, first).filter { person == null || person.isAt(it) },
                             selected = first == month,
                             enabled = first >= firstMonth,
                             onClick = { goTo(first) },
@@ -169,11 +176,17 @@ internal fun CampCalendar(
             }
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+            // Level with the title of the month, which turns with the page.
+            if (people.isNotEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 6.dp).zIndex(1f), contentAlignment = Alignment.TopEnd) {
+                    PersonPicker(people, person, onPick = { personId = it })
+                }
+            }
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp)) {
                 // All months are as high as six weeks. One with even more camps makes the content below glide, not jump.
                 HorizontalPager(pager, modifier = Modifier.animateContentSize(), verticalAlignment = Alignment.Top) { page ->
                     val shownMonth = firstMonth.plus(page, DateTimeUnit.MONTH)
-                    MonthPage(camps, shownMonth, today, onOpen, minWeekHeight = if (listMonth) 60.dp else 92.dp)
+                    MonthPage(camps, shownMonth, today, onOpen, person, minWeekHeight = if (listMonth) 60.dp else 92.dp)
                 }
                 Legend()
             }
@@ -181,7 +194,7 @@ internal fun CampCalendar(
         if (listMonth) {
             AnimatedContent(month, transitionSpec = { Motion.step(forward = targetState > initialState) }) { listed ->
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MonthList(CampSchedule.inMonth(camps, listed), onOpen)
+                    MonthList(CampSchedule.inMonth(camps, listed), person, onOpen)
                 }
             }
         }
@@ -196,6 +209,7 @@ private fun MonthPage(
     firstOfMonth: LocalDate,
     today: LocalDate,
     onOpen: (id: String) -> Unit,
+    person: CalendarPerson?,
     minWeekHeight: Dp,
 ) {
     Column {
@@ -223,7 +237,7 @@ private fun MonthPage(
             CampSchedule.weeks(camps, firstOfMonth).forEach { week ->
                 Column {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Week(week, firstOfMonth.month.ordinal + 1, today, onOpen, minHeight = minWeekHeight)
+                    Week(week, firstOfMonth.month.ordinal + 1, today, onOpen, person, minHeight = minWeekHeight)
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -278,6 +292,7 @@ private fun Week(
     month: Int,
     today: LocalDate,
     onOpen: (id: String) -> Unit,
+    person: CalendarPerson?,
     minHeight: Dp,
 ) {
     Column(modifier = Modifier.heightIn(min = minHeight).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -297,9 +312,7 @@ private fun Week(
                         modifier =
                             Modifier
                                 .background(
-                                    if (day ==
-                                        today
-                                    ) {
+                                    if (day == today) {
                                         MaterialTheme.colorScheme.secondaryContainer
                                     } else {
                                         Color.Transparent
@@ -315,7 +328,7 @@ private fun Week(
                 var column = 0
                 bars.forEach { bar ->
                     if (bar.firstColumn > column) Spacer(Modifier.weight((bar.firstColumn - column).toFloat()))
-                    Bar(bar, { onOpen(bar.camp.id) }, Modifier.weight((bar.lastColumn - bar.firstColumn + 1).toFloat()))
+                    Bar(bar, person, { onOpen(bar.camp.id) }, Modifier.weight((bar.lastColumn - bar.firstColumn + 1).toFloat()))
                     column = bar.lastColumn + 1
                 }
                 if (column < 7) Spacer(Modifier.weight((7 - column).toFloat()))
@@ -327,32 +340,46 @@ private fun Week(
 @Composable
 private fun Bar(
     bar: CalendarBar,
+    person: CalendarPerson?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val left = if (bar.begins) BarHeight / 2 else 0.dp
     val right = if (bar.ends) BarHeight / 2 else 0.dp
     val shape = RoundedCornerShape(topStart = left, bottomStart = left, topEnd = right, bottomEnd = right)
-    val color = bar.camp.status.color
-    Box(
+    val away = person != null && !person.isAt(bar.camp)
+    val color = if (away) MaterialTheme.colorScheme.outline else bar.camp.status.color
+    val dashed = away || bar.camp.isDraft
+    val count = CampPeople.coming(bar.camp).size
+    Row(
         modifier =
             modifier
                 .padding(horizontal = 1.dp)
                 .height(BarHeight)
                 .clip(shape)
                 .clickable(onClick = onClick)
-                .then(if (bar.camp.isDraft) Modifier.dashedBorder(color) else Modifier.background(color))
+                .then(if (dashed) Modifier.dashedBorder(color) else Modifier.background(color))
                 .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             bar.camp.name,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (bar.camp.isDraft) color else MaterialTheme.colorScheme.onPrimary,
+            color = if (dashed) color else MaterialTheme.colorScheme.onPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        // A bar of one day is too short for more than the name.
+        if (count > 0 && bar.ends && bar.lastColumn > bar.firstColumn) {
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (dashed) color else MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
     }
 }
 
@@ -386,6 +413,7 @@ private fun Legend() {
 @Composable
 private fun MonthList(
     camps: List<PlannerProject>,
+    person: CalendarPerson?,
     onOpen: (id: String) -> Unit,
 ) {
     if (camps.isEmpty()) {
@@ -405,6 +433,7 @@ private fun MonthList(
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(camp.name, style = MaterialTheme.typography.titleSmall)
                 Text(campDates(camp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CampPeopleLines(camp, person)
             }
         }
     }

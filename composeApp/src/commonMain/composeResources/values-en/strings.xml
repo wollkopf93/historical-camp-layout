@@ -514,4 +514,97 @@
     <string name="outline_rectangle">Rectangle</string>
     <string name="outline_free">Free shape</string>
     <string name="zone_shape_hint">Drag the corners on the plan. A dot on a side becomes a new corner; dragged back onto the side it disappears again.</string>
+    <string name="people">People</string>
+    <string name="people_all">All</string>
+    <string name="people_crew">Camp group</string>
+    <string name="people_guests">Guests</string>
+    <string name="people_guest">Guest</string>
+    <string name="people_of">%1$d of %2$d</string>
+    <string name="people_homeless_one">%1$s has no tent yet</string>
+    <string name="people_homeless">%1$d people have no tent yet</string>
+    <string name="people_no_tent">No tent yet</string>
+    <string name="people_some_nights_no_tent">No tent for some nights yet</string>
+    <string name="people_not_coming">Not coming</string>
+    <string name="people_coming">Coming</string>
+    <string name="people_add_guest">Add guest</string>
+    <string name="people_add">Add person</string>
+    <string name="people_add_crew">Add the whole group</string>
+    <string name="people_edit_crew">Edit group</string>
+    <string name="people_on_plan">Show on the plan</string>
+    <string name="people_empty">Enter who comes along. The camp group is on the list of every new camp from the start, guests only on this one.</string>
+    <string name="people_total">Together</string>
+    <string name="person_name">Name</string>
+    <string name="person_crew_text">Belongs to the group and is on the list of every new camp from the start.</string>
+    <string name="person_guest_text">Only at this camp, for a single night too.</string>
+    <string name="person_nights">Nights</string>
+    <string name="person_all_nights">all nights</string>
+    <string name="person_no_night">no night</string>
+    <string name="person_nights_count">%1$d of %2$d nights</string>
+    <string name="person_sleeps_in">Sleeps in</string>
+    <string name="person_same_tent">Always the same</string>
+    <string name="person_tent_per_night">By night</string>
+    <string name="person_remove">Remove from this camp</string>
+    <string name="person_night_label">%1$s, night %2$s</string>
+    <string name="night_between">%1$s to %2$s</string>
+    <string name="night_title">Night from %1$s to %2$s</string>
+    <string name="night">Night</string>
+    <string name="night_summary_all">%1$d people on %2$d nights</string>
+    <string name="night_pick">Pick a night to see which tents are free.</string>
+    <string name="night_tents">%1$d people, %2$d tents taken, %3$d empty</string>
+    <string name="night_homeless">%1$s, %2$d without a tent</string>
+    <string name="tent_of">%1$s's tent</string>
+    <string name="tent_of_s">%1$s's tent</string>
+    <string name="tent_free">%1$d of %2$d free</string>
+    <string name="tent_full">full</string>
+    <string name="tent_empty">empty</string>
+    <string name="tent_places">Sleeping places</string>
+    <string name="tent_sleepers">Who sleeps here</string>
+    <string name="tent_no_sleepers">Nobody yet. Without people the tent keeps the name of its type.</string>
+    <string name="tent_homeless">Without a tent:</string>
+    <string name="tent_take_out">Take %1$s out of the tent</string>
+    <string name="tent_name_from_people">Comes from the first person in the tent. Whatever you type yourself goes first.</string>
+    <string name="tent_name_own">Your own name. Leave it empty to go back to the name of the people.</string>
+    <string name="issue_under_sail">%1$s stands half under %2$s and is taller: %3$s m, sail edge %4$s m.</string>
+    <string name="issue_tent_overfull">%1$s is overfull in the night %2$s: %3$d people, %4$d places.</string>
+    <string name="issue_tent_overfull_once">%1$s is overfull: %2$d people, %3$d places.</string>
+    <string name="crew_add">New person</string>
+    <string name="crew_empty">Nobody in the group yet. Whoever is listed here is on every new camp from the start.</string>
+    <string name="crew_camps">%1$d camps in %2$d</string>
+    <string name="crew_camps_one">1 camp in %1$d</string>
+    <string name="crew_no_camps">No camp in %1$d</string>
+    <string name="crew_guests">Guests so far</string>
+    <string name="crew_admit">Add to group</string>
+    <string name="crew_rename">Rename</string>
+    <string name="crew_dismiss">Remove from group</string>
+    <string name="crew_dismiss_hint">%1$s stays on the camps already planned, as a guest.</string>
+    <string name="crew_name_taken">This name is already taken.</string>
+    <string name="share_names">Include names</string>
+    <string name="share_names_image">Off: the tents only show their number.</string>
+    <string name="share_names_file">Off: the list of people is left out of the file.</string>
+    <string name="calendar_everybody">Everybody</string>
+    <string name="calendar_pick_person">Choose a person</string>
+    <string name="calendar_camps">%1$d camps</string>
+    <string name="calendar_camps_one">1 camp</string>
+    <string name="calendar_people">%1$d people</string>
+    <string name="calendar_people_one">1 person</string>
+    <string name="calendar_partly">%1$s only %2$s</string>
+    <string name="calendar_guests">Guests: %1$s</string>
+    <string name="calendar_there">%1$s is there: %2$s</string>
+    <string name="calendar_not_there">%1$s is not there</string>
+    <string name="year_month">Month</string>
+    <string name="year_people">Who comes</string>
+    <string name="year_all">all</string>
+    <string name="year_hint">“all” means all nights, otherwise the nights are listed. Click a field to change them.</string>
+    <string name="year_empty">No camp with a date in this year yet.</string>
+    <string name="year_nobody">No people yet. Enter the group under “Camp group”.</string>
+    <string name="year_cell">%1$s at %2$s</string>
+    <string-array name="weekdays_long">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
+    </string-array>
 </resources>

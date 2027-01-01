@@ -265,19 +265,31 @@ internal object PlannerDomainOps {
         }
     }
 
-    /** The new [drafted] tents take over the names and colors the user gave to the [replaced] ones of the same type. */
+    /**
+     * The new [drafted] tents take the place of the [replaced] ones of the same type: their names, colors, sleeping places
+     * and the people in them, who know their tent by its id. [inUse] are the tents with people; they go first.
+     */
     fun withLooksOf(
         replaced: List<PlacedAsset>,
         drafted: List<PlacedAsset>,
+        inUse: Set<String> = emptySet(),
     ): List<PlacedAsset> {
         val looks =
             replaced
-                .filter { !hasDefaultLabel(it) || it.color != ClothColor.LINEN || it.stripes != null }
+                .filter {
+                    it.id in inUse || it.sleeps != null || !hasDefaultLabel(it) || it.color != ClothColor.LINEN || it.stripes != null
+                }.sortedBy { it.id !in inUse }
                 .groupBy { it.presetId }
                 .mapValues { it.value.toMutableList() }
         return drafted.map { asset ->
             val old = looks[asset.presetId]?.removeFirstOrNull() ?: return@map asset
-            asset.copy(label = if (hasDefaultLabel(old)) asset.label else old.label, color = old.color, stripes = old.stripes)
+            asset.copy(
+                id = if (old.id in inUse) old.id else asset.id,
+                label = if (hasDefaultLabel(old)) asset.label else old.label,
+                color = old.color,
+                stripes = old.stripes,
+                sleeps = old.sleeps,
+            )
         }
     }
 

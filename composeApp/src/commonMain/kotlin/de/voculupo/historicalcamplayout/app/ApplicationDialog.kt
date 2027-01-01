@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CampNeeds
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.CampStatus
 import de.voculupo.historicalcamplayout.Contact
@@ -110,7 +111,7 @@ internal fun ApplicationDialog(
     val needs = remember(project, presets) { CampPlans.needs(project, presets) }
     val sketch = remember(project, presets) { CampPlans.sketch(project, presets) }
     val size = needs.area?.let { areaText(it) } ?: "–"
-    var peopleText by rememberSaveable { mutableStateOf(project.people?.toString().orEmpty()) }
+    var peopleText by rememberSaveable { mutableStateOf(CampPeople.headCount(project)?.toString().orEmpty()) }
     var name by rememberSaveable { mutableStateOf(savedContact.name) }
     var email by rememberSaveable { mutableStateOf(savedContact.email) }
     var phone by rememberSaveable { mutableStateOf(savedContact.phone) }
@@ -128,7 +129,8 @@ internal fun ApplicationDialog(
     val texts = sheetTexts(project, presets, needs, people, contact)
     val fileName = "${stringResource(Res.string.application_sheet)} ${project.fileName()}.pdf"
 
-    fun keep() = actions.onKeep(people, contact)
+    // Nobody typed a number of their own: it keeps following the list.
+    fun keep() = actions.onKeep(people.takeIf { project.people != null || it != CampPeople.headCount(project) }, contact)
 
     fun withSheet(use: (fileName: String, pdf: ByteArray) -> Unit) {
         keep()

@@ -67,6 +67,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.makeSiteRectangle
 import de.voculupo.historicalcamplayout.features.properties.parsePositive
 import de.voculupo.historicalcamplayout.platform.textDialogProperties
 import de.voculupo.historicalcamplayout.presetDisplayName
+import de.voculupo.historicalcamplayout.rememberAssetNames
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
@@ -581,7 +582,7 @@ internal fun SelectionCard(
                             if (selected.size > 1) {
                                 stringResource(Res.string.selection_title, selected.size)
                             } else {
-                                preset?.let { assetDisplayLabel(first, presetDisplayName(it)) } ?: first.label
+                                rememberAssetNames(state.project, state.presets)[first.id].orEmpty()
                             }
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (selected.size == 1 && preset != null) {
@@ -620,28 +621,38 @@ internal fun PillToggle(
     secondSelected: Boolean,
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+) = PillChoice(listOf(stringResource(first), stringResource(second)), if (secondSelected) 1 else 0, { onChange(it == 1) }, modifier)
+
+/** One of a few, like [PillToggle]; the [details] behind the labels are quieter. */
+@Composable
+internal fun PillChoice(
+    labels: List<String>,
+    selected: Int,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    details: List<String> = emptyList(),
 ) {
+    val narrow = labels.size > 2
     Row(modifier = modifier.width(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf(false to first, true to second).forEach { (value, label) ->
-            val selected = secondSelected == value
+        labels.forEachIndexed { i, label ->
             val colors = MaterialTheme.colorScheme
-            Box(
+            val color = if (selected == i) colors.onSecondaryContainer else colors.onSurfaceVariant
+            Row(
                 modifier =
                     Modifier
                         .weight(1f)
                         .heightIn(min = 40.dp)
                         .clip(CircleShape)
-                        .background(animateColorAsState(colors.secondaryContainer.copy(alpha = if (selected) 1f else 0f)).value)
-                        .selectable(selected, role = Role.RadioButton, onClick = { onChange(value) })
-                        .padding(horizontal = 18.dp),
-                contentAlignment = Alignment.Center,
+                        .background(animateColorAsState(colors.secondaryContainer.copy(alpha = if (selected == i) 1f else 0f)).value)
+                        .selectable(selected == i, role = Role.RadioButton, onClick = { onPick(i) })
+                        .padding(horizontal = if (narrow) 10.dp else 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Text(label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+                details.getOrNull(i)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = color.copy(alpha = 0.75f), maxLines = 1)
+                }
             }
         }
     }

@@ -20,6 +20,8 @@ data class AppSettings(
     /** Null follows the system. */
     val darkTheme: Boolean? = null,
     val contact: Contact = Contact(),
+    /** The fixed group; every new camp starts with all of them. */
+    val crew: List<CrewMember> = emptyList(),
 )
 
 /** Whom an organizer can ask. Belongs to the user, not to a camp, so it is never in an exported camp file. */
@@ -131,6 +133,7 @@ data class CampSetup(
     val camps: List<PlannerProject>,
     /** The user's own and edited tent types. */
     val customPresets: List<TentPreset> = emptyList(),
+    val crew: List<CrewMember> = emptyList(),
     @Transient val isSetup: Boolean = true,
 )
 

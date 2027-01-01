@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.allStringResources
+import lagerplaner.composeapp.generated.resources.tent_of
+import lagerplaner.composeapp.generated.resources.tent_of_s
 import org.jetbrains.compose.resources.stringResource
 
 // The German names in defaultPresets() are the stored data; the preset_<id> strings translate them for display.
@@ -59,6 +61,33 @@ fun presetDisplayName(preset: TentPreset): String {
 fun rememberPresetNames(presets: List<TentPreset>): Map<String, String> {
     val names = presets.map { presetDisplayName(it) }
     return remember(presets, names) { presets.map { it.id }.zip(names).toMap() }
+}
+
+/** "Julians Zelt" for each tent that has people and no name of its own, by the tent's id. */
+@Composable
+fun rememberTentNames(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): Map<String, String> {
+    val namesakes = remember(camp.campers, camp.assets, camp.startDate, camp.endDate, presets) { CampPeople.namesakes(camp, presets) }
+    return namesakes.mapValues { (_, name) ->
+        // "Max’ Zelt": German has no second s after one that is heard already.
+        stringResource(if (name.last().lowercaseChar() in "sßxz") Res.string.tent_of_s else Res.string.tent_of, name)
+    }
+}
+
+/** What every tent and sail of [camp] is called, by id: its own name, else that of its people, else its type. */
+@Composable
+fun rememberAssetNames(
+    camp: PlannerProject,
+    presets: List<TentPreset>,
+): Map<String, String> {
+    val presetNames = rememberPresetNames(presets)
+    val tentNames = rememberTentNames(camp, presets)
+    return camp.assets.associate { asset ->
+        val typed = { presetNames[asset.presetId]?.let { assetDisplayLabel(asset, it) } ?: asset.label }
+        asset.id to (tentNames[asset.id] ?: typed())
+    }
 }
 
 /** True when [asset] still carries its preset's built-in name, which placing a tent stores as its label. */

@@ -44,6 +44,7 @@ import de.voculupo.historicalcamplayout.buildPngExportScene
 import de.voculupo.historicalcamplayout.contains
 import de.voculupo.historicalcamplayout.features.planner.state.OutlineOps
 import de.voculupo.historicalcamplayout.features.planner.state.ZoneOps
+import de.voculupo.historicalcamplayout.hasDefaultLabel
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -84,6 +85,10 @@ internal fun DrawScope.drawCampPlan(
     backdrop: Backdrop? = null,
     /** On paper nobody can zoom in or tap, so there every tent has its name, even where it is crowded. */
     everyName: Boolean = false,
+    /** What tents with people are called, see rememberTentNames. */
+    tentNames: Map<String, String> = emptyMap(),
+    /** How full the tents are, by id; they then say so instead of their size. */
+    occupancy: Map<String, Occupancy> = emptyMap(),
 ) {
     val ppm = project.pixelsPerMeter
     val (width, height) = project.parcel
@@ -95,9 +100,7 @@ internal fun DrawScope.drawCampPlan(
         scenery?.let { drawScenery(it, groundPpm, groundOrigin) }
         // Without the road there is nothing outside the site that a path could lead to.
         drawCampPaths(
-            if (scenery ==
-                null
-            ) {
+            if (scenery == null) {
                 paths.filter { it.at.x in 0f..width && it.at.y in 0f..height && project.parcel.contains(it.at) }
             } else {
                 paths
@@ -143,7 +146,19 @@ internal fun DrawScope.drawCampPlan(
         drawEntryArrow(asset, preset, ppm, origin)
     }
     drawSeamPoles(SailJoins.poles(project.assets, presetsById), ppm) { it.toOffsetPx(ppm, origin) }
-    drawLabels(project, presetsById, presetNames, origin, showNames, everyName, selectedAssetIds, selectedGroupIds, planText)
+    drawLabels(
+        project,
+        presetsById,
+        presetNames,
+        origin,
+        showNames,
+        everyName,
+        selectedAssetIds,
+        selectedGroupIds,
+        planText,
+        tentNames,
+        occupancy,
+    )
     drawParcelDimensionGuides(project, origin, planText)
 }
 
@@ -174,6 +189,10 @@ internal fun renderCampPng(
     textDensity: Float = EXPORT_DENSITY,
     paddingMeters: Float = EXPORT_PADDING_METERS,
     everyName: Boolean = true,
+    /** Empty where nobody's name should be seen. */
+    tentNames: Map<String, String> = emptyMap(),
+    /** False draws numbers only. */
+    showNames: Boolean = true,
 ): ImageBitmap {
     val density = Density(textDensity)
     val frame = buildPngExportScene(project, presets, paddingMeters)
@@ -190,6 +209,8 @@ internal fun renderCampPng(
             grassBrush = newGrassBrush(),
             planText = PlanText(TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr), fontFamily),
             everyName = everyName,
+            tentNames = tentNames,
+            showNames = showNames,
         )
     }
     return image
@@ -222,6 +243,16 @@ private class NamePlate(
     val lines: List<TextLayoutResult>,
     val padY: Float,
     val selected: Boolean,
+    val fill: Color = if (selected) SELECTION_PLATE else LABEL_PLATE,
+    val ring: Color? = null,
+)
+
+/** How full a tent is in the night the plan shows, in the app language. */
+internal data class Occupancy(
+    /** "2 von 6" or "leer". */
+    val text: String,
+    val isUsed: Boolean,
+    val isOverfull: Boolean,
 )
 
 /**
@@ -238,6 +269,8 @@ private fun DrawScope.drawLabels(
     selectedAssetIds: Set<String>,
     selectedGroupIds: Set<String>,
     planText: PlanText,
+    tentNames: Map<String, String>,
+    occupancy: Map<String, Occupancy>,
 ) {
     val ppm = project.pixelsPerMeter
     val plates = mutableListOf<NamePlate>()
@@ -258,12 +291,15 @@ private fun DrawScope.drawLabels(
             val body = bodies.getValue(asset.id)
             val highlighted = asset.id in selectedAssetIds || (asset.groupId != null && asset.groupId in selectedGroupIds)
             val taken = plates.map { it.rect } + badges
+            val full = occupancy[asset.id]
             val plate =
-                if (showNames || highlighted) {
+                if (full != null) {
+                    val name = tentNames[asset.id] ?: asset.label.takeUnless { hasDefaultLabel(asset) || it == preset.name }
+                    occupancyPlate(name ?: number.toString(), full, body, highlighted, taken, planText)
+                } else if (showNames || highlighted) {
                     namePlate(
-                        asset,
+                        tentNames[asset.id] ?: assetDisplayLabel(asset, presetNames.getValue(preset.id)),
                         preset,
-                        presetNames.getValue(preset.id),
                         body,
                         highlighted,
                         taken,
@@ -288,11 +324,20 @@ private fun DrawScope.drawLabels(
         }
     plates.asReversed().forEach { plate ->
         drawRoundRect(
-            color = if (plate.selected) SELECTION_PLATE else LABEL_PLATE,
+            color = plate.fill,
             topLeft = plate.rect.topLeft,
             size = plate.rect.size,
             cornerRadius = CornerRadius(plate.rect.height / 2f, plate.rect.height / 2f),
         )
+        plate.ring?.let { ring ->
+            drawRoundRect(
+                color = ring,
+                topLeft = plate.rect.topLeft,
+                size = plate.rect.size,
+                cornerRadius = CornerRadius(plate.rect.height / 2f, plate.rect.height / 2f),
+                style = Stroke(1.5.dp.toPx()),
+            )
+        }
         var y = plate.rect.top + plate.padY
         plate.lines.forEach { line ->
             drawText(line, topLeft = Offset(plate.rect.center.x - line.size.width / 2f, y))
@@ -301,14 +346,58 @@ private fun DrawScope.drawLabels(
     }
 }
 
+/** Name and "2 von 6" on the tent, dark when somebody sleeps there and light when it is empty; or beside it when that spot is taken. */
+private fun DrawScope.occupancyPlate(
+    name: String,
+    occupancy: Occupancy,
+    body: Rect,
+    selected: Boolean,
+    taken: List<Rect>,
+    planText: PlanText,
+): NamePlate {
+    val ink =
+        when {
+            selected -> LABEL_ON_SELECTION
+            occupancy.isUsed -> BADGE_RING
+            else -> LABEL_INK
+        }
+    val lines =
+        listOf(
+            planText.measure(
+                if (name.length > 30) name.take(29) + "…" else name,
+                TextStyle(color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+            ),
+            planText.measure(occupancy.text, TextStyle(color = ink, fontSize = 11.sp), maxLines = 1),
+        )
+    val pad = Offset(10.dp.toPx(), 3.dp.toPx())
+    val size = Size(lines.maxOf { it.size.width } + pad.x * 2f, lines.sumOf { it.size.height } + pad.y * 2f)
+    val left = body.center.x - size.width / 2f
+    val spots = listOf(body.center.y - size.height / 2f, body.bottom, body.top - size.height).map { Rect(Offset(left, it), size) }
+    return NamePlate(
+        rect = spots.firstOrNull { spot -> taken.none { it.overlaps(spot) } } ?: spots.first(),
+        lines = lines,
+        padY = pad.y,
+        selected = selected,
+        fill =
+            if (selected) {
+                SELECTION_PLATE
+            } else if (occupancy.isUsed) {
+                BADGE_FILL
+            } else {
+                LABEL_PLATE
+            },
+        ring = if (occupancy.isOverfull) SELECTION_PLATE else null,
+    )
+}
+
 /**
  * Name and size on the tent when they fit on it; else the name alone, smaller, on it, below or above it,
  * so the plate does not hide a small tent. Null when that would be crowded, unless the name is wanted [always].
  */
 private fun DrawScope.namePlate(
-    asset: PlacedAsset,
+    name: String,
     preset: TentPreset,
-    presetName: String,
     body: Rect,
     selected: Boolean,
     taken: List<Rect>,
@@ -316,7 +405,7 @@ private fun DrawScope.namePlate(
     planText: PlanText,
     always: Boolean,
 ): NamePlate? {
-    val raw = assetDisplayLabel(asset, presetName).trim()
+    val raw = name.trim()
     if (raw.isEmpty()) return null
     val label = if (raw.length > 30) raw.take(29) + "…" else raw
     val meta = "${"%.1f".format(preset.widthMeters)} × ${"%.1f".format(preset.heightMeters)} m"

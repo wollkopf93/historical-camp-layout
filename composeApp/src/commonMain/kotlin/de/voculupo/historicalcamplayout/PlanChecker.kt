@@ -26,11 +26,21 @@ enum class IssueKind {
 
     /** The body stands inside, but a guy rope is pegged beyond the parcel edge. */
     ROPE_OUTSIDE_PARCEL,
+
+    /** Partly under a sun sail whose edge is lower than the tent: it works when the sail lies on the roof or hangs higher. */
+    UNDER_SAIL,
+
+    /** More people sleep in the tent than it has places, in the worst night. */
+    TENT_OVERFULL,
+
+    /** People come along but have no tent yet. */
+    NO_TENT,
 }
 
 /**
  * One problem between the assets in [assetIds]. For walkway, sail and path issues [walkwayMeters] is the
- * wanted gap (for [IssueKind.TOO_FAR_FROM_SAIL] the allowed maximum) and [gapMeters] the measured one.
+ * wanted gap (for [IssueKind.TOO_FAR_FROM_SAIL] the allowed maximum) and [gapMeters] the measured one. For
+ * [IssueKind.UNDER_SAIL] the tent comes first, and they are its height and that of the sail's edge.
  */
 data class CollisionIssue(
     val kind: IssueKind,
@@ -39,6 +49,12 @@ data class CollisionIssue(
     val gapMeters: Float = 0f,
     /** Breaks the camp (red on the plan and in the list) instead of a hint (orange). */
     val isError: Boolean = false,
+    /** Names of those without a tent, for [IssueKind.NO_TENT]. */
+    val people: List<String> = emptyList(),
+    /** For [IssueKind.TENT_OVERFULL]: the night, counted from the first, and how many sleep in how many places. */
+    val night: Int = 0,
+    val sleepers: Int = 0,
+    val places: Int = 0,
 )
 
 data class CollisionReport(
@@ -81,13 +97,14 @@ object PlanChecker {
     }
 
     /**
-     * @param autoZonesHard false (app): zones the auto setup drew are only a warning, so tents can still be rearranged.
+     * @param drafting true while the auto setup looks for places: it keeps out of its own zones and puts no tent half under
+     * a sail that is too low. In the app both are only a warning, so the user can do it all the same.
      * Gaps come from [PlannerProject.spacing]: outline to outline, minus safety margins.
      */
     fun evaluate(
         project: PlannerProject,
         presets: List<TentPreset>,
-        autoZonesHard: Boolean = false,
+        drafting: Boolean = false,
     ): CollisionReport {
         val hard = mutableSetOf<String>()
         val warn = mutableSetOf<String>()
@@ -128,9 +145,16 @@ object PlanChecker {
                     }
                     continue
                 }
-                checkPair(geometries[i], geometries[j], project.spacing, hiddenRopes)?.let { (kind, wanted, gap) ->
-                    val target = if (kind == IssueKind.COLLISION || kind == IssueKind.ROPE_COLLISION) hard else warn
-                    report(kind, target, geometries[i], geometries[j], wanted = wanted, gap = gap)
+                val halfUnder = halfUnderSail(geometries[i], geometries[j], geometries, hiddenRopes)
+                if (halfUnder != null) {
+                    val (tent, sail) = listOf(geometries[i], geometries[j]).sortedBy { GeometryEngine.isSunSailPreset(it.preset) }
+                    val heights = tent.asset.heightRange.maxMeters to sail.asset.heightRange.minMeters
+                    report(halfUnder, if (drafting) hard else warn, tent, sail, wanted = heights.first, gap = heights.second)
+                } else {
+                    checkPair(geometries[i], geometries[j], project.spacing, hiddenRopes)?.let { (kind, wanted, gap) ->
+                        val target = if (kind == IssueKind.COLLISION || kind == IssueKind.ROPE_COLLISION) hard else warn
+                        report(kind, target, geometries[i], geometries[j], wanted = wanted, gap = gap)
+                    }
                 }
             }
         }
@@ -161,7 +185,7 @@ object PlanChecker {
         }
         project.blockZones.filter { it.points.size >= 3 }.forEach { zone ->
             geometries.filter { Polygons.polygonsIntersect(it.outline, zone.points) }.forEach { geo ->
-                report(IssueKind.IN_NO_GO_ZONE, if (autoZonesHard || zone.isNoGo) hard else warn, geo)
+                report(IssueKind.IN_NO_GO_ZONE, if (drafting || zone.isNoGo) hard else warn, geo)
             }
         }
         return CollisionReport(hard, warn, issues.distinct(), hiddenRopes)
@@ -222,6 +246,49 @@ object PlanChecker {
         if (need <= 0f) return null
         return walkwayGap(a, b, need)?.let { Triple(IssueKind.NARROW_WALKWAY, need, it) }
     }
+
+    /**
+     * What to say about a tent that stands partly under a sail: it is higher than the edge, or one of the sail's ropes
+     * comes down on it. Null for every other pair, and for a tent that the sails cover completely: there the canopy
+     * can't give way, which [checkPair] treats as a collision.
+     */
+    private fun halfUnderSail(
+        a: AssetGeometry,
+        b: AssetGeometry,
+        all: List<AssetGeometry>,
+        hiddenRopes: Map<String, Set<Int>>,
+    ): IssueKind? {
+        if (GeometryEngine.isSunSailPreset(a.preset) == GeometryEngine.isSunSailPreset(b.preset) || !bodiesOverlap(a, b)) return null
+        val (tent, sail) = if (GeometryEngine.isSunSailPreset(b.preset)) a to b else b to a
+        if (isCovered(tent, all)) return null
+        return when {
+            heightOverlaps(tent.asset.heightRange, sail.asset.heightRange) -> IssueKind.UNDER_SAIL
+            ropeIntrudes(sail, tent, hiddenRopes) -> IssueKind.ROPE_COLLISION
+            else -> null
+        }
+    }
+
+    /** True when no part of [tent] looks out from under the sails; the gap between two joined ones doesn't count. */
+    private fun isCovered(
+        tent: AssetGeometry,
+        all: List<AssetGeometry>,
+    ): Boolean {
+        val sails = all.filter { GeometryEngine.isSunSailPreset(it.preset) && Polygons.boxesOverlap(it.bodyAabb, tent.bodyAabb) }
+        return tent.outline.indices.all { i ->
+            val from = tent.outline[i]
+            val to = tent.outline[(i + 1) % tent.outline.size]
+            (0 until COVER_STEPS).all { step ->
+                val at = step / COVER_STEPS.toFloat()
+                val point = Vec2(from.x + (to.x - from.x) * at, from.y + (to.y - from.y) * at)
+                sails.any {
+                    Polygons.pointInPolygon(point, it.outline) || Polygons.pointToEdges(point, it.outline) <= SailJoins.GAP_METERS
+                }
+            }
+        }
+    }
+
+    /** Places looked at along each side of a tent. */
+    private const val COVER_STEPS = 12
 
     private fun bodiesOverlap(
         a: AssetGeometry,

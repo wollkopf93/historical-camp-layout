@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -123,11 +124,14 @@ import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.months
 import lagerplaner.composeapp.generated.resources.no_tents_yet
+import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.setup_export
 import lagerplaner.composeapp.generated.resources.setup_share
 import lagerplaner.composeapp.generated.resources.template_open
 import lagerplaner.composeapp.generated.resources.template_save
 import lagerplaner.composeapp.generated.resources.templates
+import lagerplaner.composeapp.generated.resources.year_month
+import lagerplaner.composeapp.generated.resources.year_people
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -145,8 +149,10 @@ internal fun CampsScreen(
     onEditCamp: (id: String) -> Unit,
     onNewWithPlan: (id: String) -> Unit = {},
     onOpenInfo: () -> Unit = {},
+    onEditCrew: () -> Unit = {},
 ) {
     val newCamp = { onEditCamp("") }
+    var phoneTab by rememberSaveable { mutableIntStateOf(0) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(modifier = Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             val wide = maxWidth >= WideCampsWidth
@@ -178,22 +184,59 @@ internal fun CampsScreen(
                                     CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
                                 }
                                 Box(modifier = Modifier.weight(1.7f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-                                    CampCalendar(state.camps, today, viewModel::open, listMonth = false)
+                                    YearOrMonths(state, viewModel, today, onEditCrew)
                                 }
                             }
                         }
                     } else {
-                        PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
-                        ExtendedFloatingActionButton(
-                            onClick = newCamp,
-                            icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
-                            text = { Text(stringResource(Res.string.camp_new)) },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                        )
+                        PhoneCamps(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, phoneTab, onTab = { phoneTab = it })
+                        // The people have a button of their own.
+                        if (phoneTab != CREW_TAB) {
+                            ExtendedFloatingActionButton(
+                                onClick = newCamp,
+                                icon = { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.camp_new)) },
+                                text = { Text(stringResource(Res.string.camp_new)) },
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The last of "Liste | Kalender | Leute" on phones. */
+private const val CREW_TAB = 2
+
+/** The calendar, or the same year as a table of who comes where. */
+@Composable
+private fun YearOrMonths(
+    state: CampsUiState,
+    viewModel: CampsViewModel,
+    today: LocalDate,
+    onEditCrew: () -> Unit,
+) {
+    var showPeople by rememberSaveable { mutableStateOf(false) }
+    var year by rememberSaveable { mutableStateOf((CampSchedule.overview(state.camps, today).next?.startDate ?: today).year) }
+    val tabs = rememberSaveableStateHolder()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+            PillToggle(
+                Res.string.year_month,
+                Res.string.year_people,
+                secondSelected = showPeople,
+                onChange = { showPeople = it },
+                modifier = Modifier.padding(4.dp),
+            )
+        }
+        tabs.SaveableStateProvider(showPeople) {
+            if (showPeople) {
+                YearTable(state.camps, state.crew, viewModel.campers, year, onYear = { year = it }, onEditCrew = onEditCrew)
+            } else {
+                CampCalendar(state.camps, today, viewModel::open, listMonth = false, crew = state.crew)
             }
         }
     }
@@ -246,8 +289,9 @@ private fun PhoneCamps(
     onEditCamp: (id: String) -> Unit,
     onNewWithPlan: (id: String) -> Unit,
     onOpenInfo: () -> Unit,
+    tab: Int,
+    onTab: (Int) -> Unit,
 ) {
-    var calendar by rememberSaveable { mutableStateOf(false) }
     // Keeps the chosen month and the unfolded past while the other tab is shown.
     val tabs = rememberSaveableStateHolder()
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -270,22 +314,21 @@ private fun PhoneCamps(
             }
         }
         Surface(modifier = Modifier.padding(vertical = 10.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-            PillToggle(
-                Res.string.camps_list,
-                Res.string.camps_calendar,
-                secondSelected = calendar,
-                onChange = { calendar = it },
+            PillChoice(
+                listOf(Res.string.camps_list, Res.string.camps_calendar, Res.string.people).map { stringResource(it) },
+                selected = tab,
+                onPick = onTab,
                 modifier = Modifier.fillMaxWidth().padding(4.dp),
             )
         }
         // The space at the end keeps the last row clear of the floating button.
         Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            AnimatedContent(calendar, transitionSpec = { Motion.step(forward = targetState) }) { showCalendar ->
-                tabs.SaveableStateProvider(showCalendar) {
-                    if (showCalendar) {
-                        CampCalendar(state.camps, today, viewModel::open, listMonth = true)
-                    } else {
-                        CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
+            AnimatedContent(tab, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
+                tabs.SaveableStateProvider(shown) {
+                    when (shown) {
+                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo)
+                        1 -> CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
+                        else -> CrewPane(state.crew, state.camps, viewModel.campers, year = today.year)
                     }
                 }
             }

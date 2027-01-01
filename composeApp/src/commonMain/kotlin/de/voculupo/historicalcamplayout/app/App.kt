@@ -69,6 +69,7 @@ import de.voculupo.historicalcamplayout.features.properties.SpacingDialog
 import de.voculupo.historicalcamplayout.getPlatform
 import de.voculupo.historicalcamplayout.platform.SystemBarIcons
 import de.voculupo.historicalcamplayout.rememberPresetNames
+import de.voculupo.historicalcamplayout.rememberTentNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -88,6 +89,7 @@ import lagerplaner.composeapp.generated.resources.import_failed
 import lagerplaner.composeapp.generated.resources.import_keep_both
 import lagerplaner.composeapp.generated.resources.import_missing_types
 import lagerplaner.composeapp.generated.resources.import_replace
+import lagerplaner.composeapp.generated.resources.people_crew
 import lagerplaner.composeapp.generated.resources.save_failed
 import lagerplaner.composeapp.generated.resources.site_tight_keep
 import lagerplaner.composeapp.generated.resources.site_tight_rearrange
@@ -114,6 +116,9 @@ internal class ShellActions(
     val onOpenInfo: () -> Unit = {},
     /** Null where the system has no share sheet. */
     val onSharePng: (() -> Unit)? = null,
+    val onExportFile: () -> Unit = {},
+    val onShareFile: () -> Unit = {},
+    val onEditCrew: () -> Unit = {},
     /** A touch on the plan takes the focus from text fields, so the shortcuts work and the keyboard closes. */
     val onPlanPress: () -> Unit = {},
 )
@@ -133,6 +138,8 @@ fun App(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val presetNames = rememberPresetNames(state.presets)
+    val tentNames = rememberTentNames(state.project, state.presets)
+    val shownToday = today ?: Clock.System.todayIn(TimeZone.currentSystemDefault())
     val copySuffix = stringResource(Res.string.copy_suffix)
     val fontFamilyResolver = LocalFontFamilyResolver.current
     val planFont = interFontFamily()
@@ -155,6 +162,9 @@ fun App(
     var planFromId by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlanPicker by rememberSaveable { mutableStateOf(false) }
     var showApplication by rememberSaveable { mutableStateOf(false) }
+    var showCrew by rememberSaveable { mutableStateOf(false) }
+    // Waits for the answer whether the names of the people may go along.
+    var handover by rememberSaveable { mutableStateOf<Handover?>(null) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val planSources = remember(state.camps, state.project.id) { CampPlans.sources(state.camps, state.project.id) }
 
@@ -175,11 +185,34 @@ fun App(
     // Autosave waits for a quiet moment; leaving the app (Back, home, task switch) must not drop those edits.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveProject() }
 
+    fun planPng(withNames: Boolean) =
+        renderCampPng(
+            state.project,
+            state.presets,
+            presetNames,
+            fontFamilyResolver,
+            planFont,
+            tentNames = if (withNames) tentNames else emptyMap(),
+            showNames = withNames,
+        )
+
+    fun handOver(
+        what: Handover,
+        withNames: Boolean,
+    ) = when (what) {
+        Handover.SHARE_IMAGE -> viewModel.sharePng(planPng(withNames))
+        Handover.EXPORT_IMAGE -> viewModel.exportPng(planPng(withNames))
+        Handover.SHARE_FILE -> viewModel.camps.shareFile(withNames)
+        Handover.EXPORT_FILE -> viewModel.camps.exportFile(withNames)
+    }
+
+    // A plan without people has no names to keep back.
+    fun start(what: Handover) = if (state.project.campers.isEmpty()) handOver(what, withNames = true) else handover = what
+
     val actions =
         ShellActions(
-            onExportPng = {
-                viewModel.exportPng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont))
-            },
+            onExportPng = { start(Handover.EXPORT_IMAGE) },
+            onExportFile = { start(Handover.EXPORT_FILE) },
             onOpenAutoSetup = {
                 rearrange = false
                 showAutoSetup = true
@@ -196,12 +229,9 @@ fun App(
             onTakePlan = if (planSources.isEmpty()) null else ({ showPlanPicker = true }),
             onOpenApplication = { showApplication = true },
             onOpenInfo = { showInfo = true },
-            onSharePng =
-                if (viewModel.canShare) {
-                    { viewModel.sharePng(renderCampPng(state.project, state.presets, presetNames, fontFamilyResolver, planFont)) }
-                } else {
-                    null
-                },
+            onSharePng = if (viewModel.canShare) ({ start(Handover.SHARE_IMAGE) }) else null,
+            onShareFile = { start(Handover.SHARE_FILE) },
+            onEditCrew = { showCrew = true },
             onPlanPress = { rootFocusRequester.requestFocus() },
         )
 
@@ -250,13 +280,14 @@ fun App(
                             CampsScreen(
                                 camps,
                                 campsViewModel,
-                                today ?: Clock.System.todayIn(TimeZone.currentSystemDefault()),
+                                shownToday,
                                 onEditCamp = { editingCampId = it },
                                 onNewWithPlan = {
                                     planFromId = it
                                     editingCampId = ""
                                 },
                                 onOpenInfo = { showInfo = true },
+                                onEditCrew = { showCrew = true },
                             )
                         }
                         entry<Screen.Plan> {
@@ -360,6 +391,23 @@ fun App(
                 },
                 onDismiss = { showApplication = false },
             )
+        }
+        handover?.let { what ->
+            ShareNamesDialog(
+                what,
+                onConfirm = { withNames ->
+                    handover = null
+                    handOver(what, withNames)
+                },
+                onDismiss = { handover = null },
+            )
+        }
+        if (showCrew) {
+            SheetDialog(Res.string.people_crew, onDismiss = { showCrew = false }) {
+                // The open camp may be newer than its saved version.
+                val camps = state.camps.filter { it.id != state.project.id } + state.project
+                CrewPane(state.crew, camps, viewModel.campers, year = (state.project.startDate ?: shownToday).year)
+            }
         }
         if (showInfo) InfoDialog(desktop = !isAndroid, onDismiss = { showInfo = false })
         if (state.siteTooTight) {

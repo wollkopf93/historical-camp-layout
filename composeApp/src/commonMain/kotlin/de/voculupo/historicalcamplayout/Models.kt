@@ -129,6 +129,8 @@ data class PlacedAsset(
     val color: ClothColor = ClothColor.LINEN,
     /** Second color of striped cloth; null = plain. */
     val stripes: ClothColor? = null,
+    /** How many can sleep in it; null takes what its size allows, see [CampPeople.placesIn]. */
+    val sleeps: Int? = null,
 )
 
 /** Cloth of a tent or sail. Saved by name. */
@@ -276,6 +278,10 @@ data class PlannerProject(
     val application: CampApplication? = null,
     /** How many come along; null when not known yet. */
     val people: Int? = null,
+    /** Who comes along, in the order they are listed. */
+    val campers: List<Camper> = emptyList(),
+    /** Only in exported files: [campers] were taken out, so an import doesn't mistake that for nobody coming. */
+    val withoutNames: Boolean = false,
 ) {
     val lastDay: LocalDate? get() = endDate ?: startDate
 
@@ -302,6 +308,41 @@ data class PlannerProject(
                 },
         )
 }
+
+/** Somebody of the fixed group. */
+@Serializable
+data class CrewMember(
+    val id: String,
+    val name: String,
+)
+
+/** Somebody at one camp; the [id] is the same at all camps the person is at. */
+@Serializable
+data class Camper(
+    val id: String,
+    val name: String,
+    /** Comes along this once and is not in the fixed group. */
+    val guest: Boolean = false,
+    /** The nights the person stays, counted from the first night as 0; null for all of them, empty when not coming. */
+    val nights: Set<Int>? = null,
+    val tentId: String? = null,
+    /** Nights in another tent than [tentId]; null for a night without one. */
+    val moves: Map<Int, String?> = emptyMap(),
+    /** Goes up with each tent given out: a tent is named after whoever got it first. */
+    val tentSince: Int = 0,
+) {
+    fun tentOn(night: Int): String? = if (night in moves) moves[night] else tentId
+
+    fun staysOn(night: Int): Boolean = nights == null || night in nights
+
+    /** False for somebody of the group who stays at home this time. */
+    val comes: Boolean get() = nights == null || nights.isNotEmpty()
+}
+
+/** Which night the plan shows; null for all at once. */
+data class NightView(
+    val night: Int? = null,
+)
 
 /** An import that waits for the user: these camps (names) and tent types (ids) are here with other content. */
 data class PendingImport(
@@ -377,6 +418,10 @@ data class PlannerUiState(
     val darkTheme: Boolean? = null,
     /** For applications; see [AppSettings]. */
     val contact: Contact = Contact(),
+    /** The group that comes to every camp; see [AppSettings]. */
+    val crew: List<CrewMember> = emptyList(),
+    /** The plan shows who sleeps where. */
+    val nightView: NightView? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val notice: Notice? = null,

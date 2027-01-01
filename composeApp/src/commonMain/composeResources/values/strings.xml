@@ -514,4 +514,97 @@
     <string name="outline_rectangle">Rechteck</string>
     <string name="outline_free">Freie Form</string>
     <string name="zone_shape_hint">Ecken auf dem Plan ziehen. Ein Punkt auf einer Seite wird zur neuen Ecke; auf die Seite zurückgezogen verschwindet sie wieder.</string>
+    <string name="people">Leute</string>
+    <string name="people_all">Alle</string>
+    <string name="people_crew">Lagerleute</string>
+    <string name="people_guests">Gäste</string>
+    <string name="people_guest">Gast</string>
+    <string name="people_of">%1$d von %2$d</string>
+    <string name="people_homeless_one">%1$s hat noch kein Zelt</string>
+    <string name="people_homeless">%1$d Leute haben noch kein Zelt</string>
+    <string name="people_no_tent">Noch kein Zelt</string>
+    <string name="people_some_nights_no_tent">Noch nicht jede Nacht ein Zelt</string>
+    <string name="people_not_coming">Kommt nicht mit</string>
+    <string name="people_coming">Kommt mit</string>
+    <string name="people_add_guest">Gast hinzufügen</string>
+    <string name="people_add">Person hinzufügen</string>
+    <string name="people_add_crew">Alle Lagerleute eintragen</string>
+    <string name="people_edit_crew">Gruppe bearbeiten</string>
+    <string name="people_on_plan">Auf dem Plan zeigen</string>
+    <string name="people_empty">Trag ein, wer mitkommt. Lagerleute gehören zur festen Gruppe und stehen bei jedem neuen Lager gleich mit drin, Gäste nur bei diesem.</string>
+    <string name="people_total">Zusammen</string>
+    <string name="person_name">Name</string>
+    <string name="person_crew_text">Gehört zur Gruppe und steht bei jedem neuen Lager gleich mit drin.</string>
+    <string name="person_guest_text">Nur bei diesem Lager dabei, auch für eine einzelne Nacht.</string>
+    <string name="person_nights">Nächte</string>
+    <string name="person_all_nights">alle Nächte</string>
+    <string name="person_no_night">keine Nacht</string>
+    <string name="person_nights_count">%1$d von %2$d Nächten</string>
+    <string name="person_sleeps_in">Schläft in</string>
+    <string name="person_same_tent">Immer gleich</string>
+    <string name="person_tent_per_night">Je Nacht</string>
+    <string name="person_remove">Aus diesem Lager nehmen</string>
+    <string name="person_night_label">%1$s, Nacht %2$s</string>
+    <string name="night_between">%1$s auf %2$s</string>
+    <string name="night_title">Nacht von %1$s auf %2$s</string>
+    <string name="night">Nacht</string>
+    <string name="night_summary_all">%1$d Leute an %2$d Nächten</string>
+    <string name="night_pick">Wähle eine Nacht, um freie Zelte zu sehen.</string>
+    <string name="night_tents">%1$d Leute, %2$d Zelte belegt, %3$d leer</string>
+    <string name="night_homeless">%1$s, %2$d ohne Zelt</string>
+    <string name="tent_of">%1$ss Zelt</string>
+    <string name="tent_of_s">%1$s’ Zelt</string>
+    <string name="tent_free">%1$d von %2$d frei</string>
+    <string name="tent_full">voll</string>
+    <string name="tent_empty">leer</string>
+    <string name="tent_places">Schlafplätze</string>
+    <string name="tent_sleepers">Wer schläft hier</string>
+    <string name="tent_no_sleepers">Noch niemand. Ohne Leute bleibt es beim Zelttyp.</string>
+    <string name="tent_homeless">Noch ohne Zelt:</string>
+    <string name="tent_take_out">%1$s aus dem Zelt nehmen</string>
+    <string name="tent_name_from_people">Kommt von der ersten Person im Zelt. Tippst du selbst etwas ein, gilt das.</string>
+    <string name="tent_name_own">Eigener Name. Leer lassen, dann gilt wieder der Name nach den Leuten.</string>
+    <string name="issue_under_sail">%1$s steht halb unter %2$s und ist höher: %3$s m, Segelkante %4$s m.</string>
+    <string name="issue_tent_overfull">%1$s ist in der Nacht %2$s überbelegt: %3$d Leute, %4$d Plätze.</string>
+    <string name="issue_tent_overfull_once">%1$s ist überbelegt: %2$d Leute, %3$d Plätze.</string>
+    <string name="crew_add">Neue Person</string>
+    <string name="crew_empty">Noch niemand in der festen Gruppe. Wer hier steht, ist bei jedem neuen Lager gleich mit drin.</string>
+    <string name="crew_camps">%1$d Lager %2$d</string>
+    <string name="crew_camps_one">1 Lager %1$d</string>
+    <string name="crew_no_camps">Kein Lager %1$d</string>
+    <string name="crew_guests">Gäste bisher</string>
+    <string name="crew_admit">Aufnehmen</string>
+    <string name="crew_rename">Umbenennen</string>
+    <string name="crew_dismiss">Aus der Gruppe nehmen</string>
+    <string name="crew_dismiss_hint">In den Lagern, die schon geplant sind, bleibt %1$s als Gast stehen.</string>
+    <string name="crew_name_taken">Den Namen gibt es schon.</string>
+    <string name="share_names">Namen mitgeben</string>
+    <string name="share_names_image">Aus: Die Zelte zeigen nur ihre Nummer.</string>
+    <string name="share_names_file">Aus: In der Datei fehlt die Liste der Leute.</string>
+    <string name="calendar_everybody">Alle Leute</string>
+    <string name="calendar_pick_person">Leute auswählen</string>
+    <string name="calendar_camps">%1$d Lager</string>
+    <string name="calendar_camps_one">1 Lager</string>
+    <string name="calendar_people">%1$d Leute</string>
+    <string name="calendar_people_one">1 Person</string>
+    <string name="calendar_partly">%1$s nur %2$s</string>
+    <string name="calendar_guests">Gäste: %1$s</string>
+    <string name="calendar_there">%1$s ist dabei: %2$s</string>
+    <string name="calendar_not_there">%1$s ist nicht dabei</string>
+    <string name="year_month">Monat</string>
+    <string name="year_people">Wer ist dabei</string>
+    <string name="year_all">alle</string>
+    <string name="year_hint">„alle“ heißt alle Nächte, sonst stehen die Nächte da. Ein Klick auf ein Feld ändert sie.</string>
+    <string name="year_empty">In diesem Jahr ist noch kein Lager mit Datum.</string>
+    <string name="year_nobody">Noch keine Leute. Trag die feste Gruppe unter „Lagerleute“ ein.</string>
+    <string name="year_cell">%1$s bei %2$s</string>
+    <string-array name="weekdays_long">
+        <item>Montag</item>
+        <item>Dienstag</item>
+        <item>Mittwoch</item>
+        <item>Donnerstag</item>
+        <item>Freitag</item>
+        <item>Samstag</item>
+        <item>Sonntag</item>
+    </string-array>
 </resources>

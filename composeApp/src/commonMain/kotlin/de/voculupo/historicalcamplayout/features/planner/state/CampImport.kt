@@ -62,6 +62,8 @@ internal class CampImport(
     /** Returns the camp as it is here afterwards. */
     private fun takeCamp(camp: PlannerProject): PlannerProject {
         val here = camps.firstOrNull { it.id == camp.id }
+        // The names were left out of the file; that must not empty the list here.
+        if (camp.withoutNames) return takeCamp(camp.copy(campers = here?.campers.orEmpty(), withoutNames = false))
         // Files of the first versions have no id: then only the content can tell.
         if (here == null && camp.id.isNotBlank()) return add(camp)
         if (here != null && PlannerDomainOps.sameIgnoringZoom(sanitized(here), camp)) return here

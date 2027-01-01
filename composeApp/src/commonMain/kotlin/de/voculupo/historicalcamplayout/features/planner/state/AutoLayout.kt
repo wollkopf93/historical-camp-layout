@@ -258,7 +258,7 @@ internal object AutoLayout {
                 PlanChecker.evaluate(
                     PlannerProject(parcel = parcel, assets = all, blockZones = result.zones + obstacleZones),
                     presets,
-                    autoZonesHard = true,
+                    drafting = true,
                 )
             val bad = report.hardCollisions.toMutableSet()
             all.forEach { a ->

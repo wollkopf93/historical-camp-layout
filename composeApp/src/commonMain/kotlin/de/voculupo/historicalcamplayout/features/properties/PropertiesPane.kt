@@ -58,7 +58,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.AssetRope
+import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.ClothColor
+import de.voculupo.historicalcamplayout.GeometryEngine
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
@@ -71,6 +73,7 @@ import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
 import de.voculupo.historicalcamplayout.presetDisplayName
+import de.voculupo.historicalcamplayout.rememberTentNames
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.add_rope
 import lagerplaner.composeapp.generated.resources.advanced
@@ -107,6 +110,8 @@ import lagerplaner.composeapp.generated.resources.ropes_section
 import lagerplaner.composeapp.generated.resources.rotation_deg
 import lagerplaner.composeapp.generated.resources.selection_title
 import lagerplaner.composeapp.generated.resources.tent_name
+import lagerplaner.composeapp.generated.resources.tent_name_from_people
+import lagerplaner.composeapp.generated.resources.tent_name_own
 import lagerplaner.composeapp.generated.resources.tent_name_placeholder
 import lagerplaner.composeapp.generated.resources.toggle_ropes
 import lagerplaner.composeapp.generated.resources.ungroup
@@ -189,13 +194,27 @@ private fun ColumnScope.SelectedAssetEditor(
     val preset = state.presets.firstOrNull { it.id == asset.presetId }
     val presetName = preset?.let { presetDisplayName(it) }
     var showRopes by remember(asset.id) { mutableStateOf(false) }
+    val isTent = preset != null && !GeometryEngine.isSunSailPreset(preset)
+    val fromPeople = rememberTentNames(state.project, state.presets)[asset.id]
     // A blank label stays blank, so the field can be cleared to type a new name.
     OutlinedTextField(
-        value = if (presetName != null && asset.label.isNotBlank()) assetDisplayLabel(asset, presetName) else asset.label,
+        value =
+            when {
+                asset.label.isBlank() -> asset.label
+                fromPeople != null -> fromPeople
+                presetName != null -> assetDisplayLabel(asset, presetName)
+                else -> asset.label
+            },
         onValueChange = viewModel::setSelectedLabel,
         singleLine = true,
         label = { Text(stringResource(Res.string.tent_name)) },
-        placeholder = { Text(stringResource(Res.string.tent_name_placeholder)) },
+        placeholder = { Text(fromPeople ?: stringResource(Res.string.tent_name_placeholder)) },
+        supportingText =
+            if (isTent && CampPeople.sleepers(state.project, asset.id).isNotEmpty()) {
+                { Text(stringResource(if (fromPeople == null) Res.string.tent_name_own else Res.string.tent_name_from_people)) }
+            } else {
+                null
+            },
         modifier = Modifier.fillMaxWidth(),
     )
     SelectionActions(state, viewModel, onDelete = onDelete)
@@ -206,6 +225,9 @@ private fun ColumnScope.SelectedAssetEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    // Whoever plans without people has no use for it.
+    val hasPeople = state.crew.isNotEmpty() || state.project.campers.isNotEmpty()
+    if (isTent && preset != null && hasPeople) TentPeople(asset, preset, state.project, viewModel.campers)
     NumberSlider(
         label = stringResource(Res.string.rotation_deg, asset.rotationDeg.roundToInt()).substringBefore(':'),
         value = asset.rotationDeg,

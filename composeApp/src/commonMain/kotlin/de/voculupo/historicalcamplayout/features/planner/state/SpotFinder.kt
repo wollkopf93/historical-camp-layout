@@ -131,7 +131,13 @@ internal object SpotFinder {
         if (!swing) {
             val candidate = asset.copy(id = "candidate")
             val project = PlannerProject(parcel = parcel, assets = close.mapIndexed { i, (a, _) -> a.copy(id = "o$i") } + candidate)
-            val hard = PlanChecker.evaluate(project, (close.map { it.second } + preset).distinctBy { it.id }).hardCollisions
+            val hard =
+                PlanChecker
+                    .evaluate(
+                        project,
+                        (close.map { it.second } + preset).distinctBy { it.id },
+                        drafting = true,
+                    ).hardCollisions
             return asset.takeIf { candidate.id !in hard }
         }
         return swungIntoPlace(asset, outline, close, obstacles)

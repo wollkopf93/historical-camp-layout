@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.CampPeople
+import de.voculupo.historicalcamplayout.IssueKind
+import de.voculupo.historicalcamplayout.NightView
 import de.voculupo.historicalcamplayout.PlannerToolMode
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.features.inventory.InventoryPane
@@ -75,6 +79,7 @@ import lagerplaner.composeapp.generated.resources.ic_fit
 import lagerplaner.composeapp.generated.resources.ic_image
 import lagerplaner.composeapp.generated.resources.ic_info
 import lagerplaner.composeapp.generated.resources.ic_measure
+import lagerplaner.composeapp.generated.resources.ic_people
 import lagerplaner.composeapp.generated.resources.ic_restart
 import lagerplaner.composeapp.generated.resources.ic_select
 import lagerplaner.composeapp.generated.resources.ic_select_multi
@@ -84,6 +89,7 @@ import lagerplaner.composeapp.generated.resources.ic_upload
 import lagerplaner.composeapp.generated.resources.import_file
 import lagerplaner.composeapp.generated.resources.info_title
 import lagerplaner.composeapp.generated.resources.inventory
+import lagerplaner.composeapp.generated.resources.people
 import lagerplaner.composeapp.generated.resources.reset_project
 import lagerplaner.composeapp.generated.resources.share_file
 import lagerplaner.composeapp.generated.resources.share_png
@@ -103,6 +109,8 @@ import kotlin.math.roundToInt
 
 /** What the rail and the tent list beside it cover on the left. */
 private val LEFT_PANELS = 380.dp
+private val PEOPLE_WIDTH = 400.dp
+private val LEFT_PEOPLE = LEFT_PANELS - 288.dp + PEOPLE_WIDTH
 private val LEFT_RAIL = 80.dp
 
 /** What the properties cover on the right while something is selected. */
@@ -115,7 +123,17 @@ private val ROOMY_WINDOW = 1400.dp
 internal fun planInsets(
     windowWidth: Dp,
     tentsOpen: Boolean,
-): Pair<Dp, Dp> = (if (tentsOpen) LEFT_PANELS else LEFT_RAIL) to (if (windowWidth >= ROOMY_WINDOW) RIGHT_PANEL else 0.dp)
+    peopleOpen: Boolean = false,
+): Pair<Dp, Dp> =
+    (
+        if (peopleOpen) {
+            LEFT_PEOPLE
+        } else if (tentsOpen) {
+            LEFT_PANELS
+        } else {
+            LEFT_RAIL
+        }
+    ) to (if (windowWidth >= ROOMY_WINDOW) RIGHT_PANEL else 0.dp)
 
 /**
  * Desktop and tablets: the plan fills the window, everything else floats over it. A tool rail on the left opens the
@@ -131,6 +149,17 @@ internal fun ExpandedLayout(
     darkThemeEnabled: Boolean,
 ) {
     var tentsOpen by remember { mutableStateOf(true) }
+    var peopleOpen by remember { mutableStateOf(false) }
+    var personId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The plan shows who sleeps where as long as the list beside it does.
+    val showPeople = { open: Boolean ->
+        peopleOpen = open
+        personId = null
+        if (open) tentsOpen = false
+        viewModel.campers.showNights(if (open) NightView() else null)
+    }
+    // Another camp starts without its nights on the plan.
+    LaunchedEffect(state.project.id) { showPeople(false) }
     var showWarnings by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -141,7 +170,7 @@ internal fun ExpandedLayout(
     LaunchedEffect(explainWarnings) { if (explainWarnings) showWarnings = true }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val (left, rightInset) = planInsets(maxWidth, tentsOpen)
+        val (left, rightInset) = planInsets(maxWidth, tentsOpen, peopleOpen)
         val leftInset by animateDpAsState(left)
         PlannerCanvas(
             modifier = Modifier.fillMaxSize(),
@@ -170,6 +199,7 @@ internal fun ExpandedLayout(
                     onEditCamp = actions.onEditCamp,
                     onAddTent = {
                         viewModel.dismissStartCard()
+                        showPeople(false)
                         tentsOpen = true
                     },
                     // Right of the rail and the tent list.
@@ -226,7 +256,12 @@ internal fun ExpandedLayout(
                             viewModel.setTool(PlannerToolMode.BlockZone)
                         }
                         HorizontalDivider(modifier = Modifier.width(40.dp).padding(vertical = 4.dp).align(Alignment.CenterHorizontally))
-                        RailButton(Res.drawable.ic_tent, Res.string.inventory, tentsOpen, panel = true) { tentsOpen = !tentsOpen }
+                        RailButton(Res.drawable.ic_tent, Res.string.inventory, tentsOpen, panel = true) {
+                            val open = !tentsOpen
+                            showPeople(false)
+                            tentsOpen = open
+                        }
+                        RailButton(Res.drawable.ic_people, Res.string.people, peopleOpen, panel = true) { showPeople(!peopleOpen) }
                     }
                 }
                 AnimatedVisibility(
@@ -250,6 +285,31 @@ internal fun ExpandedLayout(
                             onPresetDrag = presetDrag::move,
                             onPresetDragEnd = presetDrag::end,
                             onPresetDragCancel = presetDrag::cancel,
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = peopleOpen,
+                enter = fadeIn() + slideInHorizontally { -it / 4 },
+                exit = fadeOut() + slideOutHorizontally { -it / 4 },
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 84.dp, top = 68.dp),
+            ) {
+                FloatingSurface(
+                    modifier = Modifier.width(PEOPLE_WIDTH).fillMaxHeight().padding(bottom = 60.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Column(modifier = Modifier.padding(top = 16.dp)) {
+                        PeopleTitle(state.project)
+                        PeoplePane(
+                            state,
+                            viewModel.campers,
+                            personId,
+                            onPerson = { personId = it },
+                            onEditCrew = actions.onEditCrew,
+                            modifier = Modifier.weight(1f),
+                            table = true,
                         )
                     }
                 }
@@ -293,7 +353,9 @@ internal fun ExpandedLayout(
                         warnings = shown.warnings,
                         texts = rememberWarningTexts(shown),
                         onClick = { showWarnings = false },
-                        onIssueClick = { viewModel.setSelection(it.assetIds.toSet()) },
+                        onIssueClick = {
+                            if (it.kind == IssueKind.NO_TENT) showPeople(true) else viewModel.setSelection(it.assetIds.toSet())
+                        },
                         onLegendDismiss = viewModel::dismissWarningLegend.takeIf { state.showWarningLegend },
                         modifier = Modifier.widthIn(max = 520.dp),
                     )
@@ -305,8 +367,13 @@ internal fun ExpandedLayout(
                         hasErrors = state.warnings.any { it.isError },
                         onClick = { showWarnings = !showWarnings },
                     )
-                    FloatingSurface {
-                        LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(4.dp))
+                    val view = state.nightView
+                    if (view == null) {
+                        FloatingSurface {
+                            LabelModeToggle(state.showNames, viewModel::setShowNames, modifier = Modifier.padding(4.dp))
+                        }
+                    } else if (CampPeople.hasNights(state.project)) {
+                        NightPill(state, view, onPick = viewModel.campers::showNights)
                     }
                 }
             }
@@ -385,9 +452,9 @@ private fun ProjectMenu(
                 }
                 actions.onSharePng?.let { onSharePng ->
                     MenuRow(Res.drawable.ic_share, Res.string.share_png, run(onSharePng))
-                    MenuRow(Res.drawable.ic_share, Res.string.share_file, run(viewModel.camps::shareFile))
+                    MenuRow(Res.drawable.ic_share, Res.string.share_file, run(actions.onShareFile))
                 }
-                MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(viewModel.camps::exportFile))
+                MenuRow(Res.drawable.ic_upload, Res.string.export_file, run(actions.onExportFile))
                 MenuRow(Res.drawable.ic_download, Res.string.import_file, run(viewModel.camps::importFile))
                 MenuRow(Res.drawable.ic_image, Res.string.export_png, run(actions.onExportPng))
                 MenuRow(Res.drawable.ic_restart, Res.string.reset_project, run(onReset), tint = MaterialTheme.colorScheme.error)

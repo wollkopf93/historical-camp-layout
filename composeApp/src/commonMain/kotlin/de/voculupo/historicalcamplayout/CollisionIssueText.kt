@@ -12,24 +12,24 @@ import lagerplaner.composeapp.generated.resources.issue_outside_parcel
 import lagerplaner.composeapp.generated.resources.issue_rope_collision
 import lagerplaner.composeapp.generated.resources.issue_rope_outside_parcel
 import lagerplaner.composeapp.generated.resources.issue_sail_overlap
+import lagerplaner.composeapp.generated.resources.issue_tent_overfull
+import lagerplaner.composeapp.generated.resources.issue_tent_overfull_once
 import lagerplaner.composeapp.generated.resources.issue_too_far_from_sail
+import lagerplaner.composeapp.generated.resources.issue_under_sail
 import org.jetbrains.compose.resources.stringResource
 
 /** The plan's warnings as sentences in the app language, naming tents as the canvas labels them. */
 @Composable
 fun rememberWarningTexts(state: PlannerUiState): List<String> {
-    val presetNames = rememberPresetNames(state.presets)
-    val assetNames =
-        state.project.assets.associate { asset ->
-            asset.id to (presetNames[asset.presetId]?.let { assetDisplayLabel(asset, it) } ?: asset.label)
-        }
-    return state.warnings.map { issueText(it, assetNames) }
+    val assetNames = rememberAssetNames(state.project, state.presets)
+    return state.warnings.map { issueText(it, assetNames, state.project) }
 }
 
 @Composable
 private fun issueText(
     issue: CollisionIssue,
     assetNames: Map<String, String>,
+    camp: PlannerProject,
 ): String {
     val (a, b) = issue.assetIds.map { assetNames[it] ?: it } + listOf("", "")
     return when (issue.kind) {
@@ -75,6 +75,22 @@ private fun issueText(
 
         IssueKind.ROPE_OUTSIDE_PARCEL -> {
             stringResource(Res.string.issue_rope_outside_parcel, a)
+        }
+
+        IssueKind.UNDER_SAIL -> {
+            stringResource(Res.string.issue_under_sail, a, b, "%.1f".format(issue.walkwayMeters), "%.1f".format(issue.gapMeters))
+        }
+
+        IssueKind.TENT_OVERFULL -> {
+            if (CampPeople.hasNights(camp)) {
+                stringResource(Res.string.issue_tent_overfull, a, nightBetween(camp, issue.night), issue.sleepers, issue.places)
+            } else {
+                stringResource(Res.string.issue_tent_overfull_once, a, issue.sleepers, issue.places)
+            }
+        }
+
+        IssueKind.NO_TENT -> {
+            homelessText(issue.people)
         }
     }
 }
