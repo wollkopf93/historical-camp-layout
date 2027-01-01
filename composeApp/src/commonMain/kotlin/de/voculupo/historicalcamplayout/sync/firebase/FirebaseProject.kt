@@ -10,7 +10,10 @@ internal data class FirebaseProject(
     val desktopClientId: String,
 )
 
-/** Null until syncing is released. The app then offers no sync and never connects to Firebase. */
+/**
+ * Null until syncing is released. The app then offers no sync and never connects to Firebase, and the Android release
+ * has no internet permission: delete androidApp/src/release/AndroidManifest.xml together with this null.
+ */
 internal val RELEASED_PROJECT: FirebaseProject? = null
 
 /** For debug builds only, see firebase/README.md. */

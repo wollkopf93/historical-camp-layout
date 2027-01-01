@@ -2,6 +2,8 @@
 
 What the app needs on Firebase to keep camps the same on several devices. Syncing is not released: `RELEASED_PROJECT` in
 `sync/firebase/FirebaseProject.kt` is null, so the app shows none of it and connects to nothing.
+Until then `androidApp/src/release/AndroidManifest.xml` also takes the internet permission out of the Android release; delete
+that file when syncing is released.
 
 - `firestore.rules`: the documents, and who may read and write them.
 - `firestore.indexes.json`: no search index for the plans, which nobody searches.
