@@ -58,9 +58,8 @@ internal fun DrawScope.drawCampDraft(
     drawParcelBounds(scaled, origin)
     drawBelow()
     camp.blockZones.forEach { drawBlockZone(it, ppm, origin, planText) }
-    val sails = sailOutlines(camp.assets, presetsById)
-    // Low tents first, so a sail's canopy covers what stands under it.
-    camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
+    val sails = sailCovers(camp.assets, presetsById)
+    inDrawingOrder(camp.assets, sails).forEach { asset ->
         val preset = presetsById[asset.presetId] ?: return@forEach
         faded(alphaOf(asset)) {
             drawAsset(

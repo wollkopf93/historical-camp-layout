@@ -66,8 +66,9 @@ import de.voculupo.historicalcamplayout.Parcel
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.features.planner.canvas.drawAsset
+import de.voculupo.historicalcamplayout.features.planner.canvas.inDrawingOrder
 import de.voculupo.historicalcamplayout.features.planner.canvas.polygonPath
-import de.voculupo.historicalcamplayout.features.planner.canvas.sailOutlines
+import de.voculupo.historicalcamplayout.features.planner.canvas.sailCovers
 import de.voculupo.historicalcamplayout.features.planner.state.CampsUiState
 import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.sync.GroupRole
@@ -895,8 +896,8 @@ internal fun PlanPreview(
         val site = Size(camp.parcel.widthMeters * ppm, camp.parcel.heightMeters * ppm)
         val origin = Offset((size.width - site.width) / 2, (size.height - site.height) / 2)
         drawPath(polygonPath(camp.parcel.outline, origin, ppm), Color(0xCCF4EBD0), style = Stroke(1.dp.toPx()))
-        val sails = sailOutlines(camp.assets, presetsById)
-        camp.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
+        val sails = sailCovers(camp.assets, presetsById)
+        inDrawingOrder(camp.assets, sails).forEach { asset ->
             val preset = presetsById[asset.presetId] ?: return@forEach
             drawAsset(
                 asset.copy(showRopes = showRopes && asset.showRopes),

@@ -2,6 +2,7 @@ package de.voculupo.historicalcamplayout.features.planner.canvas
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -9,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.ClothColor
@@ -29,19 +31,9 @@ private val SAFETY_BUFFER = Color(0x24FFFFFF)
 /** Polygon presets without points of their own are drawn as a 4 m square. */
 private val FALLBACK_POLYGON = listOf(Vec2(-2f, -2f), Vec2(2f, -2f), Vec2(2f, 2f), Vec2(-2f, 2f))
 
-/** Outlines of the sun sails on the plan by asset id. */
-internal fun sailOutlines(
-    assets: List<PlacedAsset>,
-    presetsById: Map<String, TentPreset>,
-): Map<String, List<Vec2>> =
-    assets
-        .mapNotNull { a ->
-            presetsById[a.presetId]?.takeIf(GeometryEngine::isSunSailPreset)?.let { a.id to GeometryEngine.assetWorldOutline(a, it) }
-        }.toMap()
-
 /**
  * One tent or sail: safety buffer, art (tinted by warnings), selection ring and ropes.
- * A sail leaves no shadow on the others in [sails], the [sailOutlines] of the plan.
+ * A sail leaves no shadow on the others in [sails], the [sailCovers] of the plan, and a tent goes under them as far as it is lower.
  */
 internal fun DrawScope.drawAsset(
     asset: PlacedAsset,
@@ -53,7 +45,7 @@ internal fun DrawScope.drawAsset(
     origin: Offset,
     selectedRopeIndex: Int?,
     hiddenRopeIndices: Set<Int>,
-    sails: Map<String, List<Vec2>>,
+    sails: Map<String, SailCover>,
 ) {
     val tint =
         when {
@@ -72,15 +64,18 @@ internal fun DrawScope.drawAsset(
     val center = GeometryEngine.metersToOffset(asset.position, pixelsPerMeter) + origin
     // A tint would not show on red or yellow cloth and would hide the color: those tents get a ring instead.
     val ringed = (hardCollision || warning) && (asset.color != ClothColor.LINEN || asset.stripes != null)
-    rotate(asset.rotationDeg, center) {
+    val outline = GeometryEngine.localOutlinePoints(preset)
+    val top = asset.heightRange.maxMeters
+
+    fun DrawScope.art() {
         drawSafetyBuffer(asset, preset, center, pixelsPerMeter)
         drawTentArt(
             preset = preset,
-            outline = GeometryEngine.localOutlinePoints(preset),
+            outline = outline,
             center = center,
             ppm = pixelsPerMeter,
             rotationDeg = asset.rotationDeg,
-            heightMeters = asset.heightRange.maxMeters,
+            heightMeters = top,
             tint = tint.takeUnless { ringed },
             edge = outlineColor,
             color = asset.color,
@@ -88,23 +83,51 @@ internal fun DrawScope.drawAsset(
             noShadowOn = sailsInShadow(asset, sails).map { sail -> sail.map { GeometryEngine.localPoint(asset, it) } },
         )
         if (ringed) {
-            val outline = polygonPath(GeometryEngine.localOutlinePoints(preset), center, pixelsPerMeter)
-            drawPath(outline, Color.White, style = Stroke(5.dp.toPx()))
-            drawPath(outline, if (hardCollision) Color(0xFFDD2C2C) else Color(0xFFF08A00), style = Stroke(3.dp.toPx()))
+            val path = polygonPath(outline, center, pixelsPerMeter)
+            drawPath(path, Color.White, style = Stroke(5.dp.toPx()))
+            drawPath(path, if (hardCollision) Color(0xFFDD2C2C) else Color(0xFFF08A00), style = Stroke(3.dp.toPx()))
         }
-        if (highlighted) drawSelectionRing(preset, center, pixelsPerMeter)
     }
-    if (asset.showRopes) drawRopes(asset, pixelsPerMeter, origin, selectedRopeIndex, hiddenRopeIndices)
+
+    fun DrawScope.ropes() {
+        if (asset.showRopes) drawRopes(asset, pixelsPerMeter, origin, selectedRopeIndex, hiddenRopeIndices)
+    }
+    val lowSails = sailsBelowTop(asset, preset, sails)
+    if (lowSails.isEmpty()) {
+        rotate(asset.rotationDeg, center) { art() }
+    } else {
+        rotate(asset.rotationDeg, center) {
+            drawThroughSails(
+                sheets =
+                    lowSails.map { sail ->
+                        polygonPath(sail.outline.map { GeometryEngine.localPoint(asset, it) }, center, pixelsPerMeter) to sail.heightMeters
+                    },
+                tip = { above -> roofAbove(preset, outline, top, above, center, pixelsPerMeter) },
+                tipShadow = { tip, sailMeters -> drawShadow(tip, asset.rotationDeg, top - sailMeters, pixelsPerMeter) },
+            ) { art() }
+        }
+    }
+    // Whoever edits a tent sees all of it, also under a sail.
+    if (highlighted) rotate(asset.rotationDeg, center) { drawSelectionRing(preset, center, pixelsPerMeter) }
+    if (lowSails.isEmpty() || highlighted) {
+        ropes()
+    } else {
+        val covered = Path().apply { lowSails.forEach { addPath(polygonPath(it.outline, origin, pixelsPerMeter)) } }
+        clipPath(covered, ClipOp.Difference) { ropes() }
+    }
 }
 
 /** The other sails that the shadow of [asset] can reach; none when it is no sail itself. */
 private fun sailsInShadow(
     asset: PlacedAsset,
-    sails: Map<String, List<Vec2>>,
+    sails: Map<String, SailCover>,
 ): List<List<Vec2>> {
-    val bounds = Polygons.boundsOf(sails[asset.id] ?: return emptyList())
+    val bounds = Polygons.boundsOf(sails[asset.id]?.outline ?: return emptyList())
     val reach = asset.heightRange.maxMeters * SHADOW_PER_HEIGHT
-    return sails.filter { (id, sail) -> id != asset.id && Polygons.boxDistance(bounds, Polygons.boundsOf(sail)) <= reach }.values.toList()
+    return sails
+        .filter { (id, sail) -> id != asset.id && Polygons.boxDistance(bounds, Polygons.boundsOf(sail.outline)) <= reach }
+        .values
+        .map { it.outline }
 }
 
 private fun DrawScope.drawRopes(

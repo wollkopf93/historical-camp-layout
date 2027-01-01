@@ -113,7 +113,7 @@ fun defaultPresets(): List<TentPreset> =
             heightMeters = 4.2f,
             polygonPoints = saxonOutline(ridgeHalf = 1.0f, halfDepth = 1.5f, halfLength = 2.5f, porchHalfWidth = 0.75f, porchDepth = 1.2f),
             ropeAnchors = porchRopes(ridgeLength = 2.5f, front = 2.7f, porchLength = 1.8f, porchHalfWidth = 0.75f),
-            defaultHeightRange = HeightRange(0f, 2.2f),
+            defaultHeightRange = HeightRange(0f, 2.5f),
             defaultSafetyMarginMeters = 0.6f,
         ),
         TentPreset(
@@ -161,7 +161,7 @@ fun defaultPresets(): List<TentPreset> =
                     RopeAnchor(-1.0f, 0f, 2.5f, 180f),
                     RopeAnchor(1.0f, 0f, 2.5f, 0f),
                 ),
-            defaultHeightRange = HeightRange(0f, 2.2f),
+            defaultHeightRange = HeightRange(0f, 2.5f),
             defaultSafetyMarginMeters = 0.6f,
         ),
         // 3. Sachsen 4x6 Geschlossen (Reine Grundfläche ca. 4x6m)
@@ -259,9 +259,9 @@ fun defaultPresets(): List<TentPreset> =
         // ==========================================
         // RITTERZELTE RUND & OVAL (Kapseln)
         // ==========================================
-        roundKnightTent("oval_6x4", "Ritterzelt oval 4×6", 6f, 4f, ropes = 18, height = 2.3f, margin = 0.8f),
+        roundKnightTent("oval_6x4", "Ritterzelt oval 4×6", 6f, 4f, ropes = 18, height = 3.5f, margin = 0.8f),
         roundKnightTent("round_4", "Ritterzelt rund 4 m", 4f, 4f, ropes = 12, height = 2.6f, margin = 0.6f),
-        roundKnightTent("round_3x3", "Ritterzelt rund 3 m", 3f, 3f, ropes = 10, height = 2.3f, margin = 0.6f, ropeLength = 1.3f),
+        roundKnightTent("round_3x3", "Ritterzelt rund 3 m", 3f, 3f, ropes = 10, height = 3f, margin = 0.6f, ropeLength = 1.3f),
         roundKnightTent("round_5", "Ritterzelt rund 5 m", 5f, 5f, ropes = 16, height = 3.5f, margin = 0.8f, ropeLength = 1.8f),
         // ==========================================
         // SONNENSEGEL - 6 METER KLASSE

@@ -219,6 +219,12 @@ internal object PlannerDomainOps {
                 parcel = Parcel(side(site.widthMeters), side(site.heightMeters), site.corners),
                 pixelsPerMeter = project.pixelsPerMeter.coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER),
                 endDate = project.endDate?.takeIf { end -> project.startDate?.let { end > it } == true },
+                // Older camps still have the heights the types had then.
+                assets =
+                    project.assets.map { a ->
+                        val type = presetsById[a.presetId]?.takeUnless { a.ownHeight } ?: return@map a
+                        a.copy(heightRange = type.defaultHeightRange)
+                    },
             )
         // Opening a camp moves nothing that stands beyond a slanted line; the plan marks it red instead.
         return clampAssetsToParcel(safe, presetsById, toOutline = false)

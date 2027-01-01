@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -381,6 +382,49 @@ private fun saxonParts(
             if (pitchedPorch) Vec2(0f, -back) to Vec2(0f, tip) else null,
         )
     return listOf(main, porchPart)
+}
+
+/** Height of the wall all round a knight tent; the roofs of the others come down to the ground. */
+private const val WALL_METERS = 1.85f
+
+/** About how high the flat awning of a Saxon tent is. */
+private const val PORCH_METERS = 2f
+
+/** The part of a tent's roof, [topMeters] high, that is above [aboveMeters]; null when none is. */
+internal fun roofAbove(
+    preset: TentPreset,
+    outline: List<Vec2>,
+    topMeters: Float,
+    aboveMeters: Float,
+    center: Offset,
+    ppm: Float,
+): Path? {
+    if (outline.size < 3 || topMeters <= aboveMeters) return null
+    val walled =
+        preset.shape in listOf(TentShapeType.CIRCLE, TentShapeType.CAPSULE, TentShapeType.RECTANGLE) && !preset.id.startsWith("cone")
+    val eaves = if (walled) minOf(WALL_METERS, topMeters * 0.8f) else 0f
+    val up = ((aboveMeters - eaves) / (topMeters - eaves)).coerceIn(0f, 1f)
+    val above =
+        roofParts(preset, outline).mapNotNull { part ->
+            val ridge = part.ridge ?: return@mapNotNull part.points.takeIf { minOf(PORCH_METERS, topMeters) > aboveMeters }
+            part.points.map {
+                val foot = project(it, ridge.first, ridge.second)
+                Vec2(it.x + (foot.x - it.x) * up, it.y + (foot.y - it.y) * up)
+            }
+        }
+    return if (above.isEmpty()) null else Path().apply { above.forEach { addPath(polygonPath(it, center, ppm)) } }
+}
+
+/** What [shape], standing out [heightMeters], throws on the cloth under it, in the frame of a tent turned by [rotationDeg]. */
+internal fun DrawScope.drawShadow(
+    shape: Path,
+    rotationDeg: Float,
+    heightMeters: Float,
+    ppm: Float,
+) {
+    val sun = rotateVec(SUN, -rotationDeg)
+    val length = heightMeters * SHADOW_PER_HEIGHT * ppm
+    translate(-sun.x * length, -sun.y * length) { drawPath(shape, SHADOW) }
 }
 
 /** Fire pit seen from above: scorched ground, a ring of stones, crossed logs and the glow of the fire. */

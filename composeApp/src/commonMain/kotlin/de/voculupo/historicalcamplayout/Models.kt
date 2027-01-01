@@ -135,6 +135,8 @@ data class PlacedAsset(
     val sleeps: Int? = null,
     /** Which of the group's tents this is, as it was last known; see [OwnTents]. Null for any tent of the type. */
     val own: OwnTent? = null,
+    /** [heightRange] was set by hand; otherwise it is the one of the type, also when that changes. */
+    val ownHeight: Boolean = false,
 )
 
 /** Cloth of a tent or sail. Saved by name. */

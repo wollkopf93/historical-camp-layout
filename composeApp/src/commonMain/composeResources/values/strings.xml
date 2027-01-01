@@ -49,7 +49,9 @@
     <string name="tent_name">Zeltname</string>
     <string name="tent_name_placeholder">z.B. Küchenzelt</string>
     <string name="rotation_deg">Rotation: %1$d°</string>
-    <string name="height_range">Höhe: %1$s m - %2$s m</string>
+    <string name="height_lowest">Niedrigste Stelle</string>
+    <string name="height_highest">Höchste Stelle</string>
+    <string name="height_tent">Höhe</string>
     <string name="toggle_ropes">Seile an/aus</string>
     <string name="add_rope">Hinzufügen</string>
     <string name="remove_rope">Entfernen</string>

@@ -49,7 +49,9 @@
     <string name="tent_name">Tent name</string>
     <string name="tent_name_placeholder">e.g. Kitchen tent</string>
     <string name="rotation_deg">Rotation: %1$d°</string>
-    <string name="height_range">Height: %1$s m - %2$s m</string>
+    <string name="height_lowest">Lowest point</string>
+    <string name="height_highest">Highest point</string>
+    <string name="height_tent">Height</string>
     <string name="toggle_ropes">Ropes on/off</string>
     <string name="add_rope">Add</string>
     <string name="remove_rope">Remove</string>

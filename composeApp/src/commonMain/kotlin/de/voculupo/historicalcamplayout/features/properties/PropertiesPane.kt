@@ -72,7 +72,10 @@ import de.voculupo.historicalcamplayout.app.appSwitchColors
 import de.voculupo.historicalcamplayout.assetDisplayLabel
 import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.canvas.swatch
+import de.voculupo.historicalcamplayout.features.planner.state.MAX_TOP_METERS
+import de.voculupo.historicalcamplayout.features.planner.state.MIN_TOP_METERS
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerViewModel
+import de.voculupo.historicalcamplayout.features.planner.state.setSelectedHeight
 import de.voculupo.historicalcamplayout.presetDisplayName
 import de.voculupo.historicalcamplayout.rememberAssetNames
 import de.voculupo.historicalcamplayout.rememberHiddenTypes
@@ -96,7 +99,9 @@ import lagerplaner.composeapp.generated.resources.cloth_white
 import lagerplaner.composeapp.generated.resources.cloth_yellow
 import lagerplaner.composeapp.generated.resources.edit_tent_type
 import lagerplaner.composeapp.generated.resources.group
-import lagerplaner.composeapp.generated.resources.height_range
+import lagerplaner.composeapp.generated.resources.height_highest
+import lagerplaner.composeapp.generated.resources.height_lowest
+import lagerplaner.composeapp.generated.resources.height_tent
 import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.no_selection_hint
 import lagerplaner.composeapp.generated.resources.no_selection_title
@@ -253,10 +258,7 @@ private fun ColumnScope.SelectedAssetEditor(
         onChange = viewModel::setSelectedRotation,
         onDone = viewModel::commitHistory,
     )
-    Text(
-        stringResource(Res.string.height_range, formatMeters(asset.heightRange.minMeters), formatMeters(asset.heightRange.maxMeters)),
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    HeightSliders(asset, isSail = preset != null && !isTent, viewModel)
     ClothColors(listOf(asset), viewModel, preset)
     ExpandRow(
         title = stringResource(Res.string.ropes_section),
@@ -270,6 +272,36 @@ private fun ColumnScope.SelectedAssetEditor(
     ExpandRow(title = stringResource(Res.string.edit_tent_type), detail = presetName.orEmpty(), expanded = false) {
         onEditPreset(asset.presetId)
     }
+}
+
+/** The height of a tent, or the lowest and the highest place of a sail: what stands under it goes by the lowest. */
+@Composable
+private fun HeightSliders(
+    asset: PlacedAsset,
+    isSail: Boolean,
+    viewModel: PlannerViewModel,
+) {
+    val heights = asset.heightRange
+    if (isSail) {
+        NumberSlider(
+            label = stringResource(Res.string.height_lowest),
+            value = heights.minMeters,
+            range = 0f..MAX_TOP_METERS,
+            shown = "%.1f".format(heights.minMeters),
+            unit = "m",
+            onChange = { viewModel.setSelectedHeight(lowestMeters = it) },
+            onDone = viewModel::commitHistory,
+        )
+    }
+    NumberSlider(
+        label = stringResource(if (isSail) Res.string.height_highest else Res.string.height_tent),
+        value = heights.maxMeters,
+        range = MIN_TOP_METERS..MAX_TOP_METERS,
+        shown = "%.1f".format(heights.maxMeters),
+        unit = "m",
+        onChange = { viewModel.setSelectedHeight(highestMeters = it) },
+        onDone = viewModel::commitHistory,
+    )
 }
 
 private val clothNames =

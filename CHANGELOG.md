@@ -8,7 +8,15 @@ that part its version number.
 
 ### Deutsch
 
+- Steht ein Zelt am Sonnensegel, liegt das Segel jetzt richtig darüber: Nur was höher ist, schaut heraus, und der Schatten auf dem Segel ist nur noch so lang, wie das Zelt herausragt.
+- Die Höhe stellst du jetzt bei jedem Zelt selbst ein, beim Sonnensegel die niedrigste und die höchste Stelle. Danach richten sich Schatten und Hinweise.
+- Die Höhen von Sachsenzelt 3×5, Ritterzelt rund 3 m und Ritterzelt oval 4×6 passen jetzt zu denen im Handel.
+
 ### English
+
+- A sun sail now lies properly over a tent beside it: only what is higher looks out, and the shadow on the sail is only as long as the tent stands out.
+- You can now set the height of every tent, and the lowest and highest point of a sun sail. Shadows and hints go by it.
+- The heights of the Saxon tent 3×5, the round knight tent 3 m and the oval knight tent 4×6 now match those on sale.
 
 ## 1.1.0
 

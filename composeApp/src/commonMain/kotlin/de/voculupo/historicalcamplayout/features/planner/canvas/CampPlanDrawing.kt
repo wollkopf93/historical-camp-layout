@@ -125,9 +125,8 @@ internal fun DrawScope.drawCampPlan(
             .filter { it.id in selectedAssetIds }
             .mapNotNull { it.groupId }
             .toSet()
-    val sails = sailOutlines(project.assets, presetsById)
-    // Low tents first, so a sail's canopy covers what stands under it.
-    project.assets.sortedBy { it.heightRange.maxMeters }.forEach { asset ->
+    val sails = sailCovers(project.assets, presetsById)
+    inDrawingOrder(project.assets, sails).forEach { asset ->
         val preset = presetsById[asset.presetId] ?: return@forEach
         val highlighted = asset.id in selectedAssetIds || (asset.groupId != null && asset.groupId in selectedGroupIds)
         drawAsset(
