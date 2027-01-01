@@ -1,5 +1,6 @@
 package de.voculupo.historicalcamplayout.sync
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -46,6 +47,19 @@ internal class FakeCloud(
     val online = MutableStateFlow(true)
 
     private suspend fun connected() = online.first { it }
+
+    /** How long fetching a camp takes. */
+    var delayMs = 0L
+
+    /** Fetches and pushes fail at once, as Firebase's do without a connection. */
+    var failing = false
+
+    /** Runs once the server has a push and before the device hears that it has. */
+    var afterPush: suspend () -> Unit = {}
+
+    private fun failIfOffline() {
+        if (failing) throw CloudException(CloudProblem.OFFLINE)
+    }
 
     private fun <T : Any> live(read: (FakeServer.Data) -> T?): Flow<T> =
         combine(server.data, online) { data, online -> if (online) read(data) else null }.filterNotNull().distinctUntilChanged()
@@ -185,6 +199,8 @@ internal class FakeCloud(
 
     override suspend fun fetch(camp: CloudCamp): CampParts {
         connected()
+        failIfOffline()
+        delay(delayMs)
         role(camp.groupId)
         server.fetches++
         return server.camp(camp)?.parts.orEmpty()
@@ -195,12 +211,14 @@ internal class FakeCloud(
         changes: List<PartChange>,
     ) {
         require(camp.groupId) { it.canPlan }
+        failIfOffline()
         val there = server.camp(camp) ?: throw CloudException(CloudProblem.OUTDATED)
         if (changes.any { it is PartChange.Change && it.id !in there.parts }) throw CloudException(CloudProblem.OUTDATED)
         server.pushes += changes.size
         server.data.update {
             it.copy(camps = it.camps + (camp.key to there.copy(rev = there.rev + 1, parts = there.parts.with(changes))))
         }
+        afterPush()
     }
 
     override suspend fun arrive(

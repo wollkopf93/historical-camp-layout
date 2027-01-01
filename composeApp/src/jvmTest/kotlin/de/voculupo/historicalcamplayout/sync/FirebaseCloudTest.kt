@@ -12,6 +12,7 @@ import de.voculupo.historicalcamplayout.sync.firebase.emulatorToken
 import de.voculupo.historicalcamplayout.sync.firebase.firebaseApp
 import de.voculupo.historicalcamplayout.sync.firebase.prepareFirebase
 import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.firestore.FieldPath
 import dev.gitlive.firebase.firestore.firestore
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -91,6 +92,16 @@ class FirebaseCloudTest {
             val camp = CloudCamp(id, "camp$run")
             anna.cloud.addCamp(camp, parts)
             block(anna, ben, carl, camp)
+        }
+
+    @Test
+    fun whatCannotBeReadIsAFailedCall() =
+        group { anna, _, carl, camp ->
+            carl.db.collection("groups").document(camp.groupId).collection("camps").document(camp.id).updateFields {
+                FieldPath("here", "x") to "no time"
+            }
+            assertEquals(CloudProblem.OTHER, assertFailsWith<CloudException> { anna.cloud.fetch(camp) }.problem)
+            assertEquals(CloudProblem.OTHER, assertFailsWith<CloudException> { anna.cloud.camps(camp.groupId).first() }.problem)
         }
 
     @Test

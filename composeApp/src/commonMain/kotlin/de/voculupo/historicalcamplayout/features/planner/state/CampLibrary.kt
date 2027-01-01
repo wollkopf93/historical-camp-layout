@@ -199,6 +199,8 @@ class CampLibrary internal constructor(
             lastDeletedId = null
             return uiState.tell(Notice.DELETE_FAILED)
         }
+        // Syncing takes only these away from the user's other devices, not a camp that merely couldn't be read.
+        if (storage.loadSyncedCamps().any { it.campId == id }) storage.changeSettings { copy(deletedCamps = deletedCamps + id) }
         uiState.update { it.copy(camps = it.camps.filterNot { c -> c.id == id }) }
         if (id == uiState.value.project.id) show(newCamp())
     }
@@ -284,7 +286,7 @@ class CampLibrary internal constructor(
             uiState.update { it.copy(presets = result.presets.sortedBy { type -> type.name }) }
             saveInventory()
         }
-        takeCrew(file.crew, file.tents)
+        takeCrew(file.crew, result.tents)
         // The open plan first, or saving it would undo its replacement.
         result.camps.firstOrNull { it.id == before.project.id }?.let { if (newTypes || it != before.project) show(it) }
         // A camp that was deleted here may come back from a file.

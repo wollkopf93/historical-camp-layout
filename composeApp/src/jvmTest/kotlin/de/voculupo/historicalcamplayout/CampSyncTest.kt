@@ -10,6 +10,7 @@ import de.voculupo.historicalcamplayout.sync.FakeServer
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -662,5 +663,67 @@ class CampSyncTest {
             assertEquals(2, server.removals)
             assertTrue(again.storage.loadSyncedCamps().isEmpty())
             assertEquals(1, phone.sync.state.value.deletedElsewhere.size)
+        }
+
+    /** A row that can't be read looks like a deleted camp. */
+    @Test
+    fun aCampThatIsOnlyMissingHereStaysOnTheServer() =
+        ownDevices { pc, phone ->
+            pc.stop()
+            pc.storage.deleteProject("c")
+            device("anna", pc.storage).start()
+            settleLong()
+            assertEquals(1, server.data.value.camps.size)
+            assertEquals(emptyMap(), phone.sync.state.value.deletedElsewhere)
+        }
+
+    @Test
+    fun switchedOffWhileACampArrives_itArrivesNextTime() =
+        ownDevices { _, _ ->
+            val third = device("anna", InMemoryStorage().also { it.saveProject(PlannerProject(id = "m", name = "Mein Lager")) }).start()
+            third.cloud.delayMs = 1_000
+            third.sync.syncOwnCamps(true)
+            advanceTimeBy(500)
+            third.sync.syncOwnCamps(false)
+            advanceTimeBy(100)
+            third.sync.syncOwnCamps(true)
+            settleLong()
+            assertEquals(setOf("Markt", "Mein Lager"), third.camps.map { it.name }.toSet())
+            assertEquals(2, server.data.value.camps.size)
+        }
+
+    @Test
+    fun afterALongTimeOfflineChangesGoOutWithinAMinute() =
+        test { anna, _ ->
+            anna.cloud.failing = true
+            anna.move("t1", 5f)
+            advanceTimeBy(8 * 3_600_000L)
+            val before = server.pushes.size
+            anna.cloud.failing = false
+            advanceTimeBy(65_000)
+            assertTrue(server.pushes.size > before)
+        }
+
+    /** The server's news about the other change comes before its answer to the own one. */
+    @Test
+    fun whenSomebodyIsFasterTheLastChangeCountsForBoth() =
+        test { anna, ben ->
+            anna.cloud.afterPush = {
+                anna.cloud.afterPush = {}
+                server.data.update { data ->
+                    data.copy(
+                        camps =
+                            data.camps.mapValues { (_, content) ->
+                                val header = content.parts.getValue("camp") + ("place" to "\"Ben\"")
+                                content.copy(rev = content.rev + 1, parts = content.parts + ("camp" to header))
+                            },
+                    )
+                }
+                delay(500)
+            }
+            anna.edit { copy(place = "Anna") }
+            settle()
+            assertEquals("Ben", ben.open.place)
+            assertEquals("Ben", anna.open.place)
         }
 }

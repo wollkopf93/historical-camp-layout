@@ -1,6 +1,7 @@
 package de.voculupo.historicalcamplayout.features.planner.state
 
 import de.voculupo.historicalcamplayout.CampSetup
+import de.voculupo.historicalcamplayout.OwnTent
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
@@ -25,6 +26,9 @@ internal class CampImport(
     /** Ids of the camps in the file as they are here now. */
     val importedIds: List<String>
     val missesTypes: Boolean
+
+    /** The group's tents in the file, with the types as they are called here now. */
+    val tents: List<OwnTent>
     val campConflicts = mutableListOf<String>()
     val typeConflicts = mutableListOf<String>()
 
@@ -36,6 +40,11 @@ internal class CampImport(
         importedIds = imported.map { it.id }
         val known = this.presets.map { it.id }.toSet()
         missesTypes = imported.any { camp -> camp.assets.any { it.presetId !in known } }
+        tents =
+            file.tents.map { tent ->
+                val type = file.customPresets.firstOrNull { it.id == tent.presetId }?.let(PlannerDomainOps::importedPreset)
+                tent.copy(presetId = type?.let { PlannerDomainOps.sameType(this.presets, it) }?.id ?: tent.presetId)
+            }
     }
 
     /** Puts [type] in the place of the one with its id if the user wants that or never changed that one. */
