@@ -11,12 +11,18 @@ that part its version number.
 - Steht ein Zelt am Sonnensegel, liegt das Segel jetzt richtig darüber: Nur was höher ist, schaut heraus, und der Schatten auf dem Segel ist nur noch so lang, wie das Zelt herausragt.
 - Die Höhe stellst du jetzt bei jedem Zelt selbst ein, beim Sonnensegel die niedrigste und die höchste Stelle. Danach richten sich Schatten und Hinweise.
 - Die Höhen von Sachsenzelt 3×5, Ritterzelt rund 3 m und Ritterzelt oval 4×6 passen jetzt zu denen im Handel.
+- Der Leute-Tab ist umgebaut: Alle Namen stehen offen bei ihrem Zelt. Tippst du einen Namen an, änderst du unten Name, Nächte, Kind oder Gast und schickst die Person mit einem Tipp in ein anderes Zelt, auch nur für eine Nacht.
+- Zelte fügst du jetzt im Leute-Tab hinzu, sie stehen sofort auf dem Plan. Tippst du ein Zelt an, änderst du Name, Eigentümer, Schlafende, Schlafplätze und auch die Art des Zelts.
+- Mehrere neue Leute trägst du hintereinander ein, ohne Zwischenfenster. Lagerleute und ihre Zelte unter „Meine Lager“ bedienst du genauso.
 
 ### English
 
 - A sun sail now lies properly over a tent beside it: only what is higher looks out, and the shadow on the sail is only as long as the tent stands out.
 - You can now set the height of every tent, and the lowest and highest point of a sun sail. Shadows and hints go by it.
 - The heights of the Saxon tent 3×5, the round knight tent 3 m and the oval knight tent 4×6 now match those on sale.
+- The people tab is rebuilt: every name is in view beside its tent. Tap a name to change the name, nights, child or guest below, and send the person to another tent with one tap, for a single night too.
+- You now add tents in the people tab, and they stand on the plan at once. Tap a tent to change its name, owners, sleepers, sleeping places and even its type.
+- Enter several new people one after the other, without a dialog in between. Camp people and their tents under “My camps” work the same way.
 
 ## 1.1.0
 

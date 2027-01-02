@@ -3,7 +3,9 @@ package de.voculupo.historicalcamplayout
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -60,6 +62,14 @@ class PeopleUiTest {
         waitForIdle()
     }
 
+    private fun DesktopComposeUiTest.typeNew(name: String) {
+        onNode(hasSetTextAction()).performTextInput(name)
+        onNodeWithContentDescription("Hinzufügen").performClick()
+        waitForIdle()
+    }
+
+    private val PlannerViewModel.assets get() = uiState.value.project.assets
+
     private val PlannerViewModel.people get() =
         uiState.value.project.campers
             .associateBy { it.name }
@@ -68,35 +78,77 @@ class PeopleUiTest {
     fun aNewGuestHasAllNightsAndThenGetsTwoTents() =
         app(411, camp("a")) { vm ->
             press("Leute")
-            press("Leute dazuholen")
-            press("Jemand Neues")
-            onNode(hasSetTextAction()).performTextInput("Ole")
-            press("Hinzufügen")
+            press("Person")
+            typeNew("Ole")
             assertNull(vm.people.getValue("Ole").nights)
             assertTrue(vm.people.getValue("Ole").guest)
-            press("Fertig")
+            // Straight from the page to the person.
             press("Ole")
-            press("Mehr zur Person")
-            onNodeWithText("1  Ritterzelt rund 4 m").performScrollTo().performClick()
-            waitForIdle()
-            onNodeWithText("Je Nacht").performScrollTo().performClick()
-            waitForIdle()
-            onNodeWithText("2  Sachsenzelt 3×5 mit Vordach").performScrollTo().performClick()
-            waitForIdle()
+            press("Ritterzelt rund 4 m")
+            press("für alle Nächte")
+            press("nur Sa auf So")
+            press("Sachsenzelt 3×5 mit Vordach")
             assertEquals(listOf<String?>("t1", "t2"), (0..1).map { vm.people.getValue("Ole").tentOn(it) })
-            onNodeWithText("Immer gleich").performScrollTo().performClick()
+            // Both tents are called after them now.
+            onAllNodesWithText("Oles Zelt").onFirst().performClick()
             waitForIdle()
             assertEquals(listOf<String?>("t1", "t1"), (0..1).map { vm.people.getValue("Ole").tentOn(it) })
         }
 
     @Test
-    fun aNewNameReachesTheGroupOnceThePageIsLeft() =
+    fun severalNewPeopleAreEnteredInARow() =
+        app(411, camp("a")) { vm ->
+            press("Leute")
+            press("Person")
+            typeNew("Ole")
+            press("Kind")
+            typeNew("Ida")
+            press("Gast")
+            typeNew("Gerda")
+            assertEquals(listOf(false, true, false), listOf("Ole", "Ida", "Gerda").map { vm.people.getValue(it).child })
+            assertEquals(listOf(true, true, false), listOf("Ole", "Ida", "Gerda").map { vm.people.getValue(it).guest })
+        }
+
+    @Test
+    fun aNewTentStandsAtOnce_andGetsAnOwnerAndAnotherType() =
+        app(411, camp("a")) { vm ->
+            press("Leute")
+            press("Zelt")
+            onNode(hasSetTextAction()).performTextInput("rund 5")
+            waitForIdle()
+            press("Ritterzelt rund 5 m")
+            val id = vm.assets.last().id
+            assertEquals("round_5" to 3, vm.assets.last().presetId to vm.assets.size)
+            onAllNodesWithText("Mara").onFirst().performClick()
+            waitForIdle()
+            assertEquals(
+                listOf("Mara"),
+                vm.assets
+                    .last()
+                    .own
+                    ?.ownerNames,
+            )
+            onNode(hasSetTextAction()).performTextInput("Küche")
+            press("Art des Zelts")
+            onNode(hasSetTextAction()).performTextInput("rund 4")
+            waitForIdle()
+            press("Ritterzelt rund 4 m")
+            assertEquals(Triple(id, "round_4", "Küche"), vm.assets.last().let { Triple(it.id, it.presetId, it.label) })
+            val own = storage.settings!!.tents.single()
+            assertEquals("round_4" to "Küche", own.presetId to own.name)
+            press("Fertig")
+            press("Küche")
+            press("Vom Plan nehmen")
+            assertEquals(2, vm.assets.size)
+        }
+
+    @Test
+    fun aNewNameReachesTheGroupOnceTheBarIsClosed() =
         app(411, camp("a")) { vm ->
             press("Leute")
             press("Jule")
-            press("Mehr zur Person")
             onNode(hasSetTextAction()).performTextReplacement("Julia")
-            onNodeWithText("Fertig").performScrollTo().performClick()
+            onAllNodesWithContentDescription("Schließen").onLast().performClick()
             waitForIdle()
             assertEquals(
                 listOf("Julia", "Mara"),
@@ -120,13 +172,15 @@ class PeopleUiTest {
     fun somebodyIsTappedAndThenTheirTent() =
         app(411, camp("a")) { vm ->
             press("Leute")
-            press("Leute dazuholen")
+            press("Person")
             press("Mara")
             press("Fertig")
             press("Mara")
             press("Sachsenzelt 3×5 mit Vordach")
             assertEquals("t2", vm.people.getValue("Mara").tentId)
+            // The tent they are in already opens instead.
             press("Maras Zelt")
+            onNodeWithText("Zeltname", ignoreCase = true).assertExists()
         }
 
     @Test
@@ -134,7 +188,7 @@ class PeopleUiTest {
         storage.settings = storage.settings!!.copy(tents = listOf(OwnTent("o", "round_4", owners = listOf(CrewMember("m", "Mara")))))
         app(411, camp("a")) { vm ->
             press("Leute")
-            press("Leute dazuholen")
+            press("Person")
             press("Mara")
             press("Fertig")
             assertEquals(3, vm.uiState.value.project.assets.size)
@@ -165,13 +219,41 @@ class PeopleUiTest {
         app(411, camp("a")) { vm ->
             press("Leute")
             press("Jule")
-            press("Mehr zur Person")
             press("Gast")
             assertEquals(2, vm.uiState.value.crew.size)
             onAllNodesWithText("Aus den Lagerleuten nehmen").onLast().performClick()
             waitForIdle()
             assertEquals(1, vm.uiState.value.crew.size)
         }
+
+    @Test
+    fun theGroupsTentsChangeHandsUnderMyCamps() {
+        val mara = CrewMember("m", "Mara")
+        storage.settings =
+            storage.settings!!.copy(tents = listOf(OwnTent("o", "round_4", owners = listOf(mara)), OwnTent("p", "saxon_3x5")))
+        // Two camps lead to the overview first.
+        app(411, camp("a"), camp("b")) { vm ->
+            press("Leute")
+            press("Mara")
+            press("Sachsenzelt 3×5 mit Vordach")
+            assertEquals(listOf(emptyList(), listOf("Mara")), storage.settings!!.tents.map { it.ownerNames })
+            onAllNodesWithContentDescription("Schließen").onLast().performClick()
+            waitForIdle()
+            press("Person")
+            typeNew("Mara")
+            onNodeWithText("Den Namen gibt es schon.").assertExists()
+            onNode(hasSetTextAction()).performTextReplacement("Ida")
+            onNodeWithContentDescription("Hinzufügen").performClick()
+            waitForIdle()
+            assertEquals(3, vm.uiState.value.crew.size)
+            press("Fertig")
+            press("Maras Zelt")
+            press("Zelt löschen")
+            onAllNodesWithText("Zelt löschen").onLast().performClick()
+            waitForIdle()
+            assertEquals(listOf("o"), storage.settings!!.tents.map { it.id })
+        }
+    }
 
     @Test
     fun theTableOfTheYearChangesACampThatIsNotOpen() =

@@ -19,6 +19,12 @@ data class OwnTent(
     val ownerNames: List<String> get() = owners.filterNot { it.child }.ifEmpty { owners }.map { it.name }
 
     fun belongsTo(personId: String): Boolean = owners.any { it.id == personId }
+
+    /** With [person] beside its other owners, or without. */
+    fun withOwner(
+        person: CrewMember,
+        owns: Boolean,
+    ): OwnTent = copy(owners = owners.filterNot { it.id == person.id } + listOfNotNull(person.takeIf { owns }))
 }
 
 /** Tents that come and go with their owners. Who pitches one without its owners has borrowed it, so that is not stored. */

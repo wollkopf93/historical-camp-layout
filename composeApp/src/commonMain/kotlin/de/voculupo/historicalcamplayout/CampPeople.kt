@@ -139,8 +139,14 @@ object CampPeople {
     fun placesIn(
         asset: PlacedAsset,
         preset: TentPreset,
+    ): Int = placesIn(asset.sleeps, preset)
+
+    /** [set] by hand, or what the size allows. */
+    fun placesIn(
+        set: Int?,
+        preset: TentPreset,
     ): Int {
-        asset.sleeps?.let { return it.coerceIn(PLACES) }
+        if (set != null) return set.coerceIn(PLACES)
         val round = preset.shape == TentShapeType.CIRCLE
         val area = preset.widthMeters * preset.heightMeters * if (round) (PI / 4).toFloat() else 1f
         return (area / SQUARE_METERS_PER_SLEEPER).roundToInt().coerceIn(1, PLACES.last)

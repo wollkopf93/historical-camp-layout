@@ -9,6 +9,7 @@ import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.ProjectStorage
+import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.Vec2
 import de.voculupo.historicalcamplayout.features.planner.state.PlannerDomainOps.newId
 import de.voculupo.historicalcamplayout.hasDefaultLabel
@@ -190,9 +191,6 @@ class Campers internal constructor(
         if (guest) dismiss(personId) else admit(camper.id, camper.name, camper.child)
     }
 
-    /** Takes a guest off the list of the open camp. */
-    fun removeFromCamp(personId: String) = session.mutateProject { copy(campers = campers.filterNot { it.id == personId }) }
-
     fun showNights(view: NightView?) = session.state.update { it.copy(nightView = view) }
 
     // --- The fixed group
@@ -345,6 +343,7 @@ class Campers internal constructor(
     fun putUp(
         tentId: String,
         withOwners: Boolean = false,
+        select: Boolean = true,
     ): String? {
         val tent =
             session.state.value.ownTents
@@ -358,7 +357,11 @@ class Campers internal constructor(
             }
         }
         val id = OwnTents.standing(session.state.value.project, tentId)?.id
-        if (id != null) session.state.update { it.copy(selectedAssetIds = setOf(id), selectedZoneId = null, selectedRopeIndex = null) }
+        if (id != null &&
+            select
+        ) {
+            session.state.update { it.copy(selectedAssetIds = setOf(id), selectedZoneId = null, selectedRopeIndex = null) }
+        }
         return id
     }
 
@@ -370,25 +373,129 @@ class Campers internal constructor(
             }
         }
 
+    // --- A tent on the open plan
+
+    /** Puts up a tent of this type where there is room, nobody's yet; returns its id. */
+    fun pitch(presetId: String): String? {
+        val presets = session.state.value.presets
+        val asset = newAsset(presets.firstOrNull { it.id == presetId } ?: return null)
+        session.mutateProject { copy(assets = assets + asset.copy(position = FreeSpot.find(this, asset, presets))) }
+        return asset.id.takeIf { assetOf(it) != null }
+    }
+
+    fun takeDown(assetId: String) {
+        session.mutateProject { copy(assets = assets.filterNot { it.id == assetId }) }
+        session.state.update { it.copy(selectedAssetIds = it.selectedAssetIds - assetId, selectedRopeIndex = null) }
+    }
+
+    /** Live while typing; [finishLabel] then keeps the name for the next camp too. Empty goes back to the name after its people. */
+    fun labelLive(
+        assetId: String,
+        name: String,
+    ) = session.updateProjectLive { copy(assets = assets.map { if (it.id == assetId) it.copy(label = name.take(MAX_NAME)) else it }) }
+
+    fun finishLabel(assetId: String) {
+        session.commitHistory()
+        keepLooks(assetId)
+    }
+
+    /** Makes the tent [person]'s, beside its other owners, or no longer theirs. */
+    fun setOwner(
+        assetId: String,
+        person: CrewMember,
+        owns: Boolean,
+    ) {
+        val asset = assetOf(assetId) ?: return
+        val tent = asset.own ?: if (owns) ownTentLike(asset) else return
+        saveTent(tent.withOwner(person, owns), assetId)
+    }
+
+    /** One of the group's tents that looks like [asset]; not saved yet. */
+    fun ownTentLike(asset: PlacedAsset): OwnTent {
+        val typed = asset.label.takeUnless { hasDefaultLabel(asset) || it == typeName(asset.presetId) }.orEmpty()
+        return newTent(asset.presetId).copy(name = typed, color = asset.color, stripes = asset.stripes, sleeps = asset.sleeps)
+    }
+
+    /** The tent is of another type after all; one of the group's is that at every camp. */
+    fun changeType(
+        assetId: String,
+        presetId: String,
+    ) {
+        val asset = assetOf(assetId) ?: return
+        val own = asset.own
+        if (own != null) return changeOwnType(own, presetId)
+        session.mutateProject { copy(assets = assets.map { if (it.id == assetId) retyped(it, presetId) else it }) }
+    }
+
+    fun changeOwnType(
+        tent: OwnTent,
+        presetId: String,
+    ) {
+        val changed = tent.copy(presetId = presetId, sleeps = null)
+        changeTents { map { if (it.id == tent.id) changed else it } }
+        inAllCamps { copy(assets = assets.map { if (it.own?.id == tent.id) retyped(it, presetId).copy(own = changed) else it }) }
+    }
+
+    private fun PlannerProject.retyped(
+        asset: PlacedAsset,
+        presetId: String,
+    ): PlacedAsset {
+        val preset =
+            session.state.value.presets
+                .firstOrNull { it.id == presetId }
+        if (preset == null || asset.presetId == presetId) return asset
+        val fresh = newAsset(preset)
+        val unnamed = hasDefaultLabel(asset) || asset.label.trim() == typeName(asset.presetId)
+        return fresh.copy(
+            id = asset.id,
+            label = if (unnamed) preset.name else asset.label,
+            position = PlannerDomainOps.constrainAssetCenterToParcel(asset.position, preset, parcel),
+            rotationDeg = asset.rotationDeg,
+            groupId = asset.groupId,
+            color = asset.color,
+            stripes = asset.stripes,
+            own = asset.own,
+            isLocked = asset.isLocked,
+            showRopes = asset.showRopes,
+        )
+    }
+
+    private fun assetOf(id: String) =
+        session.state.value.project.assets
+            .firstOrNull { it.id == id }
+
+    /** From now on [tentId] is the only tent of the group that is [person]'s, beside its other owners. */
+    fun giveTent(
+        person: CrewMember,
+        tentId: String,
+    ) = session.state.value.ownTents.forEach { tent ->
+        if (tent.belongsTo(person.id) != (tent.id == tentId)) saveTent(tent.withOwner(person, tent.id == tentId))
+    }
+
     private fun typeName(presetId: String) =
         session.state.value.presets
             .firstOrNull { it.id == presetId }
             ?.name
             .orEmpty()
 
+    private fun newAsset(preset: TentPreset) =
+        PlacedAsset(
+            id = newId(),
+            presetId = preset.id,
+            label = preset.name,
+            position = Vec2(0f, 0f),
+            safetyMarginMeters = preset.defaultSafetyMarginMeters,
+            heightRange = preset.defaultHeightRange,
+            ropes = PlannerDomainOps.defaultRopes(preset),
+        )
+
     private fun PlannerProject.pitched(tent: OwnTent): PlannerProject {
         if (OwnTents.standing(this, tent.id) != null) return this
         val presets = session.state.value.presets
         val preset = presets.firstOrNull { it.id == tent.presetId } ?: return this
         val asset =
-            PlacedAsset(
-                id = newId(),
-                presetId = preset.id,
+            newAsset(preset).copy(
                 label = tent.name.ifBlank { preset.name },
-                position = Vec2(0f, 0f),
-                safetyMarginMeters = preset.defaultSafetyMarginMeters,
-                heightRange = preset.defaultHeightRange,
-                ropes = PlannerDomainOps.defaultRopes(preset),
                 color = tent.color,
                 stripes = tent.stripes,
                 sleeps = tent.sleeps,

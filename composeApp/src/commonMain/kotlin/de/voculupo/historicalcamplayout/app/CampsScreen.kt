@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -74,6 +76,7 @@ import de.voculupo.historicalcamplayout.features.planner.state.CampsViewModel
 import de.voculupo.historicalcamplayout.sync.GroupRole
 import de.voculupo.historicalcamplayout.sync.SyncViewModel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import lagerplaner.composeapp.generated.resources.Res
@@ -154,6 +157,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.max
+import kotlin.math.min
 
 private val WideCampsWidth = 840.dp
 
@@ -356,6 +361,7 @@ private fun PhoneCamps(
 ) {
     // Keeps the chosen month and the unfolded past while the other tab is shown.
     val tabs = rememberSaveableStateHolder()
+    var crewPage by rememberSaveable(stateSaver = PeoplePage.Saver) { mutableStateOf<PeoplePage?>(null) }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(modifier = Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -382,14 +388,32 @@ private fun PhoneCamps(
                 modifier = Modifier.fillMaxWidth().padding(4.dp),
             )
         }
-        // The space at the end keeps the last row clear of the floating button.
-        Box(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            AnimatedContent(tab, transitionSpec = { Motion.step(forward = targetState > initialState) }) { shown ->
-                tabs.SaveableStateProvider(shown) {
-                    when (shown) {
-                        0 -> CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onShareCamp, onApplication)
-                        1 -> CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
-                        else -> CrewPane(state.crew, state.ownTents, state.presets, state.camps, viewModel.campers, today)
+        AnimatedContent(
+            tab,
+            transitionSpec = { Motion.step(forward = targetState > initialState) },
+            modifier = Modifier.weight(1f),
+        ) { shown ->
+            tabs.SaveableStateProvider(shown) {
+                if (shown == CREW_TAB) {
+                    CrewPane(
+                        state.crew,
+                        state.ownTents,
+                        state.presets,
+                        state.camps,
+                        viewModel.campers,
+                        today,
+                        crewPage,
+                        onPage = { crewPage = it },
+                        modifier = Modifier.fillMaxHeight(),
+                    )
+                } else {
+                    // The space at the end keeps the last row clear of the floating button.
+                    Box(modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+                        if (shown == 0) {
+                            CampList(state, viewModel, today, onEditCamp, onNewWithPlan, onOpenInfo, sync, onShareCamp, onApplication)
+                        } else {
+                            CampCalendar(state.camps, today, viewModel::open, listMonth = true, crew = state.crew)
+                        }
                     }
                 }
             }

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,7 +58,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +86,8 @@ import de.voculupo.historicalcamplayout.features.properties.PropertiesPane
 import de.voculupo.historicalcamplayout.features.properties.ZoneEditor
 import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
 import de.voculupo.historicalcamplayout.rememberWarningTexts
+import de.voculupo.historicalcamplayout.sync.with
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.application
@@ -125,10 +129,13 @@ import lagerplaner.composeapp.generated.resources.spacing_title
 import lagerplaner.composeapp.generated.resources.sync_share
 import lagerplaner.composeapp.generated.resources.toggle_theme
 import lagerplaner.composeapp.generated.resources.zoom_reset
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private enum class CompactSheet { Properties, More, People }
@@ -156,7 +163,6 @@ internal fun CompactLayout(
 ) {
     var sheet by remember { mutableStateOf<CompactSheet?>(null) }
     // Keeps the sheet's content visible while it slides out.
-    var personId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastSheet by remember { mutableStateOf(CompactSheet.Properties) }
     LaunchedEffect(sheet) { sheet?.let { lastSheet = it } }
     val currentOnDim by rememberUpdatedState(onDim)
@@ -178,7 +184,6 @@ internal fun CompactLayout(
     // With nothing open here, Back is the navigation's and leads to the overview.
     PlatformBackHandler(enabled = sheet != null || showWarnings || tentsOpen || hasSelection || state.nightView != null) {
         when {
-            sheet == CompactSheet.People && personId != null -> personId = null
             sheet != null -> sheet = null
             showWarnings -> showWarnings = false
             tentsOpen -> tentsOpen = false
@@ -278,7 +283,6 @@ internal fun CompactLayout(
                         showWarnings = false
                         tentsOpen = false
                         if (it.kind == IssueKind.NO_TENT) {
-                            personId = null
                             sheet = CompactSheet.People
                         } else {
                             viewModel.setSelection(it.assetIds.toSet())
@@ -388,7 +392,6 @@ internal fun CompactLayout(
                 },
                 onPeople = {
                     tentsOpen = false
-                    personId = null
                     sheet = if (sheet == CompactSheet.People) null else CompactSheet.People
                 },
                 onAutoSetup = actions.onOpenAutoSetup,
@@ -426,8 +429,11 @@ internal fun CompactLayout(
                 title = {
                     when (shown) {
                         CompactSheet.Properties -> SheetTitle(stringResource(Res.string.properties))
+
                         CompactSheet.More -> SheetTitle(stringResource(Res.string.more))
-                        CompactSheet.People -> PeopleTitle(state.project)
+
+                        // Each of its pages has a title of its own.
+                        CompactSheet.People -> Unit
                     }
                 },
                 onClose = { sheet = null },
@@ -445,8 +451,6 @@ internal fun CompactLayout(
                     PeopleSheetContent(
                         state,
                         viewModel,
-                        personId,
-                        onPerson = { personId = it },
                         actions.onEditCrew,
                         onSheet = { sheet = it },
                     )
@@ -637,7 +641,7 @@ private fun ModalSheet(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 12.dp,
     ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
+        Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
             Column(
                 modifier =
                     Modifier.draggable(
@@ -727,25 +731,21 @@ private fun MoreSheetContent(
     }
 }
 
-/** The people in their sheet; a tent or the plan can take its place. */
+/** The people in their sheet, which gives way to the plan. */
 @Composable
 private fun PeopleSheetContent(
     state: PlannerUiState,
     viewModel: PlannerViewModel,
-    personId: String?,
-    onPerson: (String?) -> Unit,
     onEditCrew: () -> Unit,
     onSheet: (CompactSheet?) -> Unit,
 ) {
     PeoplePane(
         state,
         viewModel.campers,
-        personId,
-        onPerson,
         onEditCrew,
-        onOpenTent = {
+        onShowTent = {
+            onSheet(null)
             viewModel.setSelection(setOf(it))
-            onSheet(CompactSheet.Properties)
         },
         onShowOnPlan = {
             onSheet(null)

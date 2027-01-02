@@ -1,70 +1,72 @@
 package de.voculupo.historicalcamplayout.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.Camper
+import de.voculupo.historicalcamplayout.CrewMember
 import de.voculupo.historicalcamplayout.OwnTents
 import de.voculupo.historicalcamplayout.PlacedAsset
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.PlannerUiState
 import de.voculupo.historicalcamplayout.TentPreset
+import de.voculupo.historicalcamplayout.features.inventory.PresetPreviewIcon
 import de.voculupo.historicalcamplayout.features.planner.state.Campers
+import de.voculupo.historicalcamplayout.hasDefaultLabel
 import de.voculupo.historicalcamplayout.headsText
+import de.voculupo.historicalcamplayout.nightBetween
 import de.voculupo.historicalcamplayout.nightShort
 import de.voculupo.historicalcamplayout.nightsText
 import de.voculupo.historicalcamplayout.ownTentName
+import de.voculupo.historicalcamplayout.platform.PlatformBackHandler
+import de.voculupo.historicalcamplayout.presetDisplayName
 import de.voculupo.historicalcamplayout.rememberAssetNames
 import de.voculupo.historicalcamplayout.rememberHiddenTypes
 import de.voculupo.historicalcamplayout.rememberPresetNames
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.cancel
-import lagerplaner.composeapp.generated.resources.close
-import lagerplaner.composeapp.generated.resources.ic_add
-import lagerplaner.composeapp.generated.resources.ic_close
+import lagerplaner.composeapp.generated.resources.crew_tap_other_tent
+import lagerplaner.composeapp.generated.resources.ic_chevron_right
 import lagerplaner.composeapp.generated.resources.ic_map
 import lagerplaner.composeapp.generated.resources.leave_home
 import lagerplaner.composeapp.generated.resources.leave_lend
@@ -75,63 +77,115 @@ import lagerplaner.composeapp.generated.resources.people_add_crew
 import lagerplaner.composeapp.generated.resources.people_all
 import lagerplaner.composeapp.generated.resources.people_edit_crew
 import lagerplaner.composeapp.generated.resources.people_empty
-import lagerplaner.composeapp.generated.resources.people_fetch
+import lagerplaner.composeapp.generated.resources.people_for_all_nights
+import lagerplaner.composeapp.generated.resources.people_for_one_night
+import lagerplaner.composeapp.generated.resources.people_guest
+import lagerplaner.composeapp.generated.resources.people_move_label
 import lagerplaner.composeapp.generated.resources.people_no_tent
 import lagerplaner.composeapp.generated.resources.people_not_coming
 import lagerplaner.composeapp.generated.resources.people_of
 import lagerplaner.composeapp.generated.resources.people_on_plan
-import lagerplaner.composeapp.generated.resources.people_open_tent
-import lagerplaner.composeapp.generated.resources.people_person_page
 import lagerplaner.composeapp.generated.resources.people_tap_other_tent
 import lagerplaner.composeapp.generated.resources.people_tap_tent
-import lagerplaner.composeapp.generated.resources.people_tent_empty
 import lagerplaner.composeapp.generated.resources.people_tents_missing
 import lagerplaner.composeapp.generated.resources.people_tents_put_up
 import lagerplaner.composeapp.generated.resources.person_child
 import lagerplaner.composeapp.generated.resources.person_night_label
+import lagerplaner.composeapp.generated.resources.tent_add
+import lagerplaner.composeapp.generated.resources.tent_fresh
 import lagerplaner.composeapp.generated.resources.tent_lent
-import lagerplaner.composeapp.generated.resources.tent_lent_with
+import lagerplaner.composeapp.generated.resources.tent_ours_missing
+import lagerplaner.composeapp.generated.resources.tent_own_add
+import lagerplaner.composeapp.generated.resources.tent_own_title
+import lagerplaner.composeapp.generated.resources.tent_sleepers
+import lagerplaner.composeapp.generated.resources.tent_take_down
+import lagerplaner.composeapp.generated.resources.tent_type
+import lagerplaner.composeapp.generated.resources.tent_types_all
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.min
 
 /** More nights than these have no room beside each other. */
 private const val MAX_NIGHT_BUTTONS = 4
 
-/** In a small camp every tent shows its people right away. */
-private const val FEW_TENTS = 4
-
-/** Stands in for the id of a person while the page to bring people in is open, so Back closes it the same way. */
-internal const val FETCH_PAGE = "+"
-
 /**
- * Who comes to the open camp, tent by tent; with a [personId] that person's page instead.
+ * Who comes to the open camp, tent by tent: a tap on a name or a tent edits it, and two buttons bring in more of both.
  * Phones show it in a sheet, the desktop beside the tool rail.
  */
 @Composable
 internal fun PeoplePane(
     state: PlannerUiState,
     campers: Campers,
-    personId: String?,
-    onPerson: (String?) -> Unit,
     onEditCrew: () -> Unit,
-    onOpenTent: (assetId: String) -> Unit,
+    onShowTent: (assetId: String) -> Unit,
     modifier: Modifier = Modifier,
     /** Null where the plan is in view anyway. */
     onShowOnPlan: (() -> Unit)? = null,
 ) {
     val camp = state.project
-    val listed = remember(camp.campers, state.crew) { CampPeople.listed(camp, state.crew) }
+    var page by rememberSaveable(camp.id, stateSaver = PeoplePage.Saver) { mutableStateOf<PeoplePage?>(null) }
+    var selectedId by rememberSaveable(camp.id) { mutableStateOf<String?>(null) }
     var leavingId by rememberSaveable { mutableStateOf<String?>(null) }
-    val page = personId?.takeIf { it == FETCH_PAGE || listed.any { camper -> camper.id == it } }
 
     // Nobody is asked about a tent that one of its other owners still comes with.
     fun leave(id: String) = if (OwnTents.leftBy(camp, id).isEmpty()) campers.leave(id) else leavingId = id
-    AnimatedContent(page, modifier = modifier, transitionSpec = { Motion.step(forward = targetState != null) }) { shownId ->
-        val shown = listed.firstOrNull { it.id == shownId }
-        when {
-            shownId == FETCH_PAGE -> FetchPane(state, campers, onDone = { onPerson(null) })
-            shown != null -> PersonPane(shown, state, campers, onLeave = ::leave, onDone = { onPerson(null) })
-            else -> PeopleList(state, campers, onPerson, ::leave, onEditCrew, onOpenTent, onShowOnPlan)
+    PlatformBackHandler(enabled = page != null || selectedId != null) {
+        if (page == null) selectedId = null else page = page?.before
+    }
+    AnimatedContent(
+        page,
+        modifier = modifier,
+        transitionSpec = { Motion.step(forward = (targetState?.depth ?: 0) > (initialState?.depth ?: 0)) },
+    ) { shown ->
+        when (shown) {
+            null -> {
+                PeopleList(
+                    state,
+                    campers,
+                    selectedId,
+                    onSelect = { selectedId = it },
+                    onPage = {
+                        selectedId = null
+                        page = it
+                    },
+                    ::leave,
+                    onEditCrew,
+                    onShowOnPlan,
+                )
+            }
+
+            PeoplePage.NewPerson -> {
+                FetchPane(
+                    state,
+                    campers,
+                    onPick = {
+                        selectedId = it
+                        page = null
+                    },
+                    onDone = { page = null },
+                )
+            }
+
+            PeoplePage.NewTent -> {
+                NewTentPage(state, campers, onPage = { page = it })
+            }
+
+            is PeoplePage.Tent -> {
+                CampTentPage(shown, state, campers, onPage = { page = it }, onShowTent)
+            }
+
+            is PeoplePage.TentType -> {
+                TentTypePage(
+                    stringResource(Res.string.tent_type),
+                    stringResource(Res.string.tent_types_all),
+                    state.presets,
+                    onPick = {
+                        campers.changeType(shown.tentId, it)
+                        page = shown.before
+                    },
+                    onBack = { page = shown.before },
+                )
+            }
         }
     }
     leavingId?.let { id ->
@@ -149,7 +203,7 @@ internal fun PeoplePane(
 
 /** "Leute" with their number beside it, or the dates of the camp while nobody comes. */
 @Composable
-internal fun PeopleTitle(camp: PlannerProject) {
+private fun PeopleTitle(camp: PlannerProject) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Bottom,
@@ -198,61 +252,51 @@ private fun LeaveDialog(
 private fun PeopleList(
     state: PlannerUiState,
     campers: Campers,
-    onPerson: (String?) -> Unit,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+    onPage: (PeoplePage) -> Unit,
     onLeave: (personId: String) -> Unit,
     onEditCrew: () -> Unit,
-    onOpenTent: (assetId: String) -> Unit,
     onShowOnPlan: (() -> Unit)?,
 ) {
     val camp = state.project
-    var selectedId by rememberSaveable(camp.id) { mutableStateOf<String?>(null) }
-    var openId by rememberSaveable(camp.id) { mutableStateOf<String?>(null) }
+    // The only night that a tap on another tent is for; null for all of them.
+    var night by rememberSaveable(selectedId) { mutableStateOf<Int?>(null) }
     val coming = CampPeople.coming(camp)
     val selected = coming.firstOrNull { it.id == selectedId }
-    // Kitchens and stores are no place to sleep, and empty tents only matter to somebody who looks for one.
+    val onlyNight = night?.takeIf { selected?.staysOn(it) == true }
+    // Kitchens and stores are no place to sleep.
     val tents =
         remember(camp, state.presets) {
             CampPeople
                 .tents(camp, state.presets)
                 .filter { (_, asset, preset) -> CampPeople.placesIn(asset, preset) > 0 || CampPeople.sleepers(camp, asset.id).isNotEmpty() }
-                .sortedBy { (_, asset, _) -> CampPeople.sleepers(camp, asset.id).isEmpty() }
         }
-    val pick = { id: String -> selectedId = id.takeIf { it != selectedId } }
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    val pick = { id: String -> onSelect(id.takeIf { it != selectedId }) }
+    Column {
+        PeopleTitle(camp)
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (coming.isEmpty()) {
-                Text(
-                    stringResource(Res.string.people_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(4.dp),
-                )
-                if (state.crew.isNotEmpty()) {
-                    FilledTonalButton(onClick = campers::inviteCrew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(Res.string.people_add_crew))
+            if (coming.isEmpty()) NobodyYet(state, onAddCrew = campers::inviteCrew)
+            MissingTents(state, onPutUp = campers::putUpMissing)
+            HomelessCard(camp, selectedId, pick)
+            TentCards(
+                state,
+                tents,
+                selected,
+                onlyNight,
+                onTap = { assetId, moves ->
+                    when {
+                        selected == null || !moves -> onPage(PeoplePage.Tent(assetId))
+                        onlyNight == null -> campers.setTent(selected.id, assetId)
+                        else -> campers.setTent(selected.id, onlyNight, assetId)
                     }
-                }
-            } else {
-                MissingTents(state, onPutUp = campers::putUpMissing)
-                HomelessBox(camp, selectedId, pick)
-                TentBoxes(
-                    state,
-                    tents,
-                    selected,
-                    openId,
-                    onOpen = { openId = it.takeIf { it != openId } },
-                    onMoveTo = { assetId ->
-                        selected?.let { campers.setTent(it.id, assetId) }
-                        selectedId = null
-                        openId = assetId
-                    },
-                    onPick = pick,
-                    onOpenTent = onOpenTent,
-                )
-            }
+                    night = null
+                },
+                onPick = pick,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onEditCrew) { Text(stringResource(Res.string.people_edit_crew)) }
                 if (onShowOnPlan != null && camp.assets.isNotEmpty() && coming.isNotEmpty()) {
@@ -263,29 +307,41 @@ private fun PeopleList(
                 }
             }
         }
-        if (selected == null) {
-            Button(onClick = { onPerson(FETCH_PAGE) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp)) {
-                Icon(painterResource(Res.drawable.ic_add), null, modifier = Modifier.size(20.dp))
-                Text(stringResource(Res.string.people_fetch), modifier = Modifier.padding(start = 8.dp))
+        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+            if (selected == null) {
+                AddButtons(onPage)
+            } else {
+                CamperBar(
+                    selected,
+                    camp,
+                    campers,
+                    hasTents = tents.isNotEmpty(),
+                    night = onlyNight,
+                    onNight = { night = it },
+                    onLeave = { onLeave(selected.id) },
+                    onClose = { onSelect(null) },
+                )
             }
-        } else {
-            PersonBar(
-                selected,
-                camp,
-                hasTents = tents.isNotEmpty(),
-                onToggle = { night ->
-                    if (CampPeople.nightsOf(selected, camp) ==
-                        listOf(night)
-                    ) {
-                        onLeave(selected.id)
-                    } else {
-                        campers.toggleNight(selected.id, night)
-                    }
-                },
-                onPage = { onPerson(selected.id) },
-                onLeave = { onLeave(selected.id) },
-                onClose = { selectedId = null },
-            )
+        }
+    }
+}
+
+@Composable
+private fun NobodyYet(
+    state: PlannerUiState,
+    onAddCrew: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(Res.string.people_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(4.dp),
+        )
+        if (state.crew.isNotEmpty()) {
+            FilledTonalButton(onClick = onAddCrew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(Res.string.people_add_crew))
+            }
         }
     }
 }
@@ -324,7 +380,7 @@ private fun MissingTents(
 
 /** Who comes and has no tent, for one night at least. */
 @Composable
-private fun HomelessBox(
+private fun HomelessCard(
     camp: PlannerProject,
     selectedId: String?,
     onPick: (String) -> Unit,
@@ -332,273 +388,325 @@ private fun HomelessBox(
     val homeless = CampPeople.homeless(camp)
     if (homeless.isEmpty()) return
     val standing = camp.assets.map { it.id }.toSet()
-    TentBox(
+    TentCard(
         stringResource(Res.string.people_no_tent),
         stringResource(Res.string.people_tap_tent),
         homeless.size.toString(),
+        people = homeless.size,
         full = true,
         hint = true,
     ) {
         homeless.forEach { camper ->
             val nights = CampPeople.nightsOf(camper, camp).filter { camper.tentOn(it) !in standing }
-            PersonChip(camper, camp, nights, selected = camper.id == selectedId) { onPick(camper.id) }
+            PersonChip(camper.name, camper.child, camper.id == selectedId, someNights(camp, nights)) { onPick(camper.id) }
         }
     }
 }
 
+/** Empty for all nights, which goes without saying. */
 @Composable
-private fun TentBoxes(
+private fun someNights(
+    camp: PlannerProject,
+    nights: List<Int>,
+): String = if (nights.size == CampPeople.nightCount(camp)) "" else nightsText(camp, nights)
+
+@Composable
+private fun TentCards(
     state: PlannerUiState,
     tents: List<Triple<Int, PlacedAsset, TentPreset>>,
     selected: Camper?,
-    openId: String?,
-    onOpen: (assetId: String) -> Unit,
-    onMoveTo: (assetId: String) -> Unit,
+    night: Int?,
+    onTap: (assetId: String, moves: Boolean) -> Unit,
     onPick: (personId: String) -> Unit,
-    onOpenTent: (assetId: String) -> Unit,
 ) {
     val camp = state.project
     val names = rememberAssetNames(camp, state.presets)
     val types = rememberHiddenTypes(camp, state.presets)
-    val selectedTents = selected?.let { camper -> CampPeople.nightsOf(camper, camp).map { camper.tentOn(it) }.toSet() }.orEmpty()
+    val theirTents =
+        selected
+            ?.let { camper -> (if (night == null) CampPeople.nightsOf(camper, camp) else listOf(night)).map { camper.tentOn(it) }.toSet() }
     tents.forEach { (_, asset, preset) ->
+        val name = names[asset.id].orEmpty()
         val sleepers = CampPeople.sleepers(camp, asset.id)
-        val holdsSelected = asset.id in selectedTents
-        val open = tents.size <= FEW_TENTS || openId == asset.id || holdsSelected
-        val people = sleepers.map { sleeperText(it, camp, asset.id) }.joinToString(", ")
-        val lent = OwnTents.isLent(camp, asset)
-        val detail =
-            when {
-                open -> listOfNotNull(types[asset.id], if (lent) stringResource(Res.string.tent_lent) else null).joinToString(" · ")
-                sleepers.isEmpty() -> stringResource(if (lent) Res.string.tent_lent else Res.string.people_tent_empty)
-                lent -> stringResource(Res.string.tent_lent_with, people)
-                else -> people
-            }
+        val lent = if (OwnTents.isLent(camp, asset)) stringResource(Res.string.tent_lent) else null
         val places = CampPeople.placesIn(asset, preset)
         val peak = CampPeople.peak(camp, asset.id)
         // Whoever sleeps in several tents can still be put into one of them for good.
-        val canMove = selected != null && selectedTents != setOf(asset.id)
-        TentBox(
-            names[asset.id].orEmpty(),
-            detail,
-            stringResource(Res.string.people_of, peak, places),
-            full = peak > places,
-            target = canMove,
-            onClick = { if (canMove) onMoveTo(asset.id) else onOpen(asset.id) },
-        ) {
-            if (open) {
+        val moves = theirTents != null && theirTents != setOf(asset.id)
+        key(asset.id) {
+            TentCard(
+                name,
+                listOfNotNull(lent, types[asset.id]).joinToString(" · "),
+                "$peak/$places",
+                people = sleepers.size,
+                full = peak > places,
+                target = if (moves) stringResource(Res.string.people_move_label, selected.name, name) else null,
+                onClick = { onTap(asset.id, moves) },
+            ) {
                 sleepers.forEach { camper ->
                     val nights = CampPeople.nightsOf(camper, camp).filter { camper.tentOn(it) == asset.id }
-                    PersonChip(camper, camp, nights, selected = camper.id == selected?.id) { onPick(camper.id) }
-                }
-                TextButton(onClick = { onOpenTent(asset.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(Res.string.people_open_tent))
+                    PersonChip(camper.name, camper.child, camper.id == selected?.id, someNights(camp, nights)) { onPick(camper.id) }
                 }
             }
         }
     }
 }
 
-/** "Hannes (Fr, Sa)"; only the name for all nights. */
+/** The person that was tapped: name, nights, child or guest; the tents above take them in, for all nights or for one. */
 @Composable
-private fun sleeperText(
+private fun CamperBar(
     camper: Camper,
     camp: PlannerProject,
-    tentId: String,
-): String {
-    val nights = CampPeople.nightsOf(camper, camp).filter { camper.tentOn(it) == tentId }
-    return if (nights.size == CampPeople.nightCount(camp)) camper.name else "${camper.name} (${nightsText(camp, nights)})"
-}
-
-/** A tent or the people without one: name, what it is, how full, and below it the [people]. */
-@Composable
-private fun TentBox(
-    title: String,
-    detail: String,
-    count: String,
-    full: Boolean,
-    target: Boolean = false,
-    hint: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    people: @Composable () -> Unit,
+    campers: Campers,
+    hasTents: Boolean,
+    night: Int?,
+    onNight: (Int?) -> Unit,
+    onLeave: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = colors.surfaceContainerHigh,
-        border =
-            if (target) {
-                BorderStroke(1.5.dp, colors.secondary)
-            } else if (hint) {
-                BorderStroke(1.5.dp, colors.primary)
-            } else {
-                null
-            },
-    ) {
-        Column {
+    var dismissing by rememberSaveable(camper.id) { mutableStateOf(false) }
+    val nights = CampPeople.nightsOf(camper, camp)
+    // The group and the other camps get the new name once the bar is left.
+    val before = remember(camper.id) { camper.name }
+    DisposableEffect(camper.id) { onDispose { campers.finishRename(camper.id, before) } }
+    PersonBar(camper.name, onName = { campers.renameLive(camper.id, it) }, onClose) {
+        if (CampPeople.hasNights(camp)) {
+            val few = nightButtons(camp)
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
-                        .heightIn(min = 52.dp)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (detail.isNotEmpty()) {
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Text(
-                    count,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (full) colors.primary else colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-            FlowRow(modifier = Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { people() }
-        }
-    }
-}
-
-/** Somebody to tap; the nights only when it is not all of them. */
-@Composable
-private fun PersonChip(
-    camper: Camper,
-    camp: PlannerProject,
-    nights: List<Int>,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier.heightIn(min = 48.dp).clip(CircleShape).selectable(selected, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = if (selected) colors.inverseSurface else colors.surfaceContainerLowest,
-            contentColor = if (selected) colors.inverseOnSurface else colors.onSurface,
-            border = BorderStroke(1.dp, if (selected) colors.inverseSurface else colors.outlineVariant),
-        ) {
-            Row(
-                modifier = Modifier.heightIn(min = 38.dp).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (few) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(camper.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                if (camper.child) ChildBadge()
-                if (nights.size < CampPeople.nightCount(camp)) Text(nightsText(camp, nights), style = MaterialTheme.typography.labelSmall)
+                repeat(CampPeople.nightCount(camp)) {
+                    val day = nightShort(camp, it)
+                    TogglePill(
+                        day,
+                        camper.staysOn(it),
+                        // Without the last night they do not come at all, and a tent may have to stay at home too.
+                        onChange = { _ -> if (nights == listOf(it)) onLeave() else campers.toggleNight(camper.id, it) },
+                        modifier = if (few) Modifier.weight(1f) else Modifier,
+                        description = stringResource(Res.string.person_night_label, camper.name, day),
+                    )
+                }
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TogglePill(stringResource(Res.string.person_child), camper.child, onChange = { campers.setChild(camper.id, it) })
+            TogglePill(
+                stringResource(Res.string.people_guest),
+                camper.guest,
+                // Out of the group is out of it everywhere, so that is asked first.
+                onChange = { guest -> if (guest) dismissing = true else campers.setGuest(camper.id, false) },
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onLeave) { Text(stringResource(Res.string.people_not_coming)) }
+        }
+        if (hasTents) OtherTent(camp, nights, night, onNight)
     }
-}
-
-@Composable
-internal fun ChildBadge() {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Text(
-            stringResource(Res.string.person_child),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+    if (dismissing) {
+        DismissDialog(
+            camper.name,
+            onConfirm = {
+                dismissing = false
+                campers.dismiss(camper.id)
+            },
+            onDismiss = { dismissing = false },
         )
     }
 }
 
-/** What can be done with the person that was tapped; the tents above take them in. */
+/** "Anderes Zelt? Oben antippen, für alle Nächte ▾". */
 @Composable
-private fun PersonBar(
-    camper: Camper,
+private fun OtherTent(
     camp: PlannerProject,
-    hasTents: Boolean,
-    onToggle: (night: Int) -> Unit,
-    onPage: () -> Unit,
-    onLeave: () -> Unit,
-    onClose: () -> Unit,
+    nights: List<Int>,
+    night: Int?,
+    onNight: (Int?) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    camper.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (nights.size < 2) Res.string.crew_tap_other_tent else Res.string.people_tap_other_tent),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false).padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
+        )
+        if (nights.size > 1) NightMenu(camp, nights, night, onNight)
+    }
+}
+
+@Composable
+private fun NightMenu(
+    camp: PlannerProject,
+    nights: List<Int>,
+    night: Int?,
+    onNight: (Int?) -> Unit,
+) {
+    Box {
+        var open by remember { mutableStateOf(false) }
+
+        @Composable
+        fun label(night: Int?) =
+            if (night == null) {
+                stringResource(Res.string.people_for_all_nights)
+            } else {
+                stringResource(Res.string.people_for_one_night, nightBetween(camp, night))
+            }
+        TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text(label(night), maxLines = 1)
+            Icon(
+                painterResource(Res.drawable.ic_chevron_right),
+                null,
+                modifier = Modifier.padding(start = 2.dp).size(18.dp).rotate(DOWN),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
+            (listOf(null) + nights).forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(label(choice)) },
+                    onClick = {
+                        open = false
+                        onNight(choice)
+                    },
                 )
-                IconButton(onClick = onClose) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close)) }
-            }
-            if (CampPeople.hasNights(camp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(CampPeople.nightCount(camp)) { night -> NightToggle(camper, camp, night) { onToggle(night) } }
-                }
-            }
-            if (hasTents) {
-                Text(
-                    stringResource(Res.string.people_tap_other_tent),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onLeave) { Text(stringResource(Res.string.people_not_coming)) }
-                TextButton(onClick = onPage) { Text(stringResource(Res.string.people_person_page)) }
             }
         }
     }
 }
 
+/** The chevron, which points to the right, turned into the sign of a menu. */
+private const val DOWN = 90f
+
+/** A tent on the open plan: whose it is, who sleeps in it, and what it is. */
 @Composable
-private fun NightToggle(
-    camper: Camper,
-    camp: PlannerProject,
-    night: Int,
-    onToggle: () -> Unit,
+private fun CampTentPage(
+    page: PeoplePage.Tent,
+    state: PlannerUiState,
+    campers: Campers,
+    onPage: (PeoplePage?) -> Unit,
+    onShowTent: (assetId: String) -> Unit,
 ) {
-    val on = camper.staysOn(night)
-    val day = nightShort(camp, night)
-    val label = stringResource(Res.string.person_night_label, camper.name, day)
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier =
-            Modifier
-                .heightIn(min = 48.dp)
-                .clip(CircleShape)
-                .toggleable(on, role = Role.Checkbox, onValueChange = { onToggle() })
-                .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .defaultMinSize(minWidth = 60.dp, minHeight = 36.dp)
-                    .background(if (on) colors.secondary else Color.Transparent, CircleShape)
-                    .border(1.dp, if (on) colors.secondary else colors.outline, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                day,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (on) colors.onSecondary else colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp),
+    val camp = state.project
+    val asset = camp.assets.firstOrNull { it.id == page.id }
+    val preset = state.presets.firstOrNull { it.id == asset?.presetId }
+    // Undo or somebody else may have taken it away.
+    if (asset == null || preset == null) {
+        val leave by rememberUpdatedState(onPage)
+        LaunchedEffect(Unit) { leave(null) }
+        return
+    }
+    val id = asset.id
+    DisposableEffect(id) { onDispose { campers.finishLabel(id) } }
+    val typeName = presetDisplayName(preset)
+    val typed = asset.label.takeUnless { hasDefaultLabel(asset) || it == preset.name }.orEmpty()
+    val unnamed = camp.copy(assets = camp.assets.map { if (it.id == id) it.copy(label = "") else it })
+    val sleepers = CampPeople.sleepers(camp, id)
+    val places = CampPeople.placesIn(asset, preset)
+    val coming = CampPeople.coming(camp).map { CrewMember(it.id, it.name, it.child) }
+    val homeless = CampPeople.homeless(camp).map { it.id }.toSet()
+    val owners = asset.own?.owners.orEmpty()
+    TentPage(
+        TentFacts(
+            id,
+            rememberAssetNames(camp, state.presets)[id].orEmpty(),
+            typed,
+            rememberAssetNames(unnamed, state.presets)[id].orEmpty(),
+            preset,
+            typeName,
+            asset.color,
+            asset.stripes,
+            places,
+        ),
+        hint = if (page.fresh) stringResource(Res.string.tent_fresh) else null,
+        onName = { campers.labelLive(id, it) },
+        onPlaces = { campers.setPlaces(id, it) },
+        onType = { onPage(PeoplePage.TentType(id)) },
+        onBack = { onPage(null) },
+        people = {
+            PeoplePicker(
+                stringResource(Res.string.tent_own_title),
+                (owners + coming + state.crew).distinctBy { it.id },
+                owners.map { it.id }.toSet(),
+                onPick = { person, owns -> campers.setOwner(id, person, owns) },
+                detail = if (OwnTents.isLent(camp, asset)) stringResource(Res.string.tent_lent) else "",
+                startOpen = page.fresh,
             )
+            if (coming.isNotEmpty()) {
+                val peak = CampPeople.peak(camp, id)
+                PeoplePicker(
+                    stringResource(Res.string.tent_sleepers),
+                    coming,
+                    sleepers.map { it.id }.toSet(),
+                    onPick = { person, sleeps ->
+                        when {
+                            !sleeps -> campers.leaveTent(person.id, id)
+                            person.id in homeless -> campers.moveInto(person.id, id)
+                            else -> campers.setTent(person.id, id)
+                        }
+                    },
+                    detail = stringResource(Res.string.people_of, peak, places),
+                    full = peak > places,
+                    nights = { personId ->
+                        val camper = sleepers.firstOrNull { it.id == personId }
+                        if (camper == null) "" else someNights(camp, CampPeople.nightsOf(camper, camp).filter { camper.tentOn(it) == id })
+                    },
+                )
+            }
+        },
+    ) {
+        TextButton(onClick = { onShowTent(id) }) { Text(stringResource(Res.string.people_on_plan)) }
+        TextButton(
+            enabled = !asset.isLocked,
+            onClick = {
+                onPage(null)
+                campers.takeDown(id)
+            },
+        ) { Text(stringResource(Res.string.tent_take_down)) }
+    }
+}
+
+/** Another tent for the camp: one of the group's that is not there yet, or a new one, which is pitched at once. */
+@Composable
+private fun NewTentPage(
+    state: PlannerUiState,
+    campers: Campers,
+    onPage: (PeoplePage?) -> Unit,
+) {
+    val presetNames = rememberPresetNames(state.presets)
+    val atHome = state.ownTents.filter { OwnTents.standing(state.project, it.id) == null && it.presetId in presetNames }
+    var askingId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun putUp(
+        tentId: String,
+        withOwners: Boolean,
+    ) {
+        campers.putUp(tentId, withOwners, select = false)
+        onPage(null)
+    }
+    TentTypePage(
+        stringResource(Res.string.tent_add),
+        stringResource(Res.string.tent_own_add),
+        state.presets,
+        onPick = { presetId -> campers.pitch(presetId)?.let { onPage(PeoplePage.Tent(it, fresh = true)) } },
+        onBack = { onPage(null) },
+    ) {
+        FetchGroup(stringResource(Res.string.tent_ours_missing), atHome) { tent ->
+            val name = ownTentName(tent, presetNames)
+            val type = presetNames[tent.presetId].orEmpty().takeIf { it != name }.orEmpty()
+            val preset = state.presets.first { it.id == tent.presetId }
+            FetchRow(name, type, picture = { PresetPreviewIcon(preset, tent.color, tent.stripes) }) {
+                val lent = tent.owners.isNotEmpty() && !OwnTents.anyOwnerComes(state.project, tent)
+                if (lent) askingId = tent.id else putUp(tent.id, withOwners = false)
+            }
         }
+    }
+    atHome.firstOrNull { it.id == askingId }?.let { tent ->
+        AskOwnersDialog(
+            tent,
+            onAnswer = {
+                askingId = null
+                putUp(tent.id, it)
+            },
+            onDismiss = { askingId = null },
+        )
     }
 }
 
@@ -623,18 +731,4 @@ internal fun NightChoice(
         modifier = modifier.then(scroll),
         details = if (counts) nights.map { CampPeople.comingOn(camp, it).size.toString() } else emptyList(),
     )
-}
-
-/** A quiet heading with a number at its end. */
-@Composable
-internal fun SmallHeading(
-    title: String,
-    detail: String = "",
-) {
-    val style = MaterialTheme.typography.labelMedium
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
-        Text(title.uppercase(), style = style, color = color, modifier = Modifier.weight(1f))
-        Text(detail, style = style, color = color)
-    }
 }

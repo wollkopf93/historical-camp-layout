@@ -38,7 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.voculupo.historicalcamplayout.BlockZone
 import de.voculupo.historicalcamplayout.CampPeople
 import de.voculupo.historicalcamplayout.IssueKind
 import de.voculupo.historicalcamplayout.NightView
@@ -106,6 +106,8 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What the rail and the tent list beside it cover on the left. */
@@ -151,11 +153,9 @@ internal fun ExpandedLayout(
 ) {
     var tentsOpen by remember { mutableStateOf(true) }
     var peopleOpen by remember { mutableStateOf(false) }
-    var personId by rememberSaveable { mutableStateOf<String?>(null) }
     // The plan shows who sleeps where as long as the list beside it does.
     val showPeople = { open: Boolean ->
         peopleOpen = open
-        personId = null
         if (open) tentsOpen = false
         viewModel.campers.showNights(if (open) NightView() else null)
     }
@@ -314,14 +314,11 @@ internal fun ExpandedLayout(
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
-                        PeopleTitle(state.project)
                         PeoplePane(
                             state,
                             viewModel.campers,
-                            personId,
-                            onPerson = { personId = it },
                             onEditCrew = actions.onEditCrew,
-                            onOpenTent = { viewModel.setSelection(setOf(it)) },
+                            onShowTent = { viewModel.setSelection(setOf(it)) },
                             modifier = Modifier.weight(1f),
                         )
                     }

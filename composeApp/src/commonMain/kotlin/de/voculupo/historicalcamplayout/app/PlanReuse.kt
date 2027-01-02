@@ -43,6 +43,7 @@ import de.voculupo.historicalcamplayout.CampPlans
 import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.platform.SystemBarIcons
+import kotlinx.coroutines.flow.map
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camp_name
 import lagerplaner.composeapp.generated.resources.cancel
@@ -67,6 +68,8 @@ import lagerplaner.composeapp.generated.resources.template_text
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.max
+import kotlin.math.min
 
 private const val MAX_TENTS = 99
 
@@ -247,13 +250,16 @@ internal fun DialogBarIcons(fullScreen: Boolean) {
 internal fun SheetDialog(
     title: StringResource,
     onDismiss: () -> Unit,
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
-) = SheetDialog(stringResource(title), onDismiss, content)
+) = SheetDialog(stringResource(title), onDismiss, scrolls, content)
 
 @Composable
 internal fun SheetDialog(
     title: String,
     onDismiss: () -> Unit,
+    /** False for a [content] that scrolls by itself and keeps something in view below. */
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -279,9 +285,9 @@ internal fun SheetDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = !wide)
-                                .verticalScroll(rememberScrollState())
-                                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                                .weight(1f, fill = !wide || !scrolls)
+                                .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (scrolls) 24.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content,
                     )

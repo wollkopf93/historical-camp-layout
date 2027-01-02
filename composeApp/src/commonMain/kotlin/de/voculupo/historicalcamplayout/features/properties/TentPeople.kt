@@ -40,11 +40,11 @@ import de.voculupo.historicalcamplayout.PlannerProject
 import de.voculupo.historicalcamplayout.TentPreset
 import de.voculupo.historicalcamplayout.app.OwnTentDialog
 import de.voculupo.historicalcamplayout.features.planner.state.Campers
-import de.voculupo.historicalcamplayout.hasDefaultLabel
 import de.voculupo.historicalcamplayout.listedNames
 import de.voculupo.historicalcamplayout.nightShort
 import de.voculupo.historicalcamplayout.nightsText
 import de.voculupo.historicalcamplayout.presetDisplayName
+import kotlinx.coroutines.flow.map
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.ic_add
 import lagerplaner.composeapp.generated.resources.ic_chevron_right
@@ -62,6 +62,7 @@ import lagerplaner.composeapp.generated.resources.tent_sleepers
 import lagerplaner.composeapp.generated.resources.tent_take_out
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.min
 
 /** How many can sleep in the tent, how full it is each night, and who sleeps there. */
 @Composable
@@ -196,12 +197,8 @@ private fun TentOwners(
     // Whoever sleeps in it is most likely whose it is.
     val suggested =
         remember(asset.id) {
-            val typed = asset.label.takeUnless { hasDefaultLabel(asset) || it == preset.name }.orEmpty()
             val people = CampPeople.sleepers(camp, asset.id).map { CrewMember(it.id, it.name, it.child) }
-            campers
-                .newTent(
-                    preset.id,
-                ).copy(name = typed, owners = people, color = asset.color, stripes = asset.stripes, sleeps = asset.sleeps)
+            campers.ownTentLike(asset).copy(owners = people)
         }
     OwnTentDialog(
         own ?: suggested,

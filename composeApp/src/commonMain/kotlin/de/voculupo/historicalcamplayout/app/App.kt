@@ -787,11 +787,12 @@ private fun CrewSheet(
     today: LocalDate,
     onDismiss: () -> Unit,
 ) {
-    SheetDialog(Res.string.people_crew, onDismiss = onDismiss) {
+    var page by rememberSaveable(stateSaver = PeoplePage.Saver) { mutableStateOf<PeoplePage?>(null) }
+    SheetDialog(Res.string.people_crew, onDismiss = onDismiss, scrolls = false) {
         // The open camp may be newer than its saved version.
         val camps = state.camps.filter { it.id != state.project.id } + state.project
         val year = (state.project.startDate ?: today).year
-        CrewPane(state.crew, state.ownTents, state.presets, camps, viewModel.campers, today, year = year)
+        CrewPane(state.crew, state.ownTents, state.presets, camps, viewModel.campers, today, page, { page = it }, year = year)
     }
 }
 
