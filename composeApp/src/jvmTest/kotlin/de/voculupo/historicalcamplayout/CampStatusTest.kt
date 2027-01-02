@@ -131,8 +131,8 @@ class CampStatusTest {
         val camp = row("a")
         val rope = AssetRope(0f, -2f, lengthMeters = 1.25f, outwardAngleDeg = 270f)
         val own =
-            camp.assets[0].copy(label = "Smith", ropes = listOf(rope), safetyMarginMeters = 0.5f, showRopes = false)
-        val locked = camp.assets[1].copy(label = "Entrance", position = Vec2(4f, 25f), isLocked = true)
+            camp.assets[0].copy(label = "Smith", ropes = listOf(rope), safetyMarginMeters = 0.5f, showRopes = false, ownHeight = true)
+        val locked = camp.assets[1].copy(label = "Entrance", position = Vec2(4f, 25f), isLocked = true, ownHeight = true)
         val unknown = PlacedAsset(id = "u", presetId = "gone", label = "Unknown", position = Vec2(8f, 4f))
         runDesktopComposeUiTest(width = 1280, height = 900) {
             val vm = PlannerViewModel(storage(camp.copy(assets = listOf(own, locked, camp.assets[2], unknown))))
