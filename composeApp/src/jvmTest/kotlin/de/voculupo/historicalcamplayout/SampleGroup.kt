@@ -19,9 +19,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import lagerplaner.composeapp.generated.resources.Res
 import lagerplaner.composeapp.generated.resources.camp_more
+import lagerplaner.composeapp.generated.resources.sync_done
 import lagerplaner.composeapp.generated.resources.sync_share
 import lagerplaner.composeapp.generated.resources.sync_share_confirm
-import lagerplaner.composeapp.generated.resources.sync_title
+import lagerplaner.composeapp.generated.resources.sync_short
 import org.jetbrains.compose.resources.getString
 
 /** Made-up people for the screenshots; one of [households] for each tent, like "Julian,Mara,Finn*" with a star for children. */
@@ -72,16 +73,18 @@ internal fun DesktopComposeUiTest.openSharedGroup(
     settle: () -> Unit,
 ) {
     val texts =
-        runBlocking { listOf(Res.string.sync_share, Res.string.sync_share_confirm, Res.string.sync_title).map { getString(it) } }
+        runBlocking {
+            listOf(Res.string.sync_share, Res.string.sync_share_confirm, Res.string.sync_done, Res.string.sync_short).map { getString(it) }
+        }
     planner.uiState.value.camps.filter { it.startDate!! < LocalDate(2027, 6, 1) }.sortedBy { it.startDate }.forEach { camp ->
         onNodeWithContentDescription(runBlocking { getString(Res.string.camp_more, camp.name) }).press()
         settle()
-        texts.take(2).forEach {
+        texts.dropLast(1).forEach {
             onNode(hasText(it) and hasClickAction()).press()
             settle()
         }
     }
-    onNodeWithContentDescription(texts.last()).press()
+    onNode(hasText(texts.last()) and hasClickAction()).press()
     settle()
     // A camp behind the dialog names the group as well.
     onNode(hasText(group) and hasClickAction()).performScrollTo().press()
